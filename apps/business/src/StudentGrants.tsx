@@ -3,10 +3,33 @@
 import { useEffect, useState } from "react";
 import { business } from "@team6220/data";
 import { Btn, Chips, Field, Fields, Note, PageHeader, Screen } from "@team6220/ui";
-import { PeopleList, businessHref } from "./shared";
+import { Fold, PeopleList, businessHref } from "./shared";
 import { ErrorNote, FileDrop, OutLink, PdfHelp, Step, stateOf, useAct, useMy } from "./student";
 
 const BLANK = { title: "", organization: "", kind: "", link: "", deadline: "", asking: "", amount: "", notes: "", submittedOn: "", resultNotes: "" };
+
+/** The team facts grant forms keep asking for (from the Answer bank), each with a Copy button. */
+function QuickAnswers() {
+  const [facts, setFacts] = useState<business.AnswerRow[]>([]);
+  const [copied, setCopied] = useState("");
+  useEffect(() => void business.bank().then((b) => setFacts(b.rows.filter((r) => r.kind === "fact")), () => undefined), []);
+  if (!facts.length) return null;
+  const copy = (id: string, text: string) => { void navigator.clipboard.writeText(text).catch(() => undefined); setCopied(id); };
+  return (
+    <Fold icon="list" title="Quick answers: team facts to copy into the form">
+      {facts.map((f) => {
+        const value = f.value.split(" | ")[0];
+        return (
+          <div key={f._id} className="biz-row">
+            <span className="k-hint">{f.label}</span><strong>{value}</strong>
+            <Btn small onClick={() => copy(f._id, value)}>{copied === f._id ? "Copied" : "Copy"}</Btn>
+          </div>
+        );
+      })}
+      <p className="k-hint">The Answer bank in the menu has more, including long answers.</p>
+    </Fold>
+  );
+}
 
 export function StudentGrants() {
   const { my, error, reload, setError } = useMy();
@@ -38,6 +61,7 @@ export function StudentGrants() {
       <ErrorNote message={error} />
       <Step n={1} title="Plan and review" state={grant ? stateOf(grant.plan.status) : "your-turn"} note={grant?.plan.status === "sent-back" ? `Operations sent it back: ${grant.plan.note}` : "Type it in, add your application, then send it to Operations."}>
         {planOpen && <p className="biz-warn"><b>Do not submit it to the grant yet.</b> DO NOT SUBMIT THE APPLICATION YET. Only upload it here, so Operations can review it. Wait until Operations approves step 1. Then submit it to the grant and come back for step 2.</p>}
+        {planOpen && <QuickAnswers />}
         <Fields cols={2}>
           <Field label="Grant title"><input className="k-input" value={form.title} onChange={set("title")} disabled={!planOpen} /></Field>
           <Field label="Organization or company (optional)" hint="Who gives the grant, if there is one"><input className="k-input" value={form.organization} onChange={set("organization")} disabled={!planOpen} /></Field>
