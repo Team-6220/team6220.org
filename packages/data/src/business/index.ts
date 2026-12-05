@@ -96,5 +96,15 @@ export async function openFile(kind: ItemKind, id: string, field: string): Promi
 
 export type { EmailTemplate } from "./types";
 export { fillTemplate } from "./fundraising";
-/** The pitch emails, and who is copied on them. */
+/** Every email template (starter text where none is saved yet), and who is copied on pitch emails. */
 export const templates = (): Promise<{ templates: import("./types").EmailTemplate[]; cc: string }> => callOps("bizTemplates");
+/** Operations and leads change a template. */
+export const saveTemplate = async (template: { kind: string; name: string; subject: string; body: string }) => (await callOps<{ template: import("./types").EmailTemplate }>("bizTemplateSave", template)).template;
+
+export type { AnswerRow } from "./types";
+export type FromGrant = { title: string; season: string; questions: string };
+/** The Answer bank, and the questions pasted into grants on the Grant tracker. */
+export const bank = (): Promise<{ rows: import("./types").AnswerRow[]; fromGrants: FromGrant[] }> => callOps("bizBank");
+export const saveAnswer = async (row: Partial<import("./types").AnswerRow>) => (await callOps<{ row: import("./types").AnswerRow }>("bizBankSave", { row })).row;
+export const removeAnswer = (id: string) => callOps("bizBankRemove", { id });
+export { TEMPLATE_SLOTS } from "./types";

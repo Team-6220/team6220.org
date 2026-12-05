@@ -2,7 +2,7 @@
 // (ops/server/fundraising.ts) and the demo backend (./mock.ts) both use this file. No Wix, no network.
 // Plan: https://github.com/Team-6220/team6220.org/wiki/Operations-Business
 import { BizError, clean } from "./plan";
-import { OPTIONS, PITCH_METHODS, REPLIES, type Approval, type BizSettings, type Choice, type MerchSale, type Option, type Pitch, type Reply, type RestaurantDay, type Standing, type StudentGrant } from "./types";
+import { TEMPLATE_SLOTS, OPTIONS, benefitsFor, PITCH_METHODS, REPLIES, type Approval, type BizSettings, type Choice, type EmailTemplate, type MerchSale, type Option, type Pitch, type Reply, type RestaurantDay, type Sponsor, type Standing, type StudentGrant } from "./types";
 
 export const COLLECTION_SETTINGS = "biz_settings";
 export const COLLECTION_CHOICES = "biz_choices";
@@ -32,7 +32,16 @@ export function defaultSettings(season: string): Omit<BizSettings, "_id"> {
     restaurantLimit: 3,
     exempt: [],
     pitchCc: "",
+    restaurantListUrl: "",
+    grantListUrl: "",
   };
+}
+
+/** A web address for a live list: empty, or http(s). */
+function listUrl(value: unknown): string {
+  const url = clean(value, "address", 500);
+  if (url && !/^https:\/\//.test(url)) throw new BizError("A list address starts with https://");
+  return url;
 }
 
 /** Settings from a form: numbers kept in range, the deadline a date. */
@@ -55,6 +64,8 @@ export function cleanSettings(input: Input, before: Omit<BizSettings, "_id">): O
     minWords: "minWords" in input ? int(input.minWords, "The fewest words", 0, 500) : before.minWords,
     restaurantLimit: "restaurantLimit" in input ? int(input.restaurantLimit, "Restaurant days allowed", 0, 50) : before.restaurantLimit,
     pitchCc: "pitchCc" in input ? clean(input.pitchCc, "copy list", 400) : before.pitchCc,
+    restaurantListUrl: "restaurantListUrl" in input ? listUrl(input.restaurantListUrl) : before.restaurantListUrl,
+    grantListUrl: "grantListUrl" in input ? listUrl(input.grantListUrl) : before.grantListUrl,
     exempt: Array.isArray(input.exempt) ? (input.exempt as Input[]).map((e) => ({ memberId: clean(e.memberId, "student", 100, true), reason: clean(e.reason, "reason", 200) })) : before.exempt,
   };
 }
@@ -334,4 +345,94 @@ export function reminderEvery(steps: BizSettings["reminders"], daysLeft: number)
 /** Whole days from one yyyy-mm-dd to another. */
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86400000);
+}
+
+// ----- resources: the starting email templates and answer bank -----
+
+export const COLLECTION_ANSWERS = "biz_answers";
+
+const SIGNATURE = "Sincerely,\n6220 [Your name] - [Your subteam]\nLos Al Robotics / Golden Griffins / FRC Team 6220";
+
+/** What a template says until the team writes its own (the real text is kept in Wix, not in the code). */
+export const STARTER_TEMPLATES: Record<string, { subject: string; body: string }> = {
+  "pitch/Main": { subject: "[Local?] Sponsorship Invitation - Los Al Robotics Team", body: `Dear [Contact],\n\nWe are writing to request [Company]'s partnership with our student-led robotics team in this year's FIRST Robotics Competition.\n\n[Why this company fits us]\n\nWe would be grateful for any financial or in-kind support from [Company].\n\n${SIGNATURE}` },
+  "pitch/Follow-up 1": { subject: "Following up: partnership with Los Al Robotics", body: `Dear [Contact],\n\nI wanted to follow up on our previous email about a partnership between [Company] and Los Al Robotics.\n\n${SIGNATURE}` },
+  "pitch/Follow-up 2": { subject: "Checking in: Los Al Robotics sponsorship request", body: `Dear [Contact],\n\nI am checking in on our sponsorship request and to see if you had a chance to review our materials.\n\n${SIGNATURE}` },
+  "invitation/Invitation": { subject: "You're invited: [Event] on [Date]", body: `Dear [Contact],\n\nAs one of our sponsors, you are warmly invited to [Event] on [Date] at [Place].\n\n[About]\n\nPlease reply to this email to let us know if you can come.\n\n${SIGNATURE}` },
+  "thanks/Thank you": { subject: "Thank you from Los Al Robotics, FRC Team 6220", body: `Dear [Contact],\n\nThank you for [Company]'s generous [Gift] to Los Al Robotics. As a [Tier] sponsor, you will receive: [Benefits].\n\n${SIGNATURE}` },
+  "update/Team update": { subject: "[Month] update from Los Al Robotics", body: `Dear [Contact],\n\nHere is what the team has been up to this month: [Highlights]\n\nComing up: [Events]\n\n${SIGNATURE}` },
+};
+
+/** A fact's or answer's text from a form. */
+export function cleanAnswer(input: Input): { kind: "note" | "fact" | "long"; label: string; value: string; usedIn: string } {
+  const kind = input.kind === "note" || input.kind === "long" ? input.kind : "fact";
+  return { kind, label: clean(input.label, kind === "long" ? "question" : "name", 200, kind !== "note"), value: clean(input.value, "answer", 6000), usedIn: clean(input.usedIn, "where it was used", 100) };
+}
+
+/** A template's subject and body from a form. */
+export function cleanTemplate(input: Input): { subject: string; body: string } {
+  return { subject: clean(input.subject, "subject", 200, true), body: clean(input.body, "message", 12000, true) };
+}
+
+/** All the templates there are: the saved row for each slot, or the starter text where nothing is saved yet. */
+export function templatesWithStarters(rows: EmailTemplate[]): EmailTemplate[] {
+  return TEMPLATE_SLOTS.map((slot, order) => {
+    const saved = rows.find((r) => r.kind === slot.kind && r.name === slot.name);
+    return saved ?? ({ _id: "", kind: slot.kind, name: slot.name, order, ...STARTER_TEMPLATES[`${slot.kind}/${slot.name}`] } as EmailTemplate);
+  });
+}
+
+// ----- sponsor emails -----
+
+export const COLLECTION_EMAILS = "biz_emails";
+export const OPERATIONS_ADDRESS = "operations@team6220.org";
+
+/** Who to write to, from the tracker's one-line contact ("Bruce Wayne · bruce@example.com · (555) 010-0102"). */
+export function contactOf(contact: string): { name: string; email: string } {
+  const email = contact.match(/[\w.+-]+@[\w-]+\.[\w.-]+/)?.[0] ?? "";
+  const name = contact.split(/\s*[·|,;]\s*/).find((part) => part && !part.includes("@") && !/^[\d()\s+.-]+$/.test(part)) ?? "";
+  return { name: name.trim(), email };
+}
+
+/** The sponsors an email can go to: they said yes, and have an email address. Declined ones are never listed. */
+export function emailable(sponsors: Sponsor[]): (Sponsor & { to: string; contactName: string })[] {
+  return sponsors
+    .filter((s) => (s.status === "4. Accepted" || s.status.startsWith("5. Received")) && contactOf(s.contact).email)
+    .map((s) => ({ ...s, to: contactOf(s.contact).email, contactName: contactOf(s.contact).name }));
+}
+
+/** "$1,500" for money, the words for in-kind ("Website hosting"). */
+export const giftOf = (s: Pick<Sponsor, "amount" | "support">): string => (s.support === "In-kind" || !/^\d/.test(s.amount) ? s.amount || "support" : `$${s.amount}`);
+
+export interface EmailValues {
+  sponsor: Pick<Sponsor, "company" | "amount" | "support" | "tier">;
+  contactName: string;
+  yourName: string;
+  yourSubteam?: string;
+  event?: { title: string; date: string; place: string };
+  about?: string;
+  highlights?: string;
+  events?: string;
+  month?: string;
+}
+
+/** The subject and paragraphs of one email, with the template's [Fields] filled in for one sponsor. */
+export function composeEmail(template: { subject: string; body: string }, v: EmailValues): { subject: string; paragraphs: string[] } {
+  const values: Record<string, string> = {
+    Contact: v.contactName || "friend of the team",
+    Company: v.sponsor.company,
+    Gift: giftOf(v.sponsor),
+    Tier: v.sponsor.tier,
+    Benefits: benefitsFor(v.sponsor.tier).map((b) => b.name.toLowerCase()).join("; "),
+    "Your name": v.yourName,
+    "Your subteam": v.yourSubteam ?? "Operations",
+    Event: v.event?.title ?? "",
+    Date: v.event?.date ?? "",
+    Place: v.event?.place ?? "",
+    About: v.about ?? "",
+    Highlights: v.highlights ?? "",
+    Events: v.events ?? "",
+    Month: v.month ?? "",
+  };
+  return { subject: fillTemplate(template.subject, values), paragraphs: fillTemplate(template.body, values).split("\n\n").map((p) => p.trim()).filter(Boolean) };
 }

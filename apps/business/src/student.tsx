@@ -111,6 +111,9 @@ export function Meter({ big, label, value, max, right, note }: { big: string; la
   );
 }
 
+/** A button that opens another site in a new tab ("Open the live restaurant list ↗"). Nothing shows when there is no address. */
+export const OutLink = ({ href, children }: { href: string; children: ReactNode }) => (href ? <a className="k-btn k-btn--quiet" href={href} target="_blank" rel="noreferrer">{children} ↗</a> : null);
+
 export const ErrorNote = ({ message }: { message: string }) => (message ? <Note tone="bad">{message}</Note> : null);
 
 /** Where a step stands, from its approval. */

@@ -74,8 +74,13 @@ export function makeOps(members: Record<string, Member>) {
     ["DISCORD_BOT_TOKEN", "bot-token"],
     ["DISCORD_CLIENT_ID", "client-1"],
     ["DISCORD_CLIENT_SECRET", "client-secret"],
+    ["BIZ_FILES_URL", "https://script.example/exec"],
+    ["BIZ_FILES_SECRET", "files-secret-0123456789"],
   ]);
   const cache = new Map<string, string>();
+  /** The fake Apps Script: files put in Drive, and the emails sent. */
+  const driveFiles: Record<string, unknown>[] = [];
+  const mail = { sent: [] as { to: string; subject: string; text: string; replyTo: string }[] };
   const tbaEvents: TbaEvent[] = [
     { key: "2027casd", name: "San Diego Regional", event_code: "casd", city: "Del Mar", state_prov: "CA", start_date: "2027-03-04", end_date: "2027-03-07", year: 2027 },
     { key: "2027cala", name: "Los Angeles Regional", event_code: "cala", city: "Los Angeles", state_prov: "CA", start_date: "2027-03-25", end_date: "2027-03-28", year: 2027 },
@@ -209,6 +214,18 @@ export function makeOps(members: Record<string, Member>) {
       const q = decodeURIComponent(url.split("q=")[1] ?? "");
       if (q.includes("nowhere")) return json(200, []);
       return json(200, q.includes("far") ? [{ lat: "34.1", lon: "-118.3" }] : [{ lat: "33.8", lon: "-118.0" }]);
+    }
+    // ----- the team's Apps Script for Business files and sponsor emails (made-up) -----
+    if (url === "https://script.example/exec") {
+      const call = JSON.parse(String(init.body ?? "{}"));
+      if (call.secret !== "files-secret-0123456789") return json(200, { ok: false });
+      if (call.action === "put") { driveFiles.push(call); return json(200, { ok: true, id: `drive-${driveFiles.length}` }); }
+      if (call.action === "get") return json(200, { ok: true, mime: "application/pdf", data: "AAAA" });
+      if (call.action === "mail") {
+        if (String(call.to).includes("bounce")) return json(200, { ok: false });
+        mail.sent.push({ to: call.to, subject: call.subject, text: call.text, replyTo: call.replyTo });
+        return json(200, { ok: true });
+      }
     }
     throw new Error(`unexpected fetch ${method} ${url}`);
   }) as typeof fetch;
@@ -383,6 +400,8 @@ export function makeOps(members: Record<string, Member>) {
     tbaCalls,
     github,
     discord,
+    driveFiles,
+    mail,
     /** Sends a GET like a browser does (the "Link with Discord" routes). The answer is the Response. */
     get: async (path: string, token: string | undefined, handler: (request: Request, deps: { verify: () => Promise<Viewer>; env: OpsEnv }) => Promise<Response>) => {
       calls.length = 0;

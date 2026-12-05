@@ -5,11 +5,11 @@ import { OpsError, type Person } from "../ops/types";
 import { addDays as shiftDay, today } from "../calendar/dates";
 import {
   COLLECTION_CHOICES, COLLECTION_MERCH, COLLECTION_TEMPLATES, COLLECTION_PITCHES, COLLECTION_RESTAURANT, COLLECTION_SETTINGS, COLLECTION_STUDENT_GRANTS, FAR_MILES, MERCH_GOAL, REPLY_STATUS,
-  cleanPitch, cleanRestaurant, cleanSale, cleanSettings, cleanStudentGrant, decide, defaultSettings, followUpsFor, grantPlanProblem, isApproved, isReply, merchTotal, pickOption,
+  COLLECTION_ANSWERS, cleanAnswer, cleanPitch, cleanRestaurant, cleanTemplate, templatesWithStarters, cleanSale, cleanSettings, cleanStudentGrant, decide, defaultSettings, followUpsFor, grantPlanProblem, isApproved, isReply, merchTotal, pickOption,
   pitchPlanProblem, pitchesByMonth, progressRows, restaurantDaysUsed, restaurantProblem, sendApproval, standingCounts, standingOf, statusDetail, type StudentRecords,
 } from "./fundraising";
 import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, sameName, seasonLabel, statsFor } from "./plan";
-import { NO_APPROVAL, type Approval, type BizSettings, type Choice, type EmailTemplate, type MerchSale, type Pitch, type RestaurantDay, type Sponsor, type StudentGrant } from "./types";
+import { NO_APPROVAL, TEMPLATE_SLOTS, type AnswerRow, type Approval, type BizSettings, type Choice, type EmailTemplate, type MerchSale, type Pitch, type RestaurantDay, type Sponsor, type StudentGrant } from "./types";
 import "./mock"; // the trackers' demo data comes first
 
 const plan = <T>(step: () => T): T => {
@@ -26,27 +26,20 @@ const approved = (by = "Demo Lead"): Approval => ({ status: "approved", sentAt: 
 const waiting = (): Approval => ({ status: "waiting", sentAt: "2026-11-09T10:00:00Z", decidedAt: "", by: "", note: "" });
 const WORDS = "Los Al Robotics is a natural fit for the Discovery Cube: both of us inspire the next generation of innovators through science and technology, and many of our members first found STEM there. We have taken part in their Open House days for years, our members still talk about the exhibits that first made them curious about engineering, and we would love to help the next group of local kids find the same spark through the hands-on robotics demos our team runs at its own events every year.";
 
-const PITCH_BODY = `Dear [Contact],
-
-We are writing to request [Company]'s partnership with our student-led robotics team in this year's FIRST Robotics Competition (FRC). Los Al Robotics, known in competition as Team 6220 or the Golden Griffins, is a growing group of students based out of Los Alamitos High School who share a passion for Science, Technology, Engineering, and Mathematics (STEM), Business, and Marketing.
-
-[Why this company fits us]
-
-Each year, as we construct a new robot from scratch, the team uses a great deal of resources. We rely on gracious support, like materials and capital, from our sponsors. We would be grateful for any financial or in-kind support from [Company].
-
-Our 501(c)(3) nonprofit status qualifies any of your contributions as tax-deductible (EIN 00-0000000). We would be happy to answer any questions you have by replying here.
-
-Sincerely,
-6220 [Your name] - [Your subteam]
-Los Al Robotics / Golden Griffins / FRC Team 6220`;
-
 seedMock((db) => {
   const here = season();
-  const template = (order: number, name: string, subject: string, body: string) => db.save<EmailTemplate>(COLLECTION_TEMPLATES, { kind: "pitch", name, subject, body, order });
-  template(1, "Main", "[Local?] Sponsorship Invitation - Los Al Robotics Team", PITCH_BODY);
-  template(2, "Follow-up 1", "Following up: partnership with Los Al Robotics", "Dear [Contact],\n\nI hope this message finds you well. I wanted to follow up on our previous email regarding a potential partnership between [Company] and Los Al Robotics (FRC Team 6220).\n\nBest regards,\n6220 [Your name] - [Your subteam]");
-  template(3, "Follow-up 2", "Checking in: Los Al Robotics sponsorship request", "Dear [Contact],\n\nI am writing to check in regarding our sponsorship request and to see if you had a chance to review our materials.\n\nSincerely,\n6220 [Your name] - [Your subteam]");
-  db.save(COLLECTION_SETTINGS, { ...defaultSettings(here), deadline: shiftDay(today(), 56) });
+  const fact = (order: number, label: string, value: string) => db.save<AnswerRow>(COLLECTION_ANSWERS, { kind: "fact", label, value, usedIn: "", order });
+  db.save<AnswerRow>(COLLECTION_ANSWERS, { kind: "note", label: "", value: "Use The Golden Griffins as the team name on FRC-specific forms. On local grants, or anything that is not FRC-specific, use Los Al Robotics as the organization name.", usedIn: "", order: 0 });
+  fact(1, "Team name (FRC forms)", "The Golden Griffins");
+  fact(2, "Organization name (local grants and anything not FRC-specific)", "Los Al Robotics");
+  fact(3, "Team number", "6220");
+  fact(4, "Location", "Los Alamitos, CA");
+  fact(5, "Legal name", "Example Foundation");
+  fact(6, "EIN", "00-0000000");
+  fact(7, "Website", "team6220.org");
+  fact(8, "Main contact", "Pat Example");
+  db.save<AnswerRow>(COLLECTION_ANSWERS, { kind: "long", label: "Team philosophy and culture", value: "The Golden Griffins place a huge emphasis on authenticity: our robots are built entirely by students, with minimal guidance from our mentors.", usedIn: "Website", order: 20 });
+  db.save(COLLECTION_SETTINGS, { ...defaultSettings(here), deadline: shiftDay(today(), 56), restaurantListUrl: "https://example.com/restaurants", grantListUrl: "https://example.com/grants" });
   const choice = (memberId: string, option: Choice["option"], merchDone: Approval = NO_APPROVAL) => db.save<Choice>(COLLECTION_CHOICES, { season: here, memberId, option, merchDone, touchedAt: new Date().toISOString() });
   const pitch = (memberId: string, slot: number, p: Partial<Pitch>) =>
     db.save<Pitch>(COLLECTION_PITCHES, { season: here, memberId, slot, company: "", contactName: "", contactEmail: "", contactPhone: "", method: "email", why: WORDS, plan: NO_APPROVAL, visit: { date: "", who: "", what: "" }, template: "Main", sentOn: "", sentBy: "", followUps: [], reply: "none", result: { status: "", support: "", amount: "", tier: "", expires: false, endDate: "", followUpsDone: false, notes: "" }, resultApproval: NO_APPROVAL, trackerId: "", touchedAt: new Date().toISOString(), ...p });
@@ -87,7 +80,7 @@ seedMock((db) => {
 
 const q = <T>(db: MockDb, collection: string) => db.rows(collection) as unknown as (T & { _id: string })[];
 const mineIn = <T extends { memberId: string; season: string }>(rows: T[], memberId: string) => rows.filter((r) => r.memberId === memberId && r.season === season());
-const settingsOf = (db: MockDb): BizSettings => (q<BizSettings>(db, COLLECTION_SETTINGS).find((s) => s.season === season()) ?? ({ ...defaultSettings(season()), _id: "" } as BizSettings));
+const settingsOf = (db: MockDb): BizSettings => ({ ...defaultSettings(season()), _id: "", ...(q<BizSettings>(db, COLLECTION_SETTINGS).find((s) => s.season === season()) ?? {}) }) as BizSettings;
 const teamOf = (db: MockDb) => db.rows<Person>("ops_people").filter((p) => (db.badges.get(p.memberId) ?? []).includes("Team Member")).map((p) => ({ memberId: p.memberId, name: p.name, subteams: p.subteams }));
 const nameOf = (db: MockDb, memberId: string) => db.rows<Person>("ops_people").find((p) => p.memberId === memberId)?.name ?? "A student";
 
@@ -342,7 +335,34 @@ mockActions({
       return { sent: teamOf(db).filter((m) => !exempt.has(m.memberId) && standingOf(recordsOf(db, m.memberId)) !== "done" && (!ask || ask.has(m.memberId))).length };
     },
   },
-  bizTemplates: { who: "team", run: (_r, _a, db) => ({ templates: q<EmailTemplate>(db, COLLECTION_TEMPLATES).sort((a, b) => a.order - b.order), cc: settingsOf(db).pitchCc }) },
+  bizTemplates: { who: "team", run: (_r, _a, db) => ({ templates: templatesWithStarters(q<EmailTemplate>(db, COLLECTION_TEMPLATES)), cc: settingsOf(db).pitchCc }) },
+  bizTemplateSave: {
+    who: "bizApprover",
+    run: (request, _a, db) => {
+      const slot = TEMPLATE_SLOTS.find((t) => t.kind === request.kind && t.name === request.name);
+      if (!slot) throw new OpsError("bad-request", "There is no template like that.");
+      const clean = plan(() => cleanTemplate(request as Record<string, unknown>));
+      const existing = q<EmailTemplate>(db, COLLECTION_TEMPLATES).find((t) => t.kind === slot.kind && t.name === slot.name);
+      return { template: db.save<EmailTemplate>(COLLECTION_TEMPLATES, { ...(existing ?? { kind: slot.kind, name: slot.name, order: TEMPLATE_SLOTS.indexOf(slot) }), ...clean } as EmailTemplate) };
+    },
+  },
+  bizBank: {
+    who: "team",
+    run: (_r, _a, db) => ({
+      rows: q<AnswerRow>(db, COLLECTION_ANSWERS).sort((a, b) => a.order - b.order),
+      fromGrants: q<import("./types").Grant>(db, COLLECTION_GRANTS).filter((g) => g.questions).map((g) => ({ title: g.title, season: g.season, questions: g.questions })),
+    }),
+  },
+  bizBankSave: {
+    who: "lead",
+    run: (request, _a, db) => {
+      const input = (request.row ?? {}) as Record<string, unknown>;
+      const before = input._id ? q<AnswerRow>(db, COLLECTION_ANSWERS).find((r) => r._id === input._id) : undefined;
+      const clean = plan(() => cleanAnswer(input));
+      return { row: db.save<AnswerRow>(COLLECTION_ANSWERS, { ...(before ?? {}), ...clean, order: before?.order ?? q<AnswerRow>(db, COLLECTION_ANSWERS).length } as AnswerRow) };
+    },
+  },
+  bizBankRemove: { who: "lead", run: (request, _a, db) => { db.remove(COLLECTION_ANSWERS, String(request.id)); return {}; } },
   bizStats: {
     who: "team",
     run: (request, _a, db) => {

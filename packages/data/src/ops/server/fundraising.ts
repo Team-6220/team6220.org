@@ -13,18 +13,18 @@
 import { BADGES } from "../../config";
 import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, sameName, seasonLabel } from "../../business/plan";
 import {
-  COLLECTION_CHOICES, COLLECTION_MERCH, COLLECTION_TEMPLATES, COLLECTION_PITCHES, COLLECTION_RESTAURANT, COLLECTION_SETTINGS, COLLECTION_STUDENT_GRANTS, FAR_MILES, MERCH_GOAL, REPLY_STATUS, SCHOOL,
+  COLLECTION_CHOICES, COLLECTION_MERCH, COLLECTION_PITCHES, COLLECTION_RESTAURANT, COLLECTION_SETTINGS, COLLECTION_STUDENT_GRANTS, FAR_MILES, MERCH_GOAL, REPLY_STATUS, SCHOOL,
   cleanPitch, cleanRestaurant, cleanSale, cleanSettings, cleanStudentGrant, decide, defaultSettings, followUpsFor, grantPlanProblem, isApproved, isReply, merchTotal, miles,
   pickOption, pitchPlanProblem, pitchesByMonth, progressRows, restaurantDaysUsed, restaurantProblem, sendApproval, standingCounts, standingOf, statusDetail, type StudentRecords,
 } from "../../business/fundraising";
-import { NO_APPROVAL, type Approval, type BizSettings, type Choice, type EmailTemplate, type Grant, type MerchSale, type Pitch, type RestaurantDay, type Sponsor, type StudentGrant } from "../../business/types";
+import { NO_APPROVAL, type Approval, type BizSettings, type Choice, type Grant, type MerchSale, type Pitch, type RestaurantDay, type Sponsor, type StudentGrant } from "../../business/types";
 import { rolesFor } from "../roles";
 import { COLLECTION_PEOPLE, getRecord, type Ctx } from "./context";
 import { apiError, type Doc } from "./env";
 import * as notify from "./notify";
 import { teamMembers } from "./rsvp";
 
-export const FUNDRAISING_COLLECTIONS = [COLLECTION_TEMPLATES, COLLECTION_SETTINGS, COLLECTION_CHOICES, COLLECTION_RESTAURANT, COLLECTION_STUDENT_GRANTS, COLLECTION_PITCHES, COLLECTION_MERCH] as const;
+export const FUNDRAISING_COLLECTIONS = [COLLECTION_SETTINGS, COLLECTION_CHOICES, COLLECTION_RESTAURANT, COLLECTION_STUDENT_GRANTS, COLLECTION_PITCHES, COLLECTION_MERCH] as const;
 
 function plan<T>(step: () => T): T {
   try {
@@ -42,7 +42,7 @@ const now = (ctx: Ctx) => ctx.env.now().toISOString();
 
 export async function settingsOf(ctx: Ctx): Promise<BizSettings> {
   const row = (await ctx.data.query(COLLECTION_SETTINGS, { season: season(ctx) }, 1))[0] as unknown as BizSettings | undefined;
-  return row ?? ({ ...defaultSettings(season(ctx)) } as BizSettings);
+  return { ...defaultSettings(season(ctx)), ...(row ?? {}) } as BizSettings;
 }
 
 /** One student's things this season. */
@@ -91,7 +91,7 @@ const FILE_FIELDS: Record<Kind, Record<string, (row: Doc) => boolean>> = {
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 
 /** The team's Drive helper (an Apps Script on the team Google account): its address and secret are Wix secrets. */
-async function drive(ctx: Ctx, call: Record<string, unknown>): Promise<Record<string, any>> {
+export async function drive(ctx: Ctx, call: Record<string, unknown>): Promise<Record<string, any>> {
   const [url, secret] = await Promise.all([ctx.env.secret("BIZ_FILES_URL"), ctx.env.secret("BIZ_FILES_SECRET")]);
   if (!url || !secret) throw apiError("bad-request", "Uploads aren't set up yet: ask a web admin to finish the Drive helper (BIZ_FILES_URL and BIZ_FILES_SECRET).");
   const response = await ctx.env.fetch(url, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ secret, ...call }) });
@@ -434,14 +434,6 @@ export async function bizSaveSettings(ctx: Ctx, body: Doc) {
   const saved = await ctx.data.save(COLLECTION_SETTINGS, { ...(before as unknown as Doc), ...clean } as unknown as Doc);
   ctx.log({ kind: "biz", id: "settings" }, "updated", "1-2-3-100 settings");
   return { settings: saved };
-}
-
-// ----- email templates -----
-
-/** {} -> { templates, cc }. The pitch emails students fill in, and who is copied on them. */
-export async function bizTemplates(ctx: Ctx) {
-  const [templates, settings] = await Promise.all([ctx.data.query(COLLECTION_TEMPLATES, {}, 200), settingsOf(ctx)]);
-  return { templates: (templates as unknown as EmailTemplate[]).sort((a, b) => a.order - b.order), cc: settings.pitchCc };
 }
 
 // ----- numbers for Stats -----

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { business } from "@team6220/data";
 import { Btn, DataTable, Field, Note, PageHeader, Screen, Section, type Column } from "@team6220/ui";
 import { businessHref } from "./shared";
-import { ErrorNote, Meter, Step, shortDate, useAct, useMy } from "./student";
+import { ErrorNote, Meter, OutLink, Step, shortDate, useAct, useMy } from "./student";
 
 const PAYMENTS = ["Cash", "Check", "Zelle", "Venmo", "Other"];
 
@@ -43,7 +43,7 @@ export function Merch() {
 
   return (
     <Screen>
-      <PageHeader title="$100 · Merch" sub={`Sell $${business.MERCH_GOAL} of merch to friends, teachers and parents. Operations confirms at the end that you are done.`} back={{ label: "My 1-2-3-100", href: businessHref("my") }} />
+      <PageHeader title="$100 · Merch" sub={`Sell $${business.MERCH_GOAL} of merch to friends, teachers and parents. Operations confirms at the end that you are done.`} back={{ label: "My 1-2-3-100", href: businessHref("my") }} actions={<OutLink href="/merch">Open the merch page</OutLink>} />
       <Meter big={`$${sold}`} label={`of $${business.MERCH_GOAL} sold`} value={sold} max={business.MERCH_GOAL} right={`$${Math.max(0, business.MERCH_GOAL - sold)} to go`} />
       <ErrorNote message={error} />
       <Section title="Add a sale">

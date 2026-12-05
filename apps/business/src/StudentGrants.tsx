@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { business } from "@team6220/data";
 import { Btn, Chips, Field, Fields, Note, PageHeader, Screen } from "@team6220/ui";
 import { PeopleList, businessHref } from "./shared";
-import { ErrorNote, FileDrop, PdfHelp, Step, stateOf, useAct, useMy } from "./student";
+import { ErrorNote, FileDrop, OutLink, PdfHelp, Step, stateOf, useAct, useMy } from "./student";
 
 const BLANK = { title: "", organization: "", link: "", deadline: "", asking: "", amount: "", notes: "", submittedOn: "", resultNotes: "" };
 
@@ -32,7 +32,7 @@ export function StudentGrants() {
 
   return (
     <Screen>
-      <PageHeader title="Grants" sub="Apply for two grants. Step 1 is getting approval to apply. Step 2 is sending the submitted application." back={{ label: "My 1-2-3-100", href: businessHref("my") }} />
+      <PageHeader title="Grants" sub="Apply for two grants. Step 1 is getting approval to apply. Step 2 is sending the submitted application." back={{ label: "My 1-2-3-100", href: businessHref("my") }} actions={<OutLink href={my.settings.grantListUrl}>Open the live grant list</OutLink>} />
       <div className="biz-row"><strong>Your grants</strong><span className="k-hint">{done} of 2 done{waiting ? ` · ${waiting} waiting on Operations` : ""}</span></div>
       <Chips items={[{ id: "1", label: "Grant 1" }, { id: "2", label: "Grant 2" }]} value={slot} onChange={setSlot} />
       <ErrorNote message={error} />

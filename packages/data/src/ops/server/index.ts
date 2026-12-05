@@ -8,6 +8,7 @@ export { ATTENDANCE_COLLECTIONS } from "./attendance";
 export { BOM_COLLECTIONS } from "./bom";
 export { BUSINESS_COLLECTIONS } from "./business";
 export { FUNDRAISING_COLLECTIONS } from "./fundraising";
+export { RESOURCE_COLLECTIONS } from "./resources";
 export { RSVP_COLLECTIONS } from "./rsvp";
 export { ICARUS_COLLECTIONS } from "./icarus";
 export { REQUIRED_COLLECTIONS } from "./context";

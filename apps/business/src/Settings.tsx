@@ -36,7 +36,7 @@ export function Settings({ me }: { me: Me }) {
   const save = async () => {
     setError("");
     try {
-      setS(await business.saveSettings({ deadline: s.deadline, reminders: s.reminders, ways: s.ways, followUps: s.followUps, minWords: s.minWords, restaurantLimit: s.restaurantLimit, exempt: s.exempt, pitchCc: s.pitchCc }));
+      setS(await business.saveSettings({ deadline: s.deadline, reminders: s.reminders, ways: s.ways, followUps: s.followUps, minWords: s.minWords, restaurantLimit: s.restaurantLimit, exempt: s.exempt, pitchCc: s.pitchCc, restaurantListUrl: s.restaurantListUrl, grantListUrl: s.grantListUrl }));
       setSaved(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't save.");
@@ -124,6 +124,15 @@ export function Settings({ me }: { me: Me }) {
       <Section title="Pitch emails">
         <div className="k-box biz-box">
           <Field label="Copy these addresses on every pitch" hint="Separate them with commas. They are kept in Wix, not in the code."><input className="k-input" value={s.pitchCc} onChange={(e) => up({ pitchCc: e.target.value })} disabled={!lead} /></Field>
+        </div>
+      </Section>
+
+      <Section title="Live lists">
+        <div className="k-box biz-box">
+          <Fields cols={2}>
+            <Field label="Restaurant fundraiser list" hint="The sheet students check before picking a restaurant. Kept in Wix, not in the code."><input className="k-input" type="url" placeholder="https://" value={s.restaurantListUrl} onChange={(e) => up({ restaurantListUrl: e.target.value })} disabled={!lead} /></Field>
+            <Field label="Grant list" hint="The sheet of grants we can apply to."><input className="k-input" type="url" placeholder="https://" value={s.grantListUrl} onChange={(e) => up({ grantListUrl: e.target.value })} disabled={!lead} /></Field>
+          </Fields>
         </div>
       </Section>
 

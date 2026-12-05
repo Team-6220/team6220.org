@@ -1,0 +1,135 @@
+// The Business resources on the server (ops/server/resources.ts): the email templates and the Answer bank.
+import { describe, expect, it } from "vitest";
+import { makeOps } from "./helpers/ops-server";
+
+const ada = "tok-ada-0123456789abcdef";
+const ops = "tok-ops-0123456789abcdef";
+const lead = "tok-lead-0123456789abcdef";
+const mentor = "tok-mentor-0123456789abcdef";
+
+function team() {
+  const s = makeOps({
+    [ada]: { id: "m-ada", status: "APPROVED", badges: ["b-team", "b-programming"] },
+    [ops]: { id: "m-ops", status: "APPROVED", badges: ["b-team", "b-operations"] },
+    [lead]: { id: "m-lead", status: "APPROVED", badges: ["b-team", "b-lead"] },
+    [mentor]: { id: "m-mentor", status: "APPROVED", badges: ["b-mentor"] },
+  });
+  s.setNow(new Date("2026-11-22T20:00:00Z"));
+  return s;
+}
+
+describe("email templates", () => {
+  it("shows every template, with plain starter text until the team writes its own", async () => {
+    const s = team();
+    const { templates } = await s.post({ action: "bizTemplates", token: ada });
+    expect(templates.map((t: { kind: string; name: string }) => `${t.kind}/${t.name}`)).toEqual(["pitch/Main", "pitch/Follow-up 1", "pitch/Follow-up 2", "invitation/Invitation", "thanks/Thank you", "update/Team update"]);
+    expect(templates[0].body).toContain("[Company]");
+    expect(JSON.stringify(templates)).not.toMatch(/\d{2}-\d{7}/); // no real EIN in the code's starter text
+  });
+
+  it("lets only Operations and leads change one, and keeps it", async () => {
+    const s = team();
+    const change = { action: "bizTemplateSave", kind: "pitch", name: "Main", subject: "Hello [Company]", body: "Dear [Contact],\n\nThanks." };
+    expect((await s.post({ ...change, token: ada })).error).toBe("forbidden");
+    expect((await s.post({ ...change, token: mentor })).error).toBe("forbidden");
+    expect((await s.post({ ...change, token: ops })).template.subject).toBe("Hello [Company]");
+    const again = (await s.post({ action: "bizTemplates", token: ada })).templates[0];
+    expect(again).toMatchObject({ subject: "Hello [Company]", body: "Dear [Contact],\n\nThanks." });
+    expect(s.rows("biz_templates")).toHaveLength(1);
+    await s.post({ ...change, token: lead, subject: "Changed again" });
+    expect(s.rows("biz_templates")).toHaveLength(1); // one row per template, changed in place
+    expect((await s.post({ ...change, token: ops, name: "Nope" })).message).toContain("no template like that");
+  });
+});
+
+describe("answer bank", () => {
+  it("lets leads add, change and remove lines; everyone on the team reads them, and sees questions pasted into grants", async () => {
+    const s = team();
+    expect((await s.post({ action: "bizBankSave", token: ops, row: { kind: "fact", label: "Team number", value: "6220" } })).error).toBe("forbidden");
+    const fact = (await s.post({ action: "bizBankSave", token: lead, row: { kind: "fact", label: "Team number", value: "6220" } })).row;
+    expect(fact).toMatchObject({ kind: "fact", label: "Team number", value: "6220", order: 0 });
+    await s.post({ action: "bizBankSave", token: lead, row: { kind: "long", label: "Philosophy", value: "Students lead.", usedIn: "Website" } });
+    await s.post({ action: "bizBankSave", token: lead, row: { _id: fact._id, kind: "fact", label: "Team number", value: "6220!" } });
+    s.rows("biz_grants").push({ _id: "g1", season: "2026–27", title: "PTSA Grant", questions: "What will you buy?", status: "1. Applying" });
+    const bank = await s.post({ action: "bizBank", token: ada });
+    expect(bank.rows.map((r: { value: string }) => r.value)).toEqual(["6220!", "Students lead."]);
+    expect(bank.fromGrants).toEqual([{ title: "PTSA Grant", season: "2026–27", questions: "What will you buy?" }]);
+    expect((await s.post({ action: "bizBankSave", token: lead, row: { kind: "long", label: "", value: "x" } })).message).toContain("question");
+    await s.post({ action: "bizBankRemove", token: lead, id: fact._id });
+    expect((await s.post({ action: "bizBank", token: ada })).rows).toHaveLength(1);
+  });
+});
+
+describe("sponsor emails and uploads", () => {
+  function withSponsors() {
+    const s = team();
+    s.rows("biz_sponsors").push(
+      { _id: "boeing", season: "2026–27", company: "Boeing", status: "4. Accepted", contact: "Bruce Wayne · bruce@example.com · (555) 010-0102", amount: "3,000", support: "Sponsorship (money)", tier: "Griffin" },
+      { _id: "ray", season: "2026–27", company: "Raytheon", status: "5. Received monetary", contact: "pat@example.com", amount: "1,500", support: "Sponsorship (money)", tier: "Eagle" },
+      { _id: "no-email", season: "2026–27", company: "Nameless", status: "5. Received monetary", contact: "Just a name", amount: "100", support: "Sponsorship (money)", tier: "Lion" },
+      { _id: "declined", season: "2026–27", company: "Nope", status: "4. Declined", contact: "no@example.com", amount: "", support: "", tier: "" },
+    );
+    s.rows("cal_events").push({ _id: "e1", type: "event", title: "Week 0 scrimmage", startDate: "2026-12-12", endDate: "2026-12-12", location: "LAHS gym", cancelled: false });
+    return s;
+  }
+
+  it("lists what is ready to send: thank-yous for new sponsors, the monthly update, and only sponsors with an email who said yes", async () => {
+    const s = withSponsors();
+    const queue = await s.post({ action: "bizEmails", token: ops });
+    expect(queue.sponsors.map((x: { company: string }) => x.company)).toEqual(["Boeing", "Raytheon"]);
+    expect(queue.sponsors[0]).toMatchObject({ contactName: "Bruce Wayne", to: "bruce@example.com" });
+    expect(queue.ready.map((r: { title: string }) => r.title)).toEqual(["Thank-you letter to Raytheon", "November team update"]);
+    expect(queue.events.map((e: { title: string }) => e.title)).toEqual(["Week 0 scrimmage"]);
+    expect((await s.post({ action: "bizEmails", token: ada })).error).toBe("forbidden");
+  });
+
+  it("sends one email per sponsor, filled in, replies to operations, and then stops offering what was sent", async () => {
+    const s = withSponsors();
+    expect((await s.post({ action: "bizSendEmail", token: mentor, kind: "thanks", sponsorIds: ["ray"] })).error).toBe("forbidden");
+    const sent = await s.post({ action: "bizSendEmail", token: ops, kind: "thanks", sponsorIds: ["ray"] });
+    expect(sent).toMatchObject({ sent: 1, failed: [] });
+    expect(s.mail.sent).toHaveLength(1);
+    expect(s.mail.sent[0]).toMatchObject({ to: "pat@example.com", replyTo: "operations@team6220.org", subject: "Thank you from Los Al Robotics, FRC Team 6220" });
+    expect(s.mail.sent[0].text).toContain("Raytheon");
+    expect(s.mail.sent[0].text).toContain("$1,500");
+    expect(s.mail.sent[0].text).toContain("Eagle");
+    expect(s.mail.sent[0].text).not.toMatch(/\[[A-Z]/); // nothing is left in brackets
+    const queue = await s.post({ action: "bizEmails", token: ops });
+    expect(queue.ready.map((r: { title: string }) => r.title)).toEqual(["November team update"]);
+    expect(queue.sent[0]).toMatchObject({ kind: "thanks", companies: ["Raytheon"] });
+    expect(String(queue.sent[0].sentBy).length).toBeGreaterThan(0);
+  });
+
+  it("invites sponsors to an event picked on the screen, one copy each, and tells what failed", async () => {
+    const s = withSponsors();
+    s.rows("biz_sponsors").push({ _id: "bounce", season: "2026–27", company: "Bouncy", status: "4. Accepted", contact: "bounce@example.com", amount: "", support: "", tier: "" });
+    expect((await s.post({ action: "bizSendEmail", token: lead, kind: "invitation", sponsorIds: ["boeing"] })).message).toContain("Pick the event");
+    const sent = await s.post({ action: "bizSendEmail", token: lead, kind: "invitation", eventId: "e1", about: "See the robot drive.", sponsorIds: ["boeing", "ray", "bounce"] });
+    expect(sent).toMatchObject({ sent: 2, failed: ["Bouncy"] });
+    expect(s.mail.sent.map((m) => m.to)).toEqual(["bruce@example.com", "pat@example.com"]);
+    expect(s.mail.sent[0].subject).toContain("Week 0 scrimmage");
+    expect(s.mail.sent[0].text).toContain("Dear Bruce Wayne,");
+    expect(s.mail.sent[1].text).toContain("Dear friend of the team,");
+    expect((await s.post({ action: "bizSendEmail", token: lead, kind: "update", sponsorIds: ["nobody"] })).message).toContain("at least one sponsor");
+  });
+
+  it("keeps a student's file in Drive and only lets Operations or that student open it", async () => {
+    const s = team();
+    await s.post({ action: "bizPick", token: ada, option: "grant" });
+    const id = (await s.post({ action: "bizItemSave", token: ada, kind: "grant", slot: 1, fields: { title: "PTSA", deadline: "Rolling" } })).item._id;
+    const file = { action: "bizAttach", token: ada, kind: "grant", id, field: "application", name: "app.pdf", mime: "application/pdf", data: "AAAA" };
+    const saved = (await s.post(file)).item;
+    expect(saved.application).toMatchObject({ id: "drive-1", name: "app.pdf" });
+    expect(s.driveFiles[0]).toMatchObject({ action: "put", season: "2026–27" });
+    expect(String(s.driveFiles[0].student).length).toBeGreaterThan(0);
+    expect((await s.post({ ...file, field: "flyer" })).message).toContain("isn't a place for a file");
+    expect((await s.post({ ...file, field: "finalFile" })).message).toContain("isn't open");
+    expect((await s.post({ action: "bizFile", token: ops, kind: "grant", id, field: "application" })).mime).toBe("application/pdf");
+    expect((await s.post({ action: "bizFile", token: lead, kind: "grant", id, field: "application" })).name).toBe("app.pdf");
+    const nik = "tok-nik-0123456789abcdef";
+    s.members[nik] = { id: "m-nik", status: "APPROVED", badges: ["b-team"] };
+    expect((await s.post({ action: "bizFile", token: nik, kind: "grant", id, field: "application" })).error).toBe("forbidden");
+    s.secrets.delete("BIZ_FILES_URL");
+    expect((await s.post(file)).message).toContain("Uploads aren't set up yet");
+  });
+});

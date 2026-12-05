@@ -23,6 +23,7 @@ import { Ctx, sha256Hex, VISITOR, type Actor } from "./context";
 import { ApiError, apiError, type Doc, type OpsEnv } from "./env";
 import * as events from "./events";
 import * as fundraising from "./fundraising";
+import * as resources from "./resources";
 import * as github from "./github";
 import * as icarus from "./icarus";
 import * as rsvp from "./rsvp";
@@ -140,7 +141,13 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   bizGetSettings: { who: "team", run: fundraising.bizGetSettings },
   bizSaveSettings: { who: "lead", run: fundraising.bizSaveSettings },
   bizDistance: { who: "team", run: fundraising.bizDistance },
-  bizTemplates: { who: "team", run: fundraising.bizTemplates },
+  bizTemplates: { who: "team", run: resources.bizTemplates },
+  bizTemplateSave: { who: "bizApprover", run: resources.bizTemplateSave },
+  bizEmails: { who: "business", run: resources.bizEmails },
+  bizSendEmail: { who: "bizApprover", run: resources.bizSendEmail },
+  bizBank: { who: "team", run: resources.bizBank },
+  bizBankSave: { who: "lead", run: resources.bizBankSave },
+  bizBankRemove: { who: "lead", run: resources.bizBankRemove },
   // RSVP (rsvp.ts)
   rsvpOpen: { who: "team", run: rsvp.rsvpOpen },
   rsvpAnswer: { who: "team", run: rsvp.rsvpAnswer },

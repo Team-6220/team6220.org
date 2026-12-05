@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { business } from "@team6220/data";
 import { Btn, Field, Fields, Note, PageHeader, Screen } from "@team6220/ui";
 import { PeopleList, businessHref } from "./shared";
-import { ErrorNote, FileDrop, Meter, PdfHelp, Step, stateOf, useAct, useMy } from "./student";
+import { ErrorNote, FileDrop, Meter, OutLink, PdfHelp, Step, stateOf, useAct, useMy } from "./student";
 
 export function Restaurant() {
   const { my, error, reload, setError } = useMy();
@@ -31,7 +31,7 @@ export function Restaurant() {
 
   return (
     <Screen>
-      <PageHeader title="Restaurant day" sub="Set up one restaurant fundraiser day with a partner. Step 1 is getting approval. Step 2 is getting it fully set up." back={{ label: "My 1-2-3-100", href: businessHref("my") }} />
+      <PageHeader title="Restaurant day" sub="Set up one restaurant fundraiser day with a partner. Step 1 is getting approval. Step 2 is getting it fully set up." back={{ label: "My 1-2-3-100", href: businessHref("my") }} actions={<OutLink href={my.settings.restaurantListUrl}>Open the live restaurant list</OutLink>} />
       <Meter big={`${my.restaurantUsed} of ${my.settings.restaurantLimit}`} label="restaurant days used this year" value={my.restaurantUsed} max={my.settings.restaurantLimit} right={`${Math.max(0, my.settings.restaurantLimit - my.restaurantUsed)} left`} note={`Once all ${my.settings.restaurantLimit} are taken, no one can set up another restaurant day. Leads can change the limit in the 1-2-3-100 settings. When it is full, this page says so and step 1 is closed.`} />
       <ErrorNote message={error} />
       {full && <Note tone="warn">All {my.settings.restaurantLimit} restaurant days this year are taken, so step 1 is closed. Pick another option on My 1-2-3-100.</Note>}

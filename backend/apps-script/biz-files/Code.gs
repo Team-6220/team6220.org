@@ -9,6 +9,9 @@
  *   FILES_SECRET     required. The same value as the Wix secret BIZ_FILES_SECRET (20 or more random characters). SECRET.
  *   ROOT_FOLDER_ID   required. The ID of the Drive folder to keep everything in (the long part of its address).
  *
+ * It also sends the sponsor emails Operations clicks Send on, one at a time, from whichever account owns this script (business@team6220.org),
+ * with replies going to operations@. Nothing is sent unless a request carries the secret.
+ *
  * Deploy as a web app: Execute as "Me", Who has access "Anyone". The address it gives goes in the Wix secret BIZ_FILES_URL.
  * Every request must carry the secret; without it this script answers { ok: false } and does nothing.
  */
@@ -20,6 +23,7 @@ function doPost(e) {
     if (!secret || call.secret !== secret) return json_({ ok: false });
     if (call.action === "put") return json_(put_(call));
     if (call.action === "get") return json_(get_(call));
+    if (call.action === "mail") return json_(mail_(call));
     return json_({ ok: false });
   } catch (err) {
     return json_({ ok: false });
@@ -41,6 +45,17 @@ function get_(call) {
   const rootId = PropertiesService.getScriptProperties().getProperty("ROOT_FOLDER_ID");
   if (!isInside_(file, rootId)) return { ok: false };
   return { ok: true, mime: file.getMimeType(), data: Utilities.base64Encode(file.getBlob().getBytes()) };
+}
+
+/** { action: "mail", to, subject, html, text, replyTo } -> { ok } (one email, from the account that owns this script) */
+function mail_(call) {
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(call.to || ""))) return { ok: false };
+  GmailApp.sendEmail(call.to, call.subject || "", call.text || "", {
+    htmlBody: call.html || undefined,
+    replyTo: call.replyTo || undefined,
+    name: "Los Al Robotics",
+  });
+  return { ok: true };
 }
 
 /** The folder called `name` inside `parent`, made if it isn't there. */

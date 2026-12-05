@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { auth, ops, type Me } from "@team6220/data";
 import { Btn, Note, PageHeader, Screen } from "@team6220/ui";
 import { Approvals } from "./Approvals";
+import { Bank } from "./Bank";
 import { GrantTracker } from "./GrantTracker";
 import { Merch } from "./Merch";
 import { My } from "./My";
@@ -14,11 +15,12 @@ import { Restaurant } from "./Restaurant";
 import { Review } from "./Review";
 import { Settings } from "./Settings";
 import { Status } from "./Status";
+import { Templates } from "./Templates";
 import { StudentGrants } from "./StudentGrants";
 import { SponsorTracker } from "./SponsorTracker";
 import { Stats } from "./Stats";
 
-export type BusinessScreen = "my" | "restaurant" | "grants" | "pitches" | "merch" | "sponsor-tracker" | "grant-tracker" | "stats" | "approvals" | "review" | "status" | "settings";
+export type BusinessScreen = "my" | "restaurant" | "grants" | "pitches" | "merch" | "sponsor-tracker" | "grant-tracker" | "stats" | "approvals" | "review" | "status" | "settings" | "bank" | "templates";
 
 type State = { kind: "loading" } | { kind: "signed-out" } | { kind: "pending" } | { kind: "error"; message: string } | { kind: "ready"; me: Me };
 
@@ -60,6 +62,8 @@ function pageFor(screen: BusinessScreen, me: Me): ReactNode {
     case "sponsor-tracker": return <SponsorTracker me={me} />;
     case "grant-tracker": return <GrantTracker me={me} />;
     case "stats": return <Stats />;
+    case "bank": return <Bank me={me} />;
+    case "templates": return <Templates me={me} />;
     case "approvals": return only("Approvals", <Approvals />);
     case "review": return only("Review", <Review me={me} />);
     case "status": return only("Everyone's status", <Status me={me} />);

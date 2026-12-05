@@ -254,6 +254,9 @@ export interface BizSettings extends Item {
   exempt: ExemptStudent[];
   /** Who is copied on every pitch email, as typed: "a@x.org, b@y.org". Kept in Wix, never in the code. */
   pitchCc: string;
+  /** The live restaurant fundraiser list and the live grant list (Google Sheets). Kept in Wix, never in the code. */
+  restaurantListUrl: string;
+  grantListUrl: string;
 }
 
 /** A student's overall standing, for Everyone's status and Stats. */
@@ -268,4 +271,76 @@ export interface EmailTemplate extends Item {
   /** Paragraphs separated by a blank line. [Company], [Contact], [Your name] and the like are filled in. */
   body: string;
   order: number;
+}
+
+/** A line in the Answer bank (collection biz_answers): the note at the top, a fact grant forms ask for, or a longer answer. */
+export interface AnswerRow extends Item {
+  kind: "note" | "fact" | "long";
+  /** The fact's name or the long answer's question. */
+  label: string;
+  value: string;
+  /** Where a long answer was used ("Website", "PTSA Innovation Grant"). */
+  usedIn: string;
+  order: number;
+}
+
+/** The email templates there are. Each is one row in biz_templates, found by its kind and name. */
+export const TEMPLATE_SLOTS = [
+  { kind: "pitch", name: "Main", title: "First email" },
+  { kind: "pitch", name: "Follow-up 1", title: "Follow-up 1" },
+  { kind: "pitch", name: "Follow-up 2", title: "Follow-up 2" },
+  { kind: "invitation", name: "Invitation", title: "Invitation to an event" },
+  { kind: "thanks", name: "Thank you", title: "Thank-you letter" },
+  { kind: "update", name: "Team update", title: "Team update" },
+] as const;
+
+// ----- sponsor benefits and emails -----
+
+/** How a benefit gets done: it ticks by itself, is done in a batch, on request, by email, or in person. */
+export type BenefitHow = "auto" | "batch" | "request" | "email" | "person";
+export interface BenefitDef {
+  id: string;
+  /** The lowest tier that gets it: Lion, Eagle or Griffin (each tier also gets the ones below). */
+  tier: Tier;
+  name: string;
+  how: BenefitHow;
+  note: string;
+  /** When a batch is due, as "MM-DD" each season. */
+  due: string;
+}
+
+/** The benefits in the sponsorship packet, until the team changes them. */
+export const DEFAULT_BENEFITS: BenefitDef[] = [
+  { id: "web", tier: "Lion", name: "Logo on our website", how: "auto", note: "Auto: ticks when the logo is on the Sponsors page in Site Management", due: "" },
+  { id: "robot", tier: "Lion", name: "Logo on the robot", how: "batch", note: "Batch: robot logo panel, due for the first competition", due: "03-01" },
+  { id: "uniform", tier: "Lion", name: "Logo on team uniforms", how: "batch", note: "Batch: uniform order", due: "12-15" },
+  { id: "tour", tier: "Lion", name: "Workshop and testing-field tour", how: "request", note: "On request: offered in the thank-you letter", due: "" },
+  { id: "thanks", tier: "Lion", name: "Thank-you letter", how: "email", note: "Sent from Sponsor emails when Operations clicks Send", due: "" },
+  { id: "updates", tier: "Lion", name: "Regular team updates", how: "email", note: "Monthly: Operations sends one update to every sponsor from Sponsor emails", due: "" },
+  { id: "invites", tier: "Lion", name: "Invitations to tournaments and team events", how: "email", note: "Operations picks an event on Sponsor emails and clicks Send", due: "" },
+  { id: "materials", tier: "Eagle", name: "Logo on promotional and technical materials", how: "batch", note: "Batch: banner, pit display and technical binder", due: "03-01" },
+  { id: "post", tier: "Eagle", name: "A dedicated social media post", how: "auto", note: "Auto: ticks when Operations marks the post posted", due: "" },
+  { id: "prominent", tier: "Griffin", name: "Most prominent logo spot on the robot and promo material", how: "batch", note: "Batch: with the robot logo panel", due: "03-01" },
+  { id: "demo", tier: "Griffin", name: "Robot demo and team appearance at their event", how: "request", note: "On request: adds an event to Calendar when scheduled", due: "" },
+  { id: "shirt", tier: "Griffin", name: "A team uniform", how: "person", note: "Given in person; ordered with the team uniforms", due: "" },
+];
+
+/** What each tier gets: its own benefits and every tier below it. */
+export function benefitsFor(tier: Tier | "", defs: BenefitDef[] = DEFAULT_BENEFITS): BenefitDef[] {
+  const rank = { Lion: 1, Eagle: 2, Griffin: 3 } as const;
+  return tier ? defs.filter((b) => rank[b.tier] <= rank[tier]) : [];
+}
+
+/** One email send to some sponsors (collection biz_emails). */
+export interface SentEmail extends Item {
+  kind: "invitation" | "thanks" | "update";
+  subject: string;
+  sentAt: string;
+  sentBy: string;
+  /** The sponsors it went to: their tracker row IDs and company names. */
+  sponsorIds: string[];
+  companies: string[];
+  /** What it was about: the event, or the month. */
+  about: string;
+  season: string;
 }

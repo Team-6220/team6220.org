@@ -161,3 +161,19 @@ select.k-input.biz-edit option { background: var(--color-surface); color: var(--
 .biz-empty { margin: 0; padding: 10px 16px; }
 .biz-remind + .biz-remind { border-top: 1px solid color-mix(in srgb, var(--color-border) 60%, var(--color-bg)); }
 .biz-add-exempt { max-width: 280px; }
+
+/* Answer bank */
+.biz-facts { padding: 4px 16px; display: flex; flex-direction: column; }
+.biz-fact { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px 0; }
+.biz-fact + .biz-fact { border-top: 1px solid color-mix(in srgb, var(--color-border) 40%, var(--color-bg)); }
+.biz-fact--edit { grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) auto; }
+.biz-parts { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.biz-parts > span { display: inline-flex; align-items: center; gap: 6px; }
+.biz-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+@media (max-width: 700px) { .biz-fact, .biz-fact--edit { grid-template-columns: 1fr; gap: 4px; } .biz-parts { grid-column: 1; } }
+
+/* Email templates */
+.biz-mailbox { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; font-size: 14px; line-height: 1.55; }
+.biz-mailbox p { margin: 0; }
+.biz-mailhead { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+.biz-field { background: #3d2d0b; color: var(--color-gold); padding: 0 4px; border-radius: 3px; }
