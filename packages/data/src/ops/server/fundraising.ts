@@ -15,7 +15,7 @@ import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSpon
 import {
   COLLECTION_CHOICES, COLLECTION_MERCH, COLLECTION_PITCHES, COLLECTION_RESTAURANT, COLLECTION_SETTINGS, COLLECTION_STUDENT_GRANTS, FAR_MILES, MERCH_GOAL, REPLY_STATUS, SCHOOL,
   cleanPitch, cleanRestaurant, cleanSale, cleanSettings, cleanStudentGrant, decide, defaultSettings, followUpsFor, grantPlanProblem, isApproved, isReply, merchTotal, miles,
-  pickOption, pitchPlanProblem, pitchesByMonth, progressRows, restaurantDaysUsed, restaurantProblem, sendApproval, standingCounts, standingOf, statusDetail, type StudentRecords,
+  OPS_MAX_SLOTS, pickOption, pitchPlanProblem, pitchesByMonth, progressRows, restaurantDaysUsed, restaurantProblem, sendApproval, standingCounts, standingOf, statusDetail, type StudentRecords,
 } from "../../business/fundraising";
 import { NO_APPROVAL, type Approval, type BizSettings, type Choice, type Grant, type MerchSale, type Pitch, type RestaurantDay, type Sponsor, type StudentGrant } from "../../business/types";
 import { rolesFor } from "../roles";
@@ -88,7 +88,7 @@ const FILE_FIELDS: Record<Kind, Record<string, (row: Doc) => boolean>> = {
   grant: { application: (r) => !isApproved(r.plan as Approval) && (r.plan as Approval).status !== "waiting", finalFile: (r) => isApproved(r.plan as Approval) && !isApproved(r.result as Approval) },
   pitch: {},
 };
-const MAX_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 /** The team's Drive helper (an Apps Script on the team Google account): its address and secret are Wix secrets. */
 export async function drive(ctx: Ctx, call: Record<string, unknown>): Promise<Record<string, any>> {
@@ -96,7 +96,11 @@ export async function drive(ctx: Ctx, call: Record<string, unknown>): Promise<Re
   if (!url || !secret) throw apiError("bad-request", "Uploads aren't set up yet: ask a web admin to finish the Drive helper (BIZ_FILES_URL and BIZ_FILES_SECRET).");
   const response = await ctx.env.fetch(url, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ secret, ...call }) });
   const answer = (await response.json().catch(() => null)) as Record<string, any> | null;
-  if (!response.ok || !answer || answer.ok === false) throw apiError("bad-request", "The file didn't go through. Try again in a minute.");
+  if (!response.ok || !answer || answer.ok === false) {
+    // What the helper said (it never includes the secret) helps a web admin find the cause.
+    const said = typeof answer?.error === "string" ? answer.error : !response.ok ? `it answered ${response.status}` : !answer ? "it sent back something unexpected" : "";
+    throw apiError("bad-request", `The file didn't go through${said ? ` (${said})` : ""}. Try again in a minute, or ask a web admin to check the Drive helper.`);
+  }
   return answer;
 }
 
@@ -110,7 +114,7 @@ export async function bizAttach(ctx: Ctx, body: Doc) {
   if (!allowed(row)) throw apiError("bad-request", "That step isn't open for files right now.");
   const data = typeof body.data === "string" ? body.data : "";
   const size = Math.floor((data.length * 3) / 4);
-  if (!data || size > MAX_FILE_BYTES) throw apiError("bad-request", "Pick a file up to 8 MB.");
+  if (!data || size > MAX_FILE_BYTES) throw apiError("bad-request", "Pick a file up to 25 MB.");
   const name = String(body.name ?? "file").replace(/[^\w .()-]/g, "_").slice(0, 100);
   const stored = await drive(ctx, { action: "put", season: season(ctx), student: ctx.actor.name, name, mime: String(body.mime ?? "application/octet-stream"), data });
   const saved = await ctx.data.save(KINDS[kind], { ...row, [field]: { id: String(stored.id), name, size }, touchedAt: now(ctx) } as Doc);
@@ -138,6 +142,8 @@ const kindOf = (value: unknown): Kind => {
   throw apiError("bad-request", "Unknown kind.");
 };
 const SLOTS = { restaurant: 1, grant: 2, pitch: 3 } as const;
+/** Operations and leads aren't held to the 1-2-3-100 limits (one option, a set number of each). */
+const isOps = (ctx: Ctx) => rolesFor(ctx.actor.badges).bizApprover;
 const OPTION_FOR = { restaurant: "restaurant", grant: "grant", pitch: "sponsor" } as const;
 
 /** Your own row, or an error: nobody changes someone else's. */
@@ -153,7 +159,7 @@ export async function bizItemSave(ctx: Ctx, body: Doc) {
   const fields = (body.fields ?? {}) as Record<string, unknown>;
   const before = body.id ? ((await own(ctx, kind, body.id)) as unknown) : null;
   const choice = (await recordsOf(ctx, ctx.actor.id)).choice;
-  if (choice?.option !== OPTION_FOR[kind]) throw apiError("bad-request", "Pick that option first on My 1-2-3-100.");
+  if (!isOps(ctx) && choice?.option !== OPTION_FOR[kind]) throw apiError("bad-request", "Pick that option first on My 1-2-3-100.");
   let clean: Doc;
   if (kind === "restaurant") clean = plan(() => cleanRestaurant(fields, before as RestaurantDay | null)) as Doc;
   else if (kind === "grant") clean = plan(() => cleanStudentGrant(fields, before as StudentGrant | null)) as Doc;
@@ -162,7 +168,7 @@ export async function bizItemSave(ctx: Ctx, body: Doc) {
   if (before) row = { ...(before as unknown as Doc), ...clean };
   else {
     const slot = Math.floor(Number(body.slot ?? 1));
-    if (!(slot >= 1 && slot <= SLOTS[kind])) throw apiError("bad-request", "That is more than you need to do.");
+    if (!(slot >= 1 && slot <= (isOps(ctx) ? OPS_MAX_SLOTS : SLOTS[kind]))) throw apiError("bad-request", "That is more than you need to do.");
     const mine = (await ctx.data.query(KINDS[kind], { season: season(ctx), memberId: ctx.actor.id, slot }, 1))[0];
     if (mine) throw apiError("bad-request", "You already started that one.");
     row = { season: season(ctx), memberId: ctx.actor.id, slot, ...BLANK[kind], ...clean };
@@ -196,7 +202,7 @@ export async function bizItemSend(ctx: Ctx, body: Doc) {
       const problem = restaurantProblem(d);
       if (problem) throw apiError("bad-request", problem);
       const taken = restaurantDaysUsed((await ctx.data.query(COLLECTION_RESTAURANT, { season: season(ctx) }, 200)) as unknown as RestaurantDay[]);
-      if (taken >= settings.restaurantLimit) throw apiError("bad-request", `All ${settings.restaurantLimit} restaurant days this year are taken. Pick something else.`);
+      if (!isOps(ctx) && taken >= settings.restaurantLimit) throw apiError("bad-request", `All ${settings.restaurantLimit} restaurant days this year are taken. Pick something else.`);
       row.plan = plan(() => sendApproval(d.plan, at));
       label = `a restaurant day plan (${d.restaurant})`;
     }
@@ -281,7 +287,7 @@ export async function bizFollowUpSent(ctx: Ctx, body: Doc) {
 /** { sale: { item, quantity, price, boughtBy, payment? } } -> { sale }. */
 export async function bizMerchAdd(ctx: Ctx, body: Doc) {
   const records = await recordsOf(ctx, ctx.actor.id);
-  if (records.choice?.option !== "merch") throw apiError("bad-request", "Pick Merch first on My 1-2-3-100.");
+  if (!isOps(ctx) && records.choice?.option !== "merch") throw apiError("bad-request", "Pick Merch first on My 1-2-3-100.");
   const clean = plan(() => cleanSale((body.sale ?? {}) as Record<string, unknown>, ctx.today()));
   const saved = await ctx.data.save(COLLECTION_MERCH, { season: season(ctx), memberId: ctx.actor.id, ...clean } as unknown as Doc);
   return { sale: saved };

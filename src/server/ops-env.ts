@@ -43,11 +43,21 @@ const answerCache = new Map<string, { value: string; until: number }>();
 export const opsEnv: OpsEnv = {
   data: {
     async query(collection, filter = {}, limit = 1000, sort, skip = 0) {
-      let q = query(collection);
-      for (const [field, value] of Object.entries(filter)) q = q.eq(field, value);
-      if (sort) q = sort.descending ? q.descending(sort.field) : q.ascending(sort.field);
-      if (skip) q = q.skip(skip);
-      return (await q.limit(limit).find()).items as Doc[];
+      // Wix gives at most 1000 items per query, so a bigger limit is read a page at a time.
+      const out: Doc[] = [];
+      let offset = skip;
+      while (out.length < limit) {
+        const take = Math.min(DATA_CHUNK, limit - out.length);
+        let q = query(collection);
+        for (const [field, value] of Object.entries(filter)) q = q.eq(field, value);
+        if (sort) q = sort.descending ? q.descending(sort.field) : q.ascending(sort.field);
+        if (offset) q = q.skip(offset);
+        const page = (await q.limit(take).find()).items as Doc[];
+        out.push(...page);
+        if (page.length < take) break;
+        offset += page.length;
+      }
+      return out;
     },
     async queryIds(collection, ids) {
       const found = await Promise.all(chunks(ids, 100).map(async (part) => (await query(collection).hasSome("_id", part).limit(100).find()).items as Doc[]));

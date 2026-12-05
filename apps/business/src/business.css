@@ -6,6 +6,7 @@
 .k-input.biz-edit:hover { border-color: var(--color-border); background: color-mix(in srgb, var(--color-ink) 5%, transparent); }
 .k-input.biz-edit:focus { border-color: var(--color-gold); background: var(--color-bg); outline: none; }
 textarea.k-input.biz-edit--text { min-height: 30px; padding: 4px 6px; resize: none; height: 30px; line-height: 20px; white-space: nowrap; overflow: hidden; field-sizing: fixed; display: block; }
+.biz-wrap .k-td { white-space: normal; overflow-wrap: anywhere; }
 .biz-wrap textarea.k-input.biz-edit--text { white-space: pre-wrap; overflow-wrap: break-word; height: auto; field-sizing: content; }
 /* Name boxes still suggest names as you type; Chrome's own arrow for that list is hidden (the design has none). */
 .k-input.biz-edit::-webkit-calendar-picker-indicator { display: none !important; }
@@ -168,7 +169,8 @@ select.k-input.biz-edit option { background: var(--color-surface); color: var(--
 .biz-fact + .biz-fact { border-top: 1px solid color-mix(in srgb, var(--color-border) 40%, var(--color-bg)); }
 .biz-fact--edit { grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) auto; }
 .biz-parts { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
-.biz-parts > span { display: inline-flex; align-items: center; gap: 6px; }
+.biz-parts > span { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
+.biz-parts { min-width: 0; }
 .biz-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
 @media (max-width: 700px) { .biz-fact, .biz-fact--edit { grid-template-columns: 1fr; gap: 4px; } .biz-parts { grid-column: 1; } }
 

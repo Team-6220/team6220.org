@@ -129,11 +129,11 @@ export async function bizPacket(ctx: Ctx) {
   return { current: rows[0] ?? null, history: rows };
 }
 
-/** { name, data } -> same as bizPacket. A PDF up to 8 MB. Operations and leads. */
+/** { name, data } -> same as bizPacket. A PDF up to 25 MB. Operations and leads. */
 export async function bizPacketUpload(ctx: Ctx, body: Doc) {
   const data = typeof body.data === "string" ? body.data : "";
   const size = Math.floor((data.length * 3) / 4);
-  if (!data || size > 8 * 1024 * 1024) throw apiError("bad-request", "Pick a PDF up to 8 MB.");
+  if (!data || size > 25 * 1024 * 1024) throw apiError("bad-request", "Pick a PDF up to 25 MB.");
   if (body.mime !== "application/pdf") throw apiError("bad-request", "The packet has to be a PDF.");
   const name = cleanName(body.name);
   const stored = await drive(ctx, { action: "put", season: "packet", student: ctx.actor.name, name, mime: "application/pdf", data });

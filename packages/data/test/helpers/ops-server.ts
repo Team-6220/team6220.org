@@ -219,6 +219,7 @@ export function makeOps(members: Record<string, Member>) {
     if (url === "https://script.example/exec") {
       const call = JSON.parse(String(init.body ?? "{}"));
       if (call.secret !== "files-secret-0123456789") return json(200, { ok: false });
+      if (call.action === "check") return json(200, { ok: true, folder: "Drive folder: Test", mail: "Email: can send 100 more today", web: "Website pictures: working" });
       if (call.action === "put") { driveFiles.push(call); return json(200, { ok: true, id: `drive-${driveFiles.length}` }); }
       if (call.action === "get") return json(200, { ok: true, mime: "application/pdf", data: "AAAA" });
       if (call.action === "mail") {

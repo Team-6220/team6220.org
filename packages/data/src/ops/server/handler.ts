@@ -157,6 +157,7 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   bizPacketUpload: { who: "packetUploader", run: benefits.bizPacketUpload },
   bizPacketFile: { who: "team", run: benefits.bizPacketFile },
   bizSendEmail: { who: "bizApprover", run: resources.bizSendEmail },
+  bizHelperCheck: { who: "bizApprover", run: resources.bizHelperCheck },
   bizTestEmails: { who: "bizApprover", run: resources.bizTestEmails },
   bizBank: { who: "team", run: resources.bizBank },
   bizBankSave: { who: "lead", run: resources.bizBankSave },
@@ -195,7 +196,8 @@ const JOBS: Record<string, Action> = {
   runBizReminders: (ctx) => runBizReminders(ctx),
 };
 
-const MAX_BODY_BYTES = 2_000_000;
+/** Big enough for a 25 MB file sent as text (about a third bigger), which is the largest upload there is. */
+const MAX_BODY_BYTES = 36_000_000;
 
 export interface OpsDeps {
   /** Who is asking, from the Wix session (site/verify.ts). */

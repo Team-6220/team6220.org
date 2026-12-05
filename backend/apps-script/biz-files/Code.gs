@@ -16,18 +16,54 @@
  * Every request must carry the secret; without it this script answers { ok: false } and does nothing.
  */
 
+/** Opening the web address in a browser: a plain note that the script is there (it does nothing without the secret). */
+function doGet() {
+  return ContentService.createTextOutput("The 6220 Business Files helper is running.");
+}
+
+/**
+ * Run this once from the editor (pick "authorize" and press Run, then allow everything it asks for). It touches Drive, email and
+ * web requests, so Google asks for every permission the script needs. After that, deploy a new version (Deploy > Manage deployments > edit > New version).
+ */
+function authorize() {
+  DriveApp.getRootFolder();
+  MailApp.getRemainingDailyQuota();
+  UrlFetchApp.fetch("https://www.team6220.org/");
+  Logger.log("All permissions are granted.");
+}
+
 function doPost(e) {
   try {
     const call = JSON.parse(e.postData.contents);
     const secret = PropertiesService.getScriptProperties().getProperty("FILES_SECRET");
-    if (!secret || call.secret !== secret) return json_({ ok: false });
+    if (!secret) return json_({ ok: false, error: "FILES_SECRET is not set in Script Properties" });
+    if (call.secret !== secret) return json_({ ok: false, error: "the secret does not match FILES_SECRET" });
     if (call.action === "put") return json_(put_(call));
     if (call.action === "get") return json_(get_(call));
     if (call.action === "mail") return json_(mail_(call));
-    return json_({ ok: false });
+    if (call.action === "check") return json_(check_());
+    return json_({ ok: false, error: "unknown action" });
   } catch (err) {
-    return json_({ ok: false });
+    // The message never holds the secret; it says what went wrong (for example a permission that was not allowed yet).
+    console.error(String(err));
+    return json_({ ok: false, error: String(err && err.message ? err.message : err).slice(0, 200) });
   }
+}
+
+/** { action: "check" } -> { ok, folder, mail, web } : what works, in words (used by "Check the helper" on Email templates). */
+function check_() {
+  const out = { ok: true };
+  try {
+    out.folder = "Drive folder: " + DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty("ROOT_FOLDER_ID")).getName();
+  } catch (err) { out.folder = "Drive folder: NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
+  try {
+    out.mail = "Email: can send " + MailApp.getRemainingDailyQuota() + " more today";
+  } catch (err) { out.mail = "Email: NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
+  try {
+    UrlFetchApp.fetch("https://www.team6220.org/");
+    out.web = "Website pictures: working";
+  } catch (err) { out.web = "Website pictures: NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
+  return out;
 }
 
 /** { action: "put", season, student, name, mime, data (base64) } -> { ok, id } */

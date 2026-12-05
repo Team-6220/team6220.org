@@ -237,3 +237,12 @@ describe("the public sponsorship packet", () => {
     expect((await s.post({ action: "bizPacketUpload", token: admin, name: "P.pdf", mime: "application/pdf", data: "AAAA" })).current.name).toBe("P");
   });
 });
+
+describe("the helper check", () => {
+  it("tells Operations what works, and nobody else", async () => {
+    const s = team();
+    expect((await s.post({ action: "bizHelperCheck", token: ada })).error).toBe("forbidden");
+    const answer = await s.post({ action: "bizHelperCheck", token: ops });
+    expect(answer.lines).toEqual(["Drive folder: Test", "Email: can send 100 more today", "Website pictures: working"]);
+  });
+});

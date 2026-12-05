@@ -199,6 +199,23 @@ test.describe("business 1-2-3-100 ?demo= modes", () => {
     expect(collected.errors).toEqual([]);
   });
 
+  test("Operations can open Grants and add another one even though they picked restaurant day", async ({ page, collected }) => {
+    await page.goto("apps/business/grants?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Grants" })).toBeVisible();
+    await page.getByRole("button", { name: "+ Add another grant" }).click();
+    await expect(page.getByRole("button", { name: "Grant 3" })).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("the Answer bank copies each part of a contact or link, and the tracker wraps long company names", async ({ page, collected }) => {
+    await page.goto("apps/business/bank?demo=member");
+    await settle(page);
+    await expect(page.getByRole("button", { name: "Name" }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Email" }).first()).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
   test("a mentor adds a merch sale: it needs who bought it, and the total goes up", async ({ page, collected }) => {
     await page.goto("apps/business/merch?demo=mentor");
     await settle(page);

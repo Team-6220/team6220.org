@@ -5,7 +5,8 @@ import { business, type Me } from "@team6220/data";
 import { Btn, DataTable, Note, PageHeader, Screen, Section, type Column } from "@team6220/ui";
 import { ErrorNote } from "./student";
 
-const PARTS = ["Name", "Email", "Phone"];
+/** What a piece of a fact is, for its Copy button: a web address is a Link, then Email, Phone, otherwise the Name. */
+const partLabel = (part: string, fact: string) => (/instagram/i.test(fact) && !/^https?:\/\//i.test(part) ? "Handle" : /^https?:\/\//i.test(part) ? "Link" : /@/.test(part) ? "Email" : /^[\d()+ .-]{7,}$/.test(part) ? "Phone" : "Name");
 const copy = (text: string) => void navigator.clipboard.writeText(text).catch(() => undefined);
 
 type Row = business.AnswerRow;
@@ -59,7 +60,7 @@ export function Bank({ me }: { me: Me }) {
               <div key={f._id} className="biz-fact">
                 <span className="k-hint">{f.label}</span>
                 {parts.length > 1 ? (
-                  <span className="biz-parts">{parts.map((p, i) => <span key={i}>{p}<button type="button" className="k-btn k-btn--quiet k-btn--small" onClick={() => copy(p)}>{PARTS[i] ?? "Copy"}</button></span>)}</span>
+                  <span className="biz-parts">{parts.map((p, i) => <span key={i}>{p}<Btn small icon="copy" onClick={() => copy(p)}>{partLabel(p, f.label)}</Btn></span>)}</span>
                 ) : <><span>{f.value}</span><Btn small icon="copy" onClick={() => copy(f.value)}>Copy</Btn></>}
               </div>
             );

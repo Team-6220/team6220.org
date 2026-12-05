@@ -1,7 +1,7 @@
 // /apps/business/grants: Grants, for 1-2-3-100. Apply for two. Step 1 is getting approval to apply; step 2 is sending the
 // submitted application. The grant goes on the Grant tracker once Operations approves step 2.
 import { useEffect, useState } from "react";
-import { business } from "@team6220/data";
+import { business, type Me } from "@team6220/data";
 import { Btn, Chips, Field, Fields, Note, PageHeader, Screen } from "@team6220/ui";
 import { Fold, PeopleList, businessHref } from "./shared";
 import { ErrorNote, FileDrop, OutLink, PdfHelp, Step, stateOf, useAct, useMy } from "./student";
@@ -31,7 +31,8 @@ function QuickAnswers() {
   );
 }
 
-export function StudentGrants() {
+export function StudentGrants({ me }: { me: Me }) {
+  const ops = me.roles.bizApprover; // Operations can write more than two grants, and don't have to pick this option first
   const { my, error, reload, setError } = useMy();
   const { act, busy } = useAct(reload, setError);
   const [slot, setSlot] = useState("1");
@@ -43,7 +44,7 @@ export function StudentGrants() {
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
 
   if (!my) return <Screen><PageHeader title="Grants" back={{ label: "My 1-2-3-100", href: businessHref("my") }} />{error ? <ErrorNote message={error} /> : <p className="k-hint" role="status">Loading…</p>}</Screen>;
-  if (my.records.choice?.option !== "grant") return <Screen><PageHeader title="Grants" back={{ label: "My 1-2-3-100", href: businessHref("my") }} /><Note>You picked something else. Choose Grants on <a className="k-link" href={businessHref("my")}>My 1-2-3-100</a> to do this one.</Note></Screen>;
+  if (!ops && my.records.choice?.option !== "grant") return <Screen><PageHeader title="Grants" back={{ label: "My 1-2-3-100", href: businessHref("my") }} /><Note>You picked something else. Choose Grants on <a className="k-link" href={businessHref("my")}>My 1-2-3-100</a> to do this one.</Note></Screen>;
 
   const done = my.records.grants.filter((g) => business.isApproved(g.result)).length;
   const waiting = my.records.grants.filter((g) => g.plan.status === "waiting" || g.result.status === "waiting").length;
@@ -57,7 +58,10 @@ export function StudentGrants() {
     <Screen>
       <PageHeader title="Grants" sub="Apply for two grants. Step 1 is getting approval to apply. Step 2 is sending the submitted application." back={{ label: "My 1-2-3-100", href: businessHref("my") }} actions={<OutLink href={my.settings.grantListUrl}>Open the live grant list</OutLink>} />
       <div className="biz-row"><strong>Your grants</strong><span className="k-hint">{done} of 2 done{waiting ? ` · ${waiting} waiting on Operations` : ""}</span></div>
-      <Chips items={[{ id: "1", label: "Grant 1" }, { id: "2", label: "Grant 2" }]} value={slot} onChange={setSlot} />
+      <div className="biz-row">
+        <Chips items={[...new Set([...(ops ? my.records.grants.map((g) => g.slot) : [1, 2]), Number(slot), 1, 2])].sort((a, b) => a - b).map((n) => ({ id: String(n), label: `Grant ${n}` }))} value={slot} onChange={setSlot} />
+        {ops && <Btn onClick={() => setSlot(String(Math.max(2, ...my.records.grants.map((g) => g.slot), Number(slot)) + 1))}>+ Add another grant</Btn>}
+      </div>
       <ErrorNote message={error} />
       <Step n={1} title="Plan and review" state={grant ? stateOf(grant.plan.status) : "your-turn"} note={grant?.plan.status === "sent-back" ? `Operations sent it back: ${grant.plan.note}` : "Type it in, add your application, then send it to Operations."}>
         {planOpen && <p className="biz-warn"><b>Do not submit it to the grant yet.</b> DO NOT SUBMIT THE APPLICATION YET. Only upload it here, so Operations can review it. Wait until Operations approves step 1. Then submit it to the grant and come back for step 2.</p>}

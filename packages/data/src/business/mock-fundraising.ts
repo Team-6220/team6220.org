@@ -2,10 +2,11 @@
 // rules (./fundraising.ts), so the demo behaves like the real thing. Names and numbers are made up.
 import { mockActions, seedMock, type MockDb } from "../ops/mock";
 import { OpsError, type Person } from "../ops/types";
+import { rolesFor } from "../ops/roles";
 import { addDays as shiftDay, today } from "../calendar/dates";
 import {
   COLLECTION_CHOICES, COLLECTION_MERCH, COLLECTION_TEMPLATES, COLLECTION_PITCHES, COLLECTION_RESTAURANT, COLLECTION_SETTINGS, COLLECTION_STUDENT_GRANTS, FAR_MILES, MERCH_GOAL, REPLY_STATUS,
-  COLLECTION_ANSWERS, COLLECTION_EMAILS, cleanAnswer, composeEmail, dayLabel, emailQueue, emailable, monthName, cleanPitch, cleanRestaurant, cleanTemplate, templatesWithStarters, cleanSale, cleanSettings, cleanStudentGrant, decide, defaultSettings, followUpsFor, grantPlanProblem, isApproved, isReply, merchTotal, pickOption,
+  OPS_MAX_SLOTS, COLLECTION_ANSWERS, COLLECTION_EMAILS, cleanAnswer, composeEmail, dayLabel, emailQueue, emailable, monthName, cleanPitch, cleanRestaurant, cleanTemplate, templatesWithStarters, cleanSale, cleanSettings, cleanStudentGrant, decide, defaultSettings, followUpsFor, grantPlanProblem, isApproved, isReply, merchTotal, pickOption,
   pitchPlanProblem, pitchesByMonth, progressRows, restaurantDaysUsed, restaurantProblem, sendApproval, standingCounts, standingOf, statusDetail, type StudentRecords,
 } from "./fundraising";
 import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, sameName, seasonLabel, statsFor } from "./plan";
@@ -65,7 +66,8 @@ seedMock((db) => {
   fact(5, "Legal name", "Example Foundation");
   fact(6, "EIN", "00-0000000");
   fact(7, "Website", "team6220.org");
-  fact(8, "Main contact", "Pat Example");
+  fact(8, "Main contact", "Pat Example | pat@example.com | (555) 010-0100");
+  fact(9, "Instagram", "losalfrc_6220 | https://www.instagram.com/losalfrc_6220/");
   db.save<AnswerRow>(COLLECTION_ANSWERS, { kind: "long", label: "Team philosophy and culture", value: "The Golden Griffins place a huge emphasis on authenticity: our robots are built entirely by students, with minimal guidance from our mentors.", usedIn: "Website", order: 20 });
   db.save(COLLECTION_SETTINGS, { ...defaultSettings(here), deadline: shiftDay(today(), 56), restaurantListUrl: "https://example.com/restaurants", grantListUrl: "https://example.com/grants" });
   const choice = (memberId: string, option: Choice["option"], merchDone: Approval = NO_APPROVAL) => db.save<Choice>(COLLECTION_CHOICES, { season: here, memberId, option, merchDone, touchedAt: new Date().toISOString() });
@@ -92,7 +94,7 @@ seedMock((db) => {
   }
   if (nikola) {
     choice(nikola, "restaurant");
-    db.save<RestaurantDay>(COLLECTION_RESTAURANT, { season: here, memberId: nikola, restaurant: "Chipotle", partner: "Hedy", date: shiftDay(today(), 12), allDay: true, startTime: "", endTime: "", address: "100 Main St, Los Alamitos", miles: 3.8, link: "", notes: "", plan: waiting(), flyer: null, proof: null, setupNotes: "", setUp: false, touchedAt: "2026-11-12T10:00:00Z" });
+    db.save<RestaurantDay>(COLLECTION_RESTAURANT, { season: here, memberId: nikola, slot: 1, restaurant: "Chipotle", partner: "Hedy", date: shiftDay(today(), 12), allDay: true, startTime: "", endTime: "", address: "100 Main St, Los Alamitos", miles: 3.8, link: "", notes: "", plan: waiting(), flyer: null, proof: null, setupNotes: "", setUp: false, touchedAt: "2026-11-12T10:00:00Z" });
   }
   if (ada) {
     choice(ada, "merch", waiting());
@@ -127,6 +129,8 @@ const kindOf = (value: unknown): Kind => {
 };
 const OPTION_FOR = { restaurant: "restaurant", grant: "grant", pitch: "sponsor" } as const;
 const SLOTS = { restaurant: 1, grant: 2, pitch: 3 } as const;
+/** Operations and leads aren't held to the 1-2-3-100 limits. */
+const isOps = (actor: { badges: readonly string[] }) => rolesFor(actor.badges).bizApprover;
 const BLANK: Record<Kind, Record<string, unknown>> = {
   restaurant: { restaurant: "", partner: "", date: "", allDay: false, startTime: "", endTime: "", address: "", miles: 0, link: "", notes: "", plan: NO_APPROVAL, flyer: null, proof: null, setupNotes: "", setUp: false },
   grant: { title: "", organization: "", kind: "", link: "", deadline: "", asking: "", amount: "", notes: "", application: null, plan: NO_APPROVAL, submittedOn: "", finalFile: null, resultNotes: "", result: NO_APPROVAL, trackerId: "" },
@@ -173,13 +177,13 @@ mockActions({
       const kind = kindOf(request.kind);
       const fields = (request.fields ?? {}) as Record<string, unknown>;
       const before = request.id ? ownRow(db, kind, request.id, actor.id) : null;
-      if (recordsOf(db, actor.id).choice?.option !== OPTION_FOR[kind]) throw new OpsError("bad-request", "Pick that option first on My 1-2-3-100.");
+      if (!isOps(actor) && recordsOf(db, actor.id).choice?.option !== OPTION_FOR[kind]) throw new OpsError("bad-request", "Pick that option first on My 1-2-3-100.");
       const clean = plan(() => (kind === "restaurant" ? cleanRestaurant(fields, before as unknown as RestaurantDay | null) : kind === "grant" ? cleanStudentGrant(fields, before as unknown as StudentGrant | null) : cleanPitch(fields, before as unknown as Pitch | null)));
       let row: Record<string, unknown>;
       if (before) row = { ...before, ...clean };
       else {
         const slot = Math.floor(Number(request.slot ?? 1));
-        if (!(slot >= 1 && slot <= SLOTS[kind])) throw new OpsError("bad-request", "That is more than you need to do.");
+        if (!(slot >= 1 && slot <= (isOps(actor) ? OPS_MAX_SLOTS : SLOTS[kind]))) throw new OpsError("bad-request", "That is more than you need to do.");
         if (mineIn(q<{ memberId: string; season: string; slot: number }>(db, KINDS[kind]), actor.id).some((x) => x.slot === slot)) throw new OpsError("bad-request", "You already started that one.");
         row = { season: season(), memberId: actor.id, slot, ...BLANK[kind], ...clean };
       }
@@ -201,7 +205,7 @@ mockActions({
         } else {
           const problem = restaurantProblem(row as RestaurantDay);
           if (problem) throw new OpsError("bad-request", problem);
-          if (restaurantDaysUsed(q<RestaurantDay>(db, COLLECTION_RESTAURANT).filter((d) => d.season === season())) >= settings.restaurantLimit) throw new OpsError("bad-request", `All ${settings.restaurantLimit} restaurant days this year are taken. Pick something else.`);
+          if (!isOps(actor) && restaurantDaysUsed(q<RestaurantDay>(db, COLLECTION_RESTAURANT).filter((d) => d.season === season())) >= settings.restaurantLimit) throw new OpsError("bad-request", `All ${settings.restaurantLimit} restaurant days this year are taken. Pick something else.`);
           row.plan = plan(() => sendApproval(row.plan, at));
         }
       } else if (kind === "grant") {
@@ -268,7 +272,7 @@ mockActions({
   bizMerchAdd: {
     who: "team",
     run: (request, actor, db) => {
-      if (recordsOf(db, actor.id).choice?.option !== "merch") throw new OpsError("bad-request", "Pick Merch first on My 1-2-3-100.");
+      if (!isOps(actor) && recordsOf(db, actor.id).choice?.option !== "merch") throw new OpsError("bad-request", "Pick Merch first on My 1-2-3-100.");
       const clean = plan(() => cleanSale((request.sale ?? {}) as Record<string, unknown>, today()));
       return { sale: db.save<MerchSale>(COLLECTION_MERCH, { season: season(), memberId: actor.id, ...clean } as MerchSale) };
     },
@@ -374,6 +378,7 @@ mockActions({
       return { template: db.save<EmailTemplate>(COLLECTION_TEMPLATES, { ...(existing ?? { kind: slot.kind, name: slot.name, order: TEMPLATE_SLOTS.indexOf(slot) }), ...clean } as EmailTemplate) };
     },
   },
+  bizHelperCheck: { who: "bizApprover", run: () => ({ lines: ["Drive folder: Demo (not connected in demo mode)", "Email: demo mode sends nothing", "Website pictures: demo mode"] }) },
   bizTestEmails: { who: "bizApprover", run: (request) => { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(request.to ?? ""))) throw new OpsError("bad-request", "Type the address to send the tests to."); return { sent: 6 }; } },
   bizBenefits: { who: "business", run: (_r, _a, db) => benefitsOf(db) },
   bizBenefitSet: {
