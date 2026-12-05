@@ -192,3 +192,16 @@ select.k-input.biz-edit option { background: var(--color-surface); color: var(--
 .biz-mailpaper { background: #fff; color: #222; border-radius: 8px; padding: 16px 18px; overflow-x: auto; }
 .biz-send-actions { margin-top: 10px; }
 @media (max-width: 760px) { .biz-send { flex-direction: column; } .biz-send-form { width: 100%; } }
+
+/* Sponsor benefits */
+.biz-grow { flex: 1; }
+.biz-sponsor { display: flex; flex-direction: column; gap: 8px; }
+.biz-benefit { display: grid; grid-template-columns: minmax(0, 1fr) 70px 140px; gap: 12px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line-soft, #22222a); font-size: 14px; }
+.biz-benefit-name { min-width: 0; }
+.biz-meter { flex: none; height: 8px; border-radius: 4px; background: #22222a; overflow: hidden; }
+.biz-meter span { display: block; height: 100%; background: var(--gold, #ffa300); }
+.biz-post { display: flex; flex-direction: column; gap: 12px; }
+.biz-post-body { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.biz-post-image { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; flex: none; }
+.biz-post-captions { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+@media (max-width: 760px) { .biz-benefit { grid-template-columns: minmax(0, 1fr) 130px; } .biz-benefit > .k-hint { display: none; } }

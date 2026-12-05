@@ -175,6 +175,16 @@ test.describe("business 1-2-3-100 ?demo= modes", () => {
     expect(collected.errors).toEqual([]);
   });
 
+  test("Sponsor benefits shows what is given and lets a post be marked posted", async ({ page, collected }) => {
+    await page.goto("apps/business/benefits?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Sponsor benefits" })).toBeVisible();
+    await expect(page.getByText("Sponsor posts to make · 2")).toBeVisible();
+    await page.getByRole("button", { name: "Mark posted" }).first().click();
+    await expect(page.getByText("Sponsor posts to make · 1")).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
   test("a mentor adds a merch sale: it needs who bought it, and the total goes up", async ({ page, collected }) => {
     await page.goto("apps/business/merch?demo=mentor");
     await settle(page);

@@ -24,6 +24,7 @@ import { ApiError, apiError, type Doc, type OpsEnv } from "./env";
 import * as events from "./events";
 import * as fundraising from "./fundraising";
 import * as resources from "./resources";
+import * as benefits from "./benefits";
 import * as github from "./github";
 import * as icarus from "./icarus";
 import * as rsvp from "./rsvp";
@@ -144,6 +145,10 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   bizTemplates: { who: "team", run: resources.bizTemplates },
   bizTemplateSave: { who: "bizApprover", run: resources.bizTemplateSave },
   bizEmails: { who: "business", run: resources.bizEmails },
+  bizBenefits: { who: "business", run: benefits.bizBenefits },
+  bizBenefitSet: { who: "business", run: benefits.bizBenefitSet },
+  bizLogoSet: { who: "business", run: benefits.bizLogoSet },
+  bizPostMark: { who: "business", run: benefits.bizPostMark },
   bizSendEmail: { who: "bizApprover", run: resources.bizSendEmail },
   bizTestEmails: { who: "bizApprover", run: resources.bizTestEmails },
   bizBank: { who: "team", run: resources.bizBank },

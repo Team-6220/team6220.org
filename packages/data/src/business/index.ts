@@ -121,3 +121,11 @@ export type EmailQueue = ReturnType<typeof import("./fundraising").emailQueue>;
 /** Sends one email to the chosen sponsors, each their own copy. Operations and leads. */
 export const sendEmail = (request: { kind: "invitation" | "thanks" | "update"; sponsorIds: string[]; eventId?: string; about?: string; highlights?: string; events?: string }) =>
   callOps<{ sent: number; failed: string[] }>("bizSendEmail", request);
+
+export { BENEFIT_STATUSES, LOGO_STATES, postFor } from "./benefits";
+export type { BenefitsView, BenefitStatus, LogoState } from "./benefits";
+/** Every sponsor's benefits, the numbers, and what to do next. */
+export const benefits = (): Promise<import("./benefits").BenefitsView> => callOps("bizBenefits");
+export const setBenefit = (sponsorId: string, benefitId: string, status: string) => callOps<import("./benefits").BenefitsView>("bizBenefitSet", { sponsorId, benefitId, status });
+export const setLogo = (sponsorId: string, logo: string) => callOps<import("./benefits").BenefitsView>("bizLogoSet", { sponsorId, logo });
+export const markPost = (sponsorId: string, status: "posted" | "skipped") => callOps<import("./benefits").BenefitsView>("bizPostMark", { sponsorId, status });

@@ -11,6 +11,8 @@ import {
 import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, sameName, seasonLabel, statsFor } from "./plan";
 import { NO_APPROVAL, TEMPLATE_SLOTS, type AnswerRow, type Approval, type BizSettings, type Choice, type EmailTemplate, type MerchSale, type Pitch, type RestaurantDay, type SentEmail, type Sponsor, type StudentGrant } from "./types";
 import type { CalEvent } from "../calendar/types";
+import { BENEFIT_STATUSES, COLLECTION_BENEFITS, COLLECTION_POSTS, LOGO_STATES, benefitsView, withBenefits, type BenefitRow, type PostRow } from "./benefits";
+import { DEFAULT_BENEFITS, benefitsFor, type Tier } from "./types";
 import "./mock"; // the trackers' demo data comes first
 
 const plan = <T>(step: () => T): T => {
@@ -27,10 +29,24 @@ const approved = (by = "Demo Lead"): Approval => ({ status: "approved", sentAt: 
 const waiting = (): Approval => ({ status: "waiting", sentAt: "2026-11-09T10:00:00Z", decidedAt: "", by: "", note: "" });
 const WORDS = "Los Al Robotics is a natural fit for the Discovery Cube: both of us inspire the next generation of innovators through science and technology, and many of our members first found STEM there. We have taken part in their Open House days for years, our members still talk about the exhibits that first made them curious about engineering, and we would love to help the next group of local kids find the same spark through the hands-on robotics demos our team runs at its own events every year.";
 
+const benefitsOf = (db: MockDb) => benefitsView({ today: today(), sponsors: q<Sponsor>(db, COLLECTION_SPONSORS).filter((x) => x.season === season()), saved: q<BenefitRow>(db, COLLECTION_BENEFITS), sent: q<SentEmail>(db, COLLECTION_EMAILS), posts: q<PostRow>(db, COLLECTION_POSTS) });
+const sponsorOf = (db: MockDb, id: unknown) => {
+  const found = withBenefits(q<Sponsor>(db, COLLECTION_SPONSORS).filter((x) => x.season === season())).find((x) => x._id === id);
+  if (!found) throw new OpsError("bad-request", "That sponsor isn't on the benefits list.");
+  return found;
+};
+function saveBenefit(db: MockDb, sponsorId: string, benefitId: string, value: string) {
+  const existing = q<BenefitRow>(db, COLLECTION_BENEFITS).find((r) => r.sponsorId === sponsorId && r.benefitId === benefitId);
+  db.save<BenefitRow>(COLLECTION_BENEFITS, { ...(existing ?? {}), season: season(), sponsorId, benefitId, value, doneAt: value === "Done" ? today() : "" } as BenefitRow);
+}
+
 seedMock((db) => {
   const here = season();
   const sentEmail = (kind: SentEmail["kind"], subject: string, sentAt: string, sentBy: string, companies: string[], about: string) =>
     db.save<SentEmail>(COLLECTION_EMAILS, { kind, subject, sentAt, sentBy, sponsorIds: [], companies, about, season: here });
+  const byName = (name: string) => db.rows<Sponsor>(COLLECTION_SPONSORS).find((x) => x.company === name && x.season === here);
+  const keep = (company: string, benefitId: string, value: string) => { const sp = byName(company); if (sp) db.save<BenefitRow>(COLLECTION_BENEFITS, { season: here, sponsorId: sp._id, benefitId, value, doneAt: value === "Done" ? shiftDay(today(), -20) : "" }); };
+  keep("Boeing", "logo", "SVG"); keep("Raytheon", "logo", "PNG"); keep("Boeing", "web", "Done"); keep("Boeing", "demo", "Requested"); keep("Boeing", "tour", "Not wanted");
   const lastMonth = monthName(shiftDay(today(), -26));
   sentEmail("update", `${lastMonth} update from Los Al Robotics`, `${shiftDay(today(), -26)}T17:00:00Z`, "Demo Lead", ["Boeing", "Raytheon", "Wix Website"], lastMonth);
   sentEmail("thanks", "Thank you from Los Al Robotics, FRC Team 6220", `${shiftDay(today(), -22)}T17:00:00Z`, "Demo Lead", ["Boeing"], "Boeing");
@@ -353,6 +369,37 @@ mockActions({
     },
   },
   bizTestEmails: { who: "bizApprover", run: (request) => { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(request.to ?? ""))) throw new OpsError("bad-request", "Type the address to send the tests to."); return { sent: 6 }; } },
+  bizBenefits: { who: "business", run: (_r, _a, db) => benefitsOf(db) },
+  bizBenefitSet: {
+    who: "business",
+    run: (request, _a, db) => {
+      const sponsor = sponsorOf(db, request.sponsorId);
+      if (!benefitsFor(sponsor.tier as Tier, DEFAULT_BENEFITS).some((b) => b.id === request.benefitId)) throw new OpsError("bad-request", "That isn't one of this sponsor's benefits.");
+      if (!(BENEFIT_STATUSES as readonly string[]).includes(String(request.status))) throw new OpsError("bad-request", "Pick a status from the list.");
+      saveBenefit(db, sponsor._id, String(request.benefitId), String(request.status));
+      return benefitsOf(db);
+    },
+  },
+  bizLogoSet: {
+    who: "business",
+    run: (request, _a, db) => {
+      const sponsor = sponsorOf(db, request.sponsorId);
+      if (!(LOGO_STATES as readonly string[]).includes(String(request.logo))) throw new OpsError("bad-request", "Pick Missing, SVG or PNG.");
+      saveBenefit(db, sponsor._id, "logo", String(request.logo));
+      return benefitsOf(db);
+    },
+  },
+  bizPostMark: {
+    who: "business",
+    run: (request, _a, db) => {
+      const sponsor = sponsorOf(db, request.sponsorId);
+      if (sponsor.tier !== "Eagle" && sponsor.tier !== "Griffin") throw new OpsError("bad-request", "Only Eagle and Griffin sponsors get a post.");
+      if (request.status !== "posted" && request.status !== "skipped") throw new OpsError("bad-request", "Mark it posted or skipped.");
+      const existing = q<PostRow>(db, COLLECTION_POSTS).find((p) => p.sponsorId === sponsor._id);
+      db.save<PostRow>(COLLECTION_POSTS, { ...(existing ?? {}), season: season(), sponsorId: sponsor._id, status: request.status, at: new Date().toISOString() } as PostRow);
+      return benefitsOf(db);
+    },
+  },
   bizEmails: {
     who: "business",
     run: (_r, actor, db) => emailQueue({ today: today(), yourName: actor.name, sponsors: q<Sponsor>(db, COLLECTION_SPONSORS).filter((x) => x.season === season()), sent: q<SentEmail>(db, COLLECTION_EMAILS), events: q<CalEvent>(db, "cal_events"), templates: q<EmailTemplate>(db, COLLECTION_TEMPLATES) }),

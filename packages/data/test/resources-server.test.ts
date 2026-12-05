@@ -147,3 +147,40 @@ describe("test sends", () => {
     expect(s.mail.sent[0].images).toEqual({ logo: "https://www.team6220.org/assets/shared/logos/6220WingsAndLogo.png" });
   });
 });
+
+describe("sponsor benefits", () => {
+  function withSponsors() {
+    const s = team();
+    s.rows("biz_sponsors").push(
+      { _id: "boeing", season: "2026–27", company: "Boeing", status: "5. Received monetary", contact: "bruce@example.com", amount: "3,000", support: "Sponsorship (money)", tier: "Griffin" },
+      { _id: "lion", season: "2026–27", company: "Small Co", status: "5. Received monetary", contact: "x@example.com", amount: "100", support: "Sponsorship (money)", tier: "Lion" },
+      { _id: "early", season: "2026–27", company: "Not yet", status: "3. Discussing", contact: "", amount: "", support: "", tier: "Eagle" },
+    );
+    return s;
+  }
+
+  it("lists sponsors who said yes with the benefits their tier earns, and a post only for Eagle and Griffin", async () => {
+    const view = await withSponsors().post({ action: "bizBenefits", token: ops });
+    expect(view.sponsors.map((x: { company: string }) => x.company)).toEqual(["Boeing", "Small Co"]);
+    expect(view.sponsors[0].lines).toHaveLength(12);
+    expect(view.sponsors[1].lines).toHaveLength(7);
+    expect(view.sponsors.map((x: { post: string }) => x.post)).toEqual(["ready", "none"]);
+    expect(view.todo.map((t: { id: string }) => t.id)).toContain("post:boeing");
+  });
+
+  it("changes a status, a logo and a post, and ticks the email benefits by itself", async () => {
+    const s = withSponsors();
+    expect((await s.post({ action: "bizBenefits", token: ada })).error).toBe("forbidden");
+    let view = await s.post({ action: "bizBenefitSet", token: mentor, sponsorId: "boeing", benefitId: "demo", status: "Requested" });
+    expect(view.stats.requested).toBe(1);
+    expect((await s.post({ action: "bizBenefitSet", token: ops, sponsorId: "lion", benefitId: "demo", status: "Done" })).message).toContain("isn't one of this sponsor's benefits");
+    view = await s.post({ action: "bizLogoSet", token: ops, sponsorId: "boeing", logo: "SVG" });
+    expect(view.sponsors[0].logo).toBe("SVG");
+    view = await s.post({ action: "bizPostMark", token: ops, sponsorId: "boeing", status: "posted" });
+    expect(view.sponsors[0].lines.find((l: { id: string }) => l.id === "post")).toMatchObject({ status: "Done", auto: true });
+    expect((await s.post({ action: "bizPostMark", token: ops, sponsorId: "lion", status: "posted" })).message).toContain("Only Eagle and Griffin");
+    await s.post({ action: "bizSendEmail", token: ops, kind: "thanks", sponsorIds: ["boeing"] });
+    view = await s.post({ action: "bizBenefits", token: ops });
+    expect(view.sponsors[0].lines.find((l: { id: string }) => l.id === "thanks")).toMatchObject({ status: "Done", auto: true });
+  });
+});

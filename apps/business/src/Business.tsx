@@ -7,6 +7,7 @@ import { auth, ops, type Me } from "@team6220/data";
 import { Btn, Note, PageHeader, Screen } from "@team6220/ui";
 import { Approvals } from "./Approvals";
 import { Bank } from "./Bank";
+import { Benefits } from "./Benefits";
 import { Emails } from "./Emails";
 import { GrantTracker } from "./GrantTracker";
 import { Merch } from "./Merch";
@@ -21,7 +22,7 @@ import { StudentGrants } from "./StudentGrants";
 import { SponsorTracker } from "./SponsorTracker";
 import { Stats } from "./Stats";
 
-export type BusinessScreen = "my" | "restaurant" | "grants" | "pitches" | "merch" | "sponsor-tracker" | "grant-tracker" | "stats" | "approvals" | "review" | "status" | "settings" | "bank" | "templates" | "emails";
+export type BusinessScreen = "my" | "restaurant" | "grants" | "pitches" | "merch" | "sponsor-tracker" | "grant-tracker" | "stats" | "approvals" | "review" | "status" | "settings" | "bank" | "templates" | "emails" | "benefits";
 
 type State = { kind: "loading" } | { kind: "signed-out" } | { kind: "pending" } | { kind: "error"; message: string } | { kind: "ready"; me: Me };
 
@@ -65,6 +66,7 @@ function pageFor(screen: BusinessScreen, me: Me): ReactNode {
     case "stats": return <Stats />;
     case "bank": return <Bank me={me} />;
     case "templates": return <Templates me={me} />;
+    case "benefits": return only("Sponsor benefits", <Benefits me={me} />);
     case "emails": return only("Sponsor emails", <Emails me={me} />);
     case "approvals": return only("Approvals", <Approvals />);
     case "review": return only("Review", <Review me={me} />);
