@@ -22,12 +22,12 @@ function doGet() {
 }
 
 /**
- * Run this once from the editor (pick "authorize" and press Run, then allow everything it asks for). It touches Drive, Gmail and
- * web requests so Google asks for each permission. After that, deploy a new version (Deploy > Manage deployments > edit > New version).
+ * Run this once from the editor (pick "authorize" and press Run, then allow everything it asks for). It touches Drive, email and
+ * web requests, so Google asks for every permission the script needs. After that, deploy a new version (Deploy > Manage deployments > edit > New version).
  */
 function authorize() {
   DriveApp.getRootFolder();
-  GmailApp.getAliases();
+  MailApp.getRemainingDailyQuota();
   UrlFetchApp.fetch("https://www.team6220.org/");
   Logger.log("All permissions are granted.");
 }
@@ -58,7 +58,6 @@ function check_() {
   } catch (err) { out.folder = "Drive folder: NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
   try {
     out.mail = "Email: can send " + MailApp.getRemainingDailyQuota() + " more today";
-    GmailApp.getAliases();
   } catch (err) { out.mail = "Email: NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
   try {
     UrlFetchApp.fetch("https://www.team6220.org/");
