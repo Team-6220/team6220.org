@@ -50,7 +50,7 @@ export function Pitches({ me }: { me: Me }) {
   const gmail = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(pitch?.contactEmail ?? "")}&cc=${encodeURIComponent(mail.cc)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(filled)}`;
   const mailto = `mailto:${pitch?.contactEmail ?? ""}?cc=${encodeURIComponent(mail.cc)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(filled)}`;
   const copyRich = () => {
-    const html = filled.split("\n\n").map((p) => `<p>${p.replace(/\n/g, "<br>").replace(new RegExp(pitch?.company.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") || "$^", "g"), `<b>${pitch?.company}</b>`)}</p>`).join("");
+    const html = business.emailHtml(filled.split("\n\n"), business.WEB_IMAGES);
     void navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([filled], { type: "text/plain" }) })]).catch(() => undefined);
   };
 

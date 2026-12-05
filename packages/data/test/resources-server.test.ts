@@ -133,3 +133,17 @@ describe("sponsor emails and uploads", () => {
     expect((await s.post(file)).message).toContain("Uploads aren't set up yet");
   });
 });
+
+describe("test sends", () => {
+  it("sends one test of every template to the address given, with the logo inside, and only Operations and leads may", async () => {
+    const s = team();
+    expect((await s.post({ action: "bizTestEmails", token: ada, to: "me@example.com" })).error).toBe("forbidden");
+    expect((await s.post({ action: "bizTestEmails", token: ops, to: "not an address" })).message).toContain("Type the address");
+    expect((await s.post({ action: "bizTestEmails", token: ops, to: "me@example.com" })).sent).toBe(6);
+    expect(s.mail.sent.map((m) => m.subject.split("]")[0])).toEqual(["[TEST Main", "[TEST Follow-up 1", "[TEST Follow-up 2", "[TEST Invitation", "[TEST Thank you", "[TEST Team update"]);
+    expect(new Set(s.mail.sent.map((m) => m.to))).toEqual(new Set(["me@example.com"]));
+    expect(s.mail.sent[0].replyTo).toBe("operations@team6220.org");
+    expect(s.mail.sent[0].html).toContain("cid:logo");
+    expect(s.mail.sent[0].images).toEqual({ logo: "https://www.team6220.org/assets/shared/logos/6220LogoGold.png", wing: "https://www.team6220.org/assets/shared/logos/6220GriffinWingGold.png" });
+  });
+});

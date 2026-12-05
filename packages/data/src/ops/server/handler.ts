@@ -145,6 +145,7 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   bizTemplateSave: { who: "bizApprover", run: resources.bizTemplateSave },
   bizEmails: { who: "business", run: resources.bizEmails },
   bizSendEmail: { who: "bizApprover", run: resources.bizSendEmail },
+  bizTestEmails: { who: "bizApprover", run: resources.bizTestEmails },
   bizBank: { who: "team", run: resources.bizBank },
   bizBankSave: { who: "lead", run: resources.bizBankSave },
   bizBankRemove: { who: "lead", run: resources.bizBankRemove },

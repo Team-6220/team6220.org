@@ -346,6 +346,7 @@ mockActions({
       return { template: db.save<EmailTemplate>(COLLECTION_TEMPLATES, { ...(existing ?? { kind: slot.kind, name: slot.name, order: TEMPLATE_SLOTS.indexOf(slot) }), ...clean } as EmailTemplate) };
     },
   },
+  bizTestEmails: { who: "bizApprover", run: (request) => { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(request.to ?? ""))) throw new OpsError("bad-request", "Type the address to send the tests to."); return { sent: 6 }; } },
   bizBank: {
     who: "team",
     run: (_r, _a, db) => ({

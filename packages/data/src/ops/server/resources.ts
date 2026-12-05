@@ -2,7 +2,8 @@
 // What is in them (EIN, contacts, the real email text) is kept in Wix, never in the code: the code only has plain starter text.
 //   bizTemplates / bizTemplateSave          the email templates (everyone reads; Operations and leads change them)
 //   bizBank / bizBankSave / bizBankRemove   the Answer bank (everyone on the team reads; leads change it)
-import { COLLECTION_ANSWERS, COLLECTION_EMAILS, COLLECTION_TEMPLATES, OPERATIONS_ADDRESS, cleanAnswer, cleanTemplate, composeEmail, emailable, templatesWithStarters } from "../../business/fundraising";
+import { ATTACHED_IMAGES, LOGO_URL, WING_URL, emailHtml } from "../../business/emailHtml";
+import { COLLECTION_ANSWERS, COLLECTION_EMAILS, COLLECTION_TEMPLATES, OPERATIONS_ADDRESS, cleanAnswer, cleanTemplate, composeEmail, emailable, sampleValues, templatesWithStarters } from "../../business/fundraising";
 import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, seasonLabel } from "../../business/plan";
 import { TEMPLATE_SLOTS, type AnswerRow, type EmailTemplate, type Grant, type SentEmail, type Sponsor } from "../../business/types";
 import type { CalEvent } from "../../calendar/types";
@@ -107,23 +108,42 @@ export async function bizSendEmail(ctx: Ctx, body: Doc) {
   const event = kind === "invitation" ? (events as unknown as CalEvent[]).find((e) => e._id === body.eventId) : undefined;
   if (kind === "invitation" && !event) throw apiError("bad-request", "Pick the event to invite them to.");
   const values = { yourName: ctx.actor.name, event: event ? { title: event.title, date: dayLabel(event.startDate), place: event.location } : undefined, about: String(body.about ?? "").slice(0, 2000), highlights: String(body.highlights ?? "").slice(0, 4000), events: String(body.events ?? "").slice(0, 2000), month: monthName(ctx.today()) };
-  const sentTo: Sponsor[] = [];
-  const failed: string[] = [];
-  let subject = "";
-  for (const s of to) {
-    const email = composeEmail(template, { ...values, sponsor: s, contactName: s.contactName });
-    subject = email.subject;
-    try {
-      await drive(ctx, { action: "mail", to: s.to, subject: email.subject, text: email.paragraphs.join("\n\n"), html: email.paragraphs.map((p) => `<p>${p.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>")}</p>`).join(""), replyTo: OPERATIONS_ADDRESS });
-      sentTo.push(s);
-    } catch (e) {
-      if (!sentTo.length && failed.length === 0 && e instanceof Error && e.message.includes("aren't set up")) throw e;
-      failed.push(s.company);
-    }
-  }
+  const composed = to.map((s) => ({ sponsor: s, email: composeEmail(template, { ...values, sponsor: s, contactName: s.contactName }) }));
+  const bad = new Set(await sendBatch(ctx, composed.map(({ sponsor, email }) => ({ to: sponsor.to, subject: email.subject, paragraphs: email.paragraphs }))));
+  const sentTo = composed.filter(({ sponsor }) => !bad.has(sponsor.to)).map(({ sponsor }) => sponsor as Sponsor);
+  const failed = composed.filter(({ sponsor }) => bad.has(sponsor.to)).map(({ sponsor }) => sponsor.company);
+  const subject = composed[0].email.subject;
   if (sentTo.length) {
     await ctx.data.save(COLLECTION_EMAILS, { kind, subject, sentAt: ctx.env.now().toISOString(), sentBy: ctx.actor.name, sponsorIds: sentTo.map((s) => s._id), companies: sentTo.map((s) => s.company), about: event?.title ?? monthName(ctx.today()), season: here } as unknown as Doc);
     ctx.log({ kind: "biz", id: "emails" }, "sent", `${kind} to ${sentTo.length} sponsors`);
   }
   return { sent: sentTo.length, failed };
+}
+
+/** A batch of emails for the script to send in one call: each with plain text and the shared HTML, the two pictures, and replies to operations@. Returns the addresses that failed. */
+async function sendBatch(ctx: Ctx, messages: { to: string; subject: string; paragraphs: string[] }[]): Promise<string[]> {
+  const answer = await drive(ctx, {
+    action: "mail",
+    messages: messages.map((m) => ({ to: m.to, subject: m.subject, text: m.paragraphs.join("\n\n"), html: emailHtml(m.paragraphs, ATTACHED_IMAGES) })),
+    images: { logo: LOGO_URL, wing: WING_URL },
+    replyTo: OPERATIONS_ADDRESS,
+  });
+  return Array.isArray(answer.failed) ? answer.failed.map(String) : [];
+}
+
+/** { to } -> { sent }. One test of every template to one address, filled in with made-up details, so the team can see how they look. Operations and leads. */
+export async function bizTestEmails(ctx: Ctx, body: Doc) {
+  const to = typeof body.to === "string" ? body.to.trim() : "";
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) throw apiError("bad-request", "Type the address to send the tests to.");
+  const rows = (await ctx.data.query(COLLECTION_TEMPLATES, {}, 100)) as unknown as EmailTemplate[];
+  const month = monthName(ctx.today());
+  const values = sampleValues(ctx.actor.name, month);
+  const messages = templatesWithStarters(rows).map((template) => {
+    const email = composeEmail(template, { ...values, sponsor: values.sponsor });
+    return { to, subject: `[TEST ${template.name}] ${email.subject}`, paragraphs: email.paragraphs };
+  });
+  const failed = await sendBatch(ctx, messages);
+  const sent = messages.length - failed.length;
+  ctx.log({ kind: "biz", id: "emails" }, "tested", `${sent} templates`);
+  return { sent };
 }

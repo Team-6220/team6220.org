@@ -47,15 +47,43 @@ function get_(call) {
   return { ok: true, mime: file.getMimeType(), data: Utilities.base64Encode(file.getBlob().getBytes()) };
 }
 
-/** { action: "mail", to, subject, html, text, replyTo } -> { ok } (one email, from the account that owns this script) */
+/**
+ * { action: "mail", messages: [{ to, subject, text, html }], replyTo, images } -> { ok, failed: [addresses] }
+ * Sends each message from the account that owns this script, one email each (nobody sees anyone else's address).
+ * images: { logo: address, wing: address } become pictures inside the emails (cid:logo and cid:wing in their HTML).
+ */
 function mail_(call) {
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(call.to || ""))) return { ok: false };
-  GmailApp.sendEmail(call.to, call.subject || "", call.text || "", {
-    htmlBody: call.html || undefined,
-    replyTo: call.replyTo || undefined,
-    name: "Los Al Robotics",
+  const messages = call.messages || [];
+  const base = { replyTo: call.replyTo || undefined, name: "Los Al Robotics" };
+  if (call.images) {
+    base.inlineImages = {};
+    Object.keys(call.images).forEach(function (name) {
+      base.inlineImages[name] = picture_(String(call.images[name]), name);
+    });
+  }
+  const failed = [];
+  messages.forEach(function (message) {
+    try {
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(message.to || ""))) throw new Error("not an address");
+      const options = Object.assign({}, base, { htmlBody: message.html || undefined });
+      GmailApp.sendEmail(message.to, message.subject || "", message.text || "", options);
+    } catch (err) {
+      failed.push(String(message.to || ""));
+    }
   });
-  return { ok: true };
+  return { ok: true, failed: failed };
+}
+
+/** A picture from the website, kept for a few hours so a batch of emails doesn't fetch it again each time. Only the team's own site. */
+function picture_(address, name) {
+  if (address.indexOf("https://www.team6220.org/") !== 0) throw new Error("Only pictures from the team's website");
+  const cache = CacheService.getScriptCache();
+  const kept = cache.get("pic:" + address);
+  if (kept) return Utilities.newBlob(Utilities.base64Decode(kept), "image/png", name + ".png");
+  const blob = UrlFetchApp.fetch(address).getBlob().setName(name + ".png");
+  const text = Utilities.base64Encode(blob.getBytes());
+  if (text.length < 95000) cache.put("pic:" + address, text, 21600);
+  return blob;
 }
 
 /** The folder called `name` inside `parent`, made if it isn't there. */

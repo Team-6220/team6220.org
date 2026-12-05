@@ -108,3 +108,7 @@ export const bank = (): Promise<{ rows: import("./types").AnswerRow[]; fromGrant
 export const saveAnswer = async (row: Partial<import("./types").AnswerRow>) => (await callOps<{ row: import("./types").AnswerRow }>("bizBankSave", { row })).row;
 export const removeAnswer = (id: string) => callOps("bizBankRemove", { id });
 export { TEMPLATE_SLOTS } from "./types";
+
+/** Sends one test of every template to an address, filled in with made-up details. Operations and leads. */
+export const sendTests = async (to: string) => (await callOps<{ sent: number }>("bizTestEmails", { to })).sent;
+export { ATTACHED_IMAGES, WEB_IMAGES, emailHtml } from "./emailHtml";

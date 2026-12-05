@@ -414,6 +414,7 @@ export interface EmailValues {
   highlights?: string;
   events?: string;
   month?: string;
+  why?: string;
 }
 
 /** The subject and paragraphs of one email, with the template's [Fields] filled in for one sponsor. */
@@ -433,6 +434,25 @@ export function composeEmail(template: { subject: string; body: string }, v: Ema
     Highlights: v.highlights ?? "",
     Events: v.events ?? "",
     Month: v.month ?? "",
+    "Why this company fits us": v.why ?? "",
   };
-  return { subject: fillTemplate(template.subject, values), paragraphs: fillTemplate(template.body, values).split("\n\n").map((p) => p.trim()).filter(Boolean) };
+  // "As a [Tier] sponsor" reads "As an Eagle sponsor" when the tier starts with a vowel.
+  const article = (text: string) => (/^[AEIOU]/.test(v.sponsor.tier) ? text.replace(new RegExp(`\\ba (${v.sponsor.tier})\\b`, "g"), "an $1") : text);
+  return { subject: article(fillTemplate(template.subject, values)), paragraphs: article(fillTemplate(template.body, values)).split("\n\n").map((p) => p.trim()).filter(Boolean) };
+}
+
+/** Made-up values for a test send of each template, so it reads like a real one. */
+export function sampleValues(yourName: string, month: string): EmailValues {
+  return {
+    sponsor: { company: "Example Company", amount: "1,500", support: "Sponsorship (money)", tier: "Eagle" },
+    contactName: "Mr. Adams",
+    yourName,
+    yourSubteam: "Operations",
+    event: { title: "Week 0 scrimmage", date: "Saturday, February 20", place: "Los Alamitos High School gym" },
+    about: "You will see our new robot compete in its first matches of the season, and meet the students who built it.",
+    highlights: "We finished the drivetrain and our programmers have the robot driving on its own.\n\nTwelve new members joined this month.",
+    events: "Week 0 scrimmage on February 20.",
+    month,
+    why: "Los Al Robotics is a natural fit for Example Company: both of us help the next generation of innovators learn through science and technology, and many of our members already use your products at school.",
+  };
 }

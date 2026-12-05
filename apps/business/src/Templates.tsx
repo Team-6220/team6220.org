@@ -31,6 +31,8 @@ export function Templates({ me }: { me: Me }) {
   const [name, setName] = useState("Main");
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ subject: "", body: "" });
+  const [testTo, setTestTo] = useState("");
+  const [note, setNote] = useState("");
   const load = () => business.templates().then(setData, (e) => setError(e instanceof Error ? e.message : "We couldn't load the templates."));
   useEffect(() => void load(), []);
 
@@ -45,6 +47,7 @@ export function Templates({ me }: { me: Me }) {
     <Screen>
       <PageHeader title="Email templates" sub="The master copy of every email to sponsors." actions={canEdit ? <Btn onClick={() => { setEditing(!editing); if (shown) setForm({ subject: shown.subject, body: shown.body }); }}>{editing ? "Cancel" : "✎ Edit templates"}</Btn> : undefined} />
       <ErrorNote message={error} />
+      {note && <Note tone="ok">{note}</Note>}
       <Tabs items={GROUPS.map((g) => ({ id: g.id, label: g.label }))} value={group} onChange={pick} />
       <p className="k-hint">{GROUPS.find((g) => g.id === group)!.about}</p>
       {group === "pitch" && <Chips items={inGroup.map((t) => ({ id: t.name, label: business.TEMPLATE_SLOTS.find((s) => s.name === t.name)?.title ?? t.name }))} value={shown?.name ?? ""} onChange={(n) => { setName(n); setEditing(false); }} />}
@@ -66,6 +69,16 @@ export function Templates({ me }: { me: Me }) {
         </div>
       )}
       <Note>Gold highlights are filled in automatically. The logo and wings are added at the bottom of every email.</Note>
+      {canEdit && (
+        <div className="k-box biz-box biz-tests">
+          <strong>Send a test of every template</strong>
+          <p className="k-hint">Sends all six to one address, filled in with made-up details, exactly as sponsors would get them. Check them in Gmail before anything real goes out.</p>
+          <div className="biz-row">
+            <input className="k-input" type="email" placeholder="you@example.com" aria-label="Send the tests to" value={testTo} onChange={(e) => setTestTo(e.target.value)} />
+            <Btn kind="primary" disabled={!testTo.trim()} onClick={() => void business.sendTests(testTo).then((n) => setNote(`Sent ${n} test emails to ${testTo}. They should arrive within a minute.`), (e) => setError(e instanceof Error ? e.message : "The tests didn't send."))}>Send the tests</Btn>
+          </div>
+        </div>
+      )}
     </Screen>
   );
 }

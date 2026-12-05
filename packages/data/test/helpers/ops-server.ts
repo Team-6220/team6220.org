@@ -80,7 +80,7 @@ export function makeOps(members: Record<string, Member>) {
   const cache = new Map<string, string>();
   /** The fake Apps Script: files put in Drive, and the emails sent. */
   const driveFiles: Record<string, unknown>[] = [];
-  const mail = { sent: [] as { to: string; subject: string; text: string; replyTo: string }[] };
+  const mail = { sent: [] as { to: string; subject: string; text: string; html: string; replyTo: string; images: Record<string, string> }[] };
   const tbaEvents: TbaEvent[] = [
     { key: "2027casd", name: "San Diego Regional", event_code: "casd", city: "Del Mar", state_prov: "CA", start_date: "2027-03-04", end_date: "2027-03-07", year: 2027 },
     { key: "2027cala", name: "Los Angeles Regional", event_code: "cala", city: "Los Angeles", state_prov: "CA", start_date: "2027-03-25", end_date: "2027-03-28", year: 2027 },
@@ -222,9 +222,12 @@ export function makeOps(members: Record<string, Member>) {
       if (call.action === "put") { driveFiles.push(call); return json(200, { ok: true, id: `drive-${driveFiles.length}` }); }
       if (call.action === "get") return json(200, { ok: true, mime: "application/pdf", data: "AAAA" });
       if (call.action === "mail") {
-        if (String(call.to).includes("bounce")) return json(200, { ok: false });
-        mail.sent.push({ to: call.to, subject: call.subject, text: call.text, replyTo: call.replyTo });
-        return json(200, { ok: true });
+        const failed: string[] = [];
+        for (const message of call.messages ?? []) {
+          if (String(message.to).includes("bounce")) failed.push(message.to);
+          else mail.sent.push({ to: message.to, subject: message.subject, text: message.text, html: message.html, replyTo: call.replyTo, images: call.images });
+        }
+        return json(200, { ok: true, failed });
       }
     }
     throw new Error(`unexpected fetch ${method} ${url}`);
