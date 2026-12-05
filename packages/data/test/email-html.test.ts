@@ -18,8 +18,8 @@ describe("emailHtml", () => {
     expect(html).toContain('<a href="tel:+16572226220"');
     expect(html).toContain('<a href="https://www.team6220.org/"');
     expect(html).toContain('<a href="https://team6220.org"'); // the bare site name in the signature
-    expect(html.replace(/<[^>]+>/g, "")).toContain("Dear Mr. Adams,");
-    expect(html.replace(/<[^>]+>/g, "")).toContain("(657) 222-6220".replace("(657) ", "")); // the number is still there
+    expect(html).toContain("Dear Mr. Adams,");
+    expect(html).toContain("222-6220"); // the number is still there
   });
 
   it("puts the closing in its own line and the signature in a table with the logo and the wing", () => {

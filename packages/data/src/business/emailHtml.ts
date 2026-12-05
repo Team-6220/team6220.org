@@ -64,7 +64,7 @@ const TEAM_LINE = /^Los Al Robotics\b.*Team 6220$/;
 /** The signature: the logo and wing, then the template's own lines under the closing. */
 function signature(lines: string[], images: EmailImages): string {
   const text = lines
-    .map((l) => (TEAM_LINE.test(l) || /^team6220\.org\b/.test(l) ? `<b>${links(l, false).replace(/<a /g, '<a ')}</b>` : links(l)))
+    .map((l) => (TEAM_LINE.test(l) || /^team6220\.org\b/.test(l) ? `<b>${links(l)}</b>` : links(l)))
     .join("<br>");
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 0 0;border-collapse:collapse;"><tr>`
     + `<td style="padding:0 12px 0 0;vertical-align:middle;"><img src="${escape(images.logo)}" width="56" height="56" alt="Los Al Robotics, Team 6220" style="display:block;border:0;width:56px;height:56px;"></td>`
