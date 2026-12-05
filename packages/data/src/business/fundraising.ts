@@ -239,6 +239,9 @@ export function cleanSale(input: Input, today: string): Omit<MerchSale, "_id" | 
 
 // ----- where a student stands -----
 
+/** Operations (and leads) can fill out any of the four options, as many times as they need: the 1-2-3-100 limits are for students. */
+export const OPS_MAX_SLOTS = 25;
+
 export interface StudentRecords {
   choice: Choice | null;
   restaurant: RestaurantDay[];

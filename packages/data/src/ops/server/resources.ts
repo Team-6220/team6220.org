@@ -114,6 +114,12 @@ async function sendBatch(ctx: Ctx, messages: { to: string; subject: string; para
   return Array.isArray(answer.failed) ? answer.failed.map(String) : [];
 }
 
+/** -> { lines }. Asks the Drive and mail helper what works (Drive folder, email, website pictures). Operations and leads. */
+export async function bizHelperCheck(ctx: Ctx) {
+  const answer = await drive(ctx, { action: "check" });
+  return { lines: [answer.folder, answer.mail, answer.web].filter((l): l is string => typeof l === "string") };
+}
+
 /** { to } -> { sent }. One test of every template to one address, filled in with made-up details, so the team can see how they look. Operations and leads. */
 export async function bizTestEmails(ctx: Ctx, body: Doc) {
   const to = typeof body.to === "string" ? body.to.trim() : "";

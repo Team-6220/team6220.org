@@ -123,14 +123,14 @@ export function Settings({ me }: { me: Me }) {
 
       <Section title="Pitch emails">
         <div className="k-box biz-box">
-          <Field label="Copy these addresses on every pitch" hint="Separate them with commas. They are kept in Wix, not in the code."><input className="k-input" value={s.pitchCc} onChange={(e) => up({ pitchCc: e.target.value })} disabled={!lead} /></Field>
+          <Field label="Copy these addresses on every pitch" hint="Separate them with commas."><input className="k-input" value={s.pitchCc} onChange={(e) => up({ pitchCc: e.target.value })} disabled={!lead} /></Field>
         </div>
       </Section>
 
       <Section title="Live lists">
         <div className="k-box biz-box">
           <Fields cols={2}>
-            <Field label="Restaurant fundraiser list" hint="The sheet students check before picking a restaurant. Kept in Wix, not in the code."><input className="k-input" type="url" placeholder="https://" value={s.restaurantListUrl} onChange={(e) => up({ restaurantListUrl: e.target.value })} disabled={!lead} /></Field>
+            <Field label="Restaurant fundraiser list" hint="The sheet students check before picking a restaurant."><input className="k-input" type="url" placeholder="https://" value={s.restaurantListUrl} onChange={(e) => up({ restaurantListUrl: e.target.value })} disabled={!lead} /></Field>
             <Field label="Grant list" hint="The sheet of grants we can apply to."><input className="k-input" type="url" placeholder="https://" value={s.grantListUrl} onChange={(e) => up({ grantListUrl: e.target.value })} disabled={!lead} /></Field>
           </Fields>
         </div>

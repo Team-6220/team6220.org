@@ -141,6 +141,8 @@ export interface Choice extends Item {
 export interface RestaurantDay extends Item {
   season: string;
   memberId: string;
+  /** 1 for a student; Operations can have more than one day. */
+  slot: number;
   restaurant: string;
   /** The other student doing it with them (required). */
   partner: string;

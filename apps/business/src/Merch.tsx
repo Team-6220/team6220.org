@@ -1,13 +1,14 @@
 // /apps/business/merch: sell $100 of merch, for 1-2-3-100. Every sale says who bought it.
 import { useState } from "react";
-import { business } from "@team6220/data";
+import { business, type Me } from "@team6220/data";
 import { Btn, DataTable, Field, Note, PageHeader, Screen, Section, type Column } from "@team6220/ui";
 import { businessHref } from "./shared";
 import { ErrorNote, Meter, OutLink, Step, shortDate, useAct, useMy } from "./student";
 
 const PAYMENTS = ["Cash", "Check", "Zelle", "Venmo", "Other"];
 
-export function Merch() {
+export function Merch({ me }: { me: Me }) {
+  const ops = me.roles.bizApprover; // Operations can add sales without picking Merch first
   const { my, error, reload, setError } = useMy();
   const { act, busy } = useAct(reload, setError);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -16,10 +17,11 @@ export function Merch() {
   const [payment, setPayment] = useState("Cash");
 
   if (!my) return <Screen><PageHeader title="$100 · Merch" back={{ label: "My 1-2-3-100", href: businessHref("my") }} />{error ? <ErrorNote message={error} /> : <p className="k-hint" role="status">Loading…</p>}</Screen>;
-  if (my.records.choice?.option !== "merch") return <Screen><PageHeader title="$100 · Merch" back={{ label: "My 1-2-3-100", href: businessHref("my") }} /><Note>You picked something else. Choose Merch on <a className="k-link" href={businessHref("my")}>My 1-2-3-100</a> to do this one.</Note></Screen>;
+  if (!ops && my.records.choice?.option !== "merch") return <Screen><PageHeader title="$100 · Merch" back={{ label: "My 1-2-3-100", href: businessHref("my") }} /><Note>You picked something else. Choose Merch on <a className="k-link" href={businessHref("my")}>My 1-2-3-100</a> to do this one.</Note></Screen>;
 
   const sold = business.merchTotal(my.records.sales);
-  const confirmed = my.records.choice.merchDone.status;
+  const merchDone = my.records.choice?.option === "merch" ? my.records.choice.merchDone : business.NO_APPROVAL;
+  const confirmed = merchDone.status;
   const locked = confirmed === "approved";
   const step = (item: string, by: number) => setCounts({ ...counts, [item]: Math.max(0, (counts[item] ?? 0) + by) });
   const lines = [
@@ -79,7 +81,7 @@ export function Merch() {
         <DataTable columns={columns} rows={my.records.sales} rowKey={(s) => s._id} actions={locked ? undefined : (s) => <Btn icon="remove" title="Remove this sale" onClick={() => void act(() => business.merchRemove(s._id))} />} empty="No sales yet." />
       </Section>
       <Step pill={false} title={`When you reach $${business.MERCH_GOAL}`} state={locked ? "approved" : confirmed === "waiting" ? "waiting" : confirmed === "sent-back" ? "sent-back" : sold >= business.MERCH_GOAL ? "your-turn" : "locked"} note="Tell Operations so you are marked done">
-        {confirmed === "sent-back" && <Note tone="warn">Operations sent it back: {my.records.choice.merchDone.note}</Note>}
+        {confirmed === "sent-back" && <Note tone="warn">Operations sent it back: {merchDone.note}</Note>}
         <div><Btn kind="primary" disabled={busy || sold < business.MERCH_GOAL || confirmed === "waiting" || locked} onClick={() => void act(() => business.merchDone())}>Tell Operations I'm done</Btn></div>
       </Step>
     </Screen>

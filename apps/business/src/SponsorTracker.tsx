@@ -60,9 +60,9 @@ export function SponsorTracker({ me }: { me: Me }) {
   };
 
   const columns: Column<Row>[] = [
-    { key: "company", label: "Company", width: "minmax(0, 1.3fr)", menu: ["text"], render: (r) => (
+    { key: "company", label: "Company", width: "minmax(96px, 1.3fr)", menu: ["text"], render: (r) => (
       <span className="biz-company">
-        {canEdit && isFull(r) ? <EditText value={r.company} label="Company" onSave={(company) => change(r, { company })} /> : <strong>{r.company}</strong>}
+        {canEdit && isFull(r) ? <EditText value={r.company} label="Company" multiline single onSave={(company) => change(r, { company })} /> : <strong>{r.company}</strong>}
         {r.prior && <span className="k-hint biz-prior">Prior sponsor</span>}
       </span>
     ) },

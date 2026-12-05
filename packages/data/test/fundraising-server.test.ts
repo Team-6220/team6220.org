@@ -231,3 +231,32 @@ describe("reminders", () => {
     expect(inbox(s, "m-ada", "biz.followup")).toHaveLength(1);
   });
 });
+
+describe("Operations and the 1-2-3-100 limits", () => {
+  it("lets Operations fill out any option, more than once, without picking it first", async () => {
+    const s = team();
+    // A student can't: they have to pick the option, and there are only two grants.
+    expect((await s.post({ action: "bizItemSave", token: ada, kind: "grant", slot: 1, fields: { title: "A" } })).message).toContain("Pick that option first");
+    // Operations never picked anything, and still can write grant 5, a third pitch, a second restaurant day and a merch sale.
+    expect((await s.post({ action: "bizItemSave", token: ops, kind: "grant", slot: 5, fields: { title: "Fifth grant" } })).item.slot).toBe(5);
+    expect((await s.post({ action: "bizItemSave", token: ops, kind: "pitch", slot: 4, fields: { company: "Fourth pitch" } })).item.slot).toBe(4);
+    expect((await s.post({ action: "bizItemSave", token: ops, kind: "restaurant", slot: 1, fields: { restaurant: "A" } })).item.slot).toBe(1);
+    expect((await s.post({ action: "bizItemSave", token: ops, kind: "restaurant", slot: 2, fields: { restaurant: "B" } })).item.slot).toBe(2);
+    expect((await s.post({ action: "bizMerchAdd", token: ops, sale: { item: "Sticker pack", quantity: 30, price: 5, boughtBy: "Everyone" } })).sale).toBeTruthy();
+    // But not unlimited.
+    expect((await s.post({ action: "bizItemSave", token: ops, kind: "grant", slot: 26, fields: { title: "Too many" } })).message).toContain("more than you need");
+  });
+
+  it("does not hold Operations to the team's restaurant day limit when they send a plan", async () => {
+    const s = team();
+    await s.post({ action: "bizSaveSettings", token: lead, settings: { restaurantLimit: 1 } });
+    const day = (await s.post({ action: "bizItemSave", token: ops, kind: "restaurant", slot: 1, fields: { restaurant: "Chipotle", partner: "Nik Tesla", date: "2026-12-04", allDay: true, address: "near 1 Main St, Los Alamitos" } })).item;
+    s.rows("biz_restaurant").push({ _id: "taken", season: "2026–27", memberId: "m-nik", slot: 1, plan: { status: "approved" } });
+    const sent = await s.post({ action: "bizItemSend", token: ops, kind: "restaurant", id: day._id, step: "plan" });
+    expect(sent.error).toBeUndefined();
+    // A student, in the same situation, is told the days are taken.
+    await pick(s, ada, "restaurant");
+    const mine = (await s.post({ action: "bizItemSave", token: ada, kind: "restaurant", fields: { restaurant: "Taco Bell", partner: "Nik Tesla", date: "2026-12-05", allDay: true, address: "near 1 Main St, Los Alamitos" } })).item;
+    expect((await s.post({ action: "bizItemSend", token: ada, kind: "restaurant", id: mine._id, step: "plan" })).message).toContain("restaurant days this year are taken");
+  });
+});

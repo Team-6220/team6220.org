@@ -81,9 +81,9 @@ const toBase64 = (file: File) =>
     reader.readAsDataURL(file);
   });
 
-/** Puts a PDF or image in the team's Drive folder and attaches it to a step (up to 8 MB). */
+/** Puts a PDF or image in the team's Drive folder and attaches it to a step (up to 25 MB). */
 export async function attach<K extends ItemKind>(kind: K, id: string, field: "flyer" | "proof" | "application" | "finalFile", file: File): Promise<ItemOf<K>> {
-  if (file.size > 8 * 1024 * 1024) throw new Error("Pick a file up to 8 MB.");
+  if (file.size > 25 * 1024 * 1024) throw new Error("Pick a file up to 25 MB.");
   return (await callOps<{ item: ItemOf<K> }>("bizAttach", { kind, id, field, name: file.name, mime: file.type, data: await toBase64(file) })).item;
 }
 
@@ -108,6 +108,9 @@ export const bank = (): Promise<{ rows: import("./types").AnswerRow[]; fromGrant
 export const saveAnswer = async (row: Partial<import("./types").AnswerRow>) => (await callOps<{ row: import("./types").AnswerRow }>("bizBankSave", { row })).row;
 export const removeAnswer = (id: string) => callOps("bizBankRemove", { id });
 export { TEMPLATE_SLOTS } from "./types";
+
+/** Asks the Drive and mail helper what works, in plain lines. Operations and leads. */
+export const checkHelper = async () => (await callOps<{ lines: string[] }>("bizHelperCheck")).lines;
 
 /** Sends one test of every template to an address, filled in with made-up details. Operations and leads. */
 export const sendTests = async (to: string) => (await callOps<{ sent: number }>("bizTestEmails", { to })).sent;
@@ -150,7 +153,7 @@ export async function backgroundUrl(): Promise<string> {
 export const packet = (): Promise<{ current: import("./benefits").PacketRow | null; history: import("./benefits").PacketRow[] }> => callOps("bizPacket");
 export async function uploadPacket(file: File) {
   if (file.type !== "application/pdf") throw new Error("The packet has to be a PDF.");
-  if (file.size > 8 * 1024 * 1024) throw new Error("Pick a PDF up to 8 MB.");
+  if (file.size > 25 * 1024 * 1024) throw new Error("Pick a PDF up to 25 MB.");
   return callOps<{ current: import("./benefits").PacketRow | null; history: import("./benefits").PacketRow[] }>("bizPacketUpload", { name: file.name, mime: file.type, data: await toBase64(file) });
 }
 export async function openPacket(id: string): Promise<void> {

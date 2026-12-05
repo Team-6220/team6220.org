@@ -59,10 +59,10 @@ export default function Business({ screen = "my" }: { screen?: BusinessScreen })
 function pageFor(screen: BusinessScreen, me: Me): ReactNode {
   const only = (title: string, page: ReactNode) => (me.roles.business ? page : <Screen><PageHeader title={title} /><Note>Only Operations, leads, mentors and boosters can see this.</Note></Screen>);
   switch (screen) {
-    case "restaurant": return <Restaurant />;
-    case "grants": return <StudentGrants />;
+    case "restaurant": return <Restaurant me={me} />;
+    case "grants": return <StudentGrants me={me} />;
     case "pitches": return <Pitches me={me} />;
-    case "merch": return <Merch />;
+    case "merch": return <Merch me={me} />;
     case "sponsor-tracker": return <SponsorTracker me={me} />;
     case "grant-tracker": return <GrantTracker me={me} />;
     case "stats": return <Stats />;

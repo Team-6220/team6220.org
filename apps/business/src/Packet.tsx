@@ -15,6 +15,12 @@ export function Packet({ me }: { me: Me }) {
   useEffect(() => void business.packet().then(setData, (e) => setError(e instanceof Error ? e.message : "We couldn't load the packet.")), []);
   if (!data) return <Screen><PageHeader title="Sponsorship packet" />{error ? <ErrorNote message={error} /> : <p className="k-hint" role="status">Loading…</p>}</Screen>;
 
+  const choose = (f: File) => {
+    setError("");
+    if (f.type !== "application/pdf") return setError("The packet has to be a PDF.");
+    if (f.size > 25 * 1024 * 1024) return setError("Pick a PDF up to 25 MB.");
+    setFile(f);
+  };
   const open = (id: string) => void business.openPacket(id).catch((e) => setError(e instanceof Error ? e.message : "That didn't open."));
   const upload = async () => {
     if (!file) return;
@@ -40,14 +46,13 @@ export function Packet({ me }: { me: Me }) {
       ) : <Note>No packet has been uploaded yet.</Note>}
       {me.roles.packetUploader && (
         <Section title="Upload a new version">
-          <FileDrop label="The new packet (PDF)" hint="Drop the PDF here, or click to choose" file={file ? { id: "", name: file.name, size: file.size } : null} onFile={setFile} />
+          <FileDrop label="The new packet (PDF)" hint="Drop the PDF here, or click to choose" file={file ? { id: "", name: file.name, size: file.size } : null} onFile={choose} />
           <div className="biz-row"><Btn kind="primary" disabled={!file || busy} onClick={() => void upload()}>{busy ? "Uploading…" : "Replace the packet"}</Btn><span className="k-hint">Replacing makes this the packet every sponsor pitch uses. The old version stays in the history below.</span></div>
         </Section>
       )}
       <Section title="History">
         <DataTable columns={columns} rows={data.history} rowKey={(r) => r._id} sort={{ key: "uploadedAt", dir: "desc" }} actions={(r) => <Btn small onClick={() => open(r._id)}>Download</Btn>} empty="Nothing uploaded yet." />
       </Section>
-      <Note>The packet is kept in the team's Drive folder (the same helper that holds student uploads), not in the code repository, so uploading never needs a pull request.</Note>
     </Screen>
   );
 }

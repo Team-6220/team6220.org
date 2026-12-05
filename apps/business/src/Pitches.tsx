@@ -14,6 +14,7 @@ const METHODS: [business.Pitch["method"], string, string][] = [["email", "Email"
 export function Pitches({ me }: { me: Me }) {
   const { my, error, reload, setError } = useMy();
   const { act, busy } = useAct(reload, setError);
+  const ops = me.roles.bizApprover; // Operations can send more than three pitches, and don't have to pick this option first
   const [slot, setSlot] = useState("");
   const [mail, setMail] = useState<{ templates: business.EmailTemplate[]; cc: string }>({ templates: [], cc: "" });
   useEffect(() => void business.templates().then(setMail, () => undefined), []);
@@ -35,7 +36,7 @@ export function Pitches({ me }: { me: Me }) {
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
 
   if (!my) return <Screen><PageHeader title="Sponsor pitches" back={{ label: "My 1-2-3-100", href: businessHref("my") }} />{error ? <ErrorNote message={error} /> : <p className="k-hint" role="status">Loading…</p>}</Screen>;
-  if (my.records.choice?.option !== "sponsor") return <Screen><PageHeader title="Sponsor pitches" back={{ label: "My 1-2-3-100", href: businessHref("my") }} /><Note>You picked something else. Choose Sponsor pitches on <a className="k-link" href={businessHref("my")}>My 1-2-3-100</a> to do this one.</Note></Screen>;
+  if (!ops && my.records.choice?.option !== "sponsor") return <Screen><PageHeader title="Sponsor pitches" back={{ label: "My 1-2-3-100", href: businessHref("my") }} /><Note>You picked something else. Choose Sponsor pitches on <a className="k-link" href={businessHref("my")}>My 1-2-3-100</a> to do this one.</Note></Screen>;
 
   const minWords = my.settings.minWords;
   const words = business.wordCount(form.why);
@@ -61,7 +62,10 @@ export function Pitches({ me }: { me: Me }) {
         <div className="k-box biz-count"><span className="biz-tile-label">Pitches done</span><strong>{done.length} of 3</strong><span className="k-hint">{done.map((p) => `${p.company} approved`).join(", ") || "none yet"}</span></div>
         <Note>Check the <a className="k-link" href={businessHref("sponsor-tracker")}>Sponsor tracker</a> first so nobody pitches the same company twice.</Note>
       </div>
-      <Chips items={[{ id: "1", label: "Pitch 1" }, { id: "2", label: "Pitch 2" }, { id: "3", label: "Pitch 3" }]} value={slot} onChange={setSlot} />
+      <div className="biz-row">
+        <Chips items={[...new Set([...(ops ? pitches.map((x) => x.slot) : []), Number(slot), 1, 2, 3])].sort((a, b) => a - b).map((n) => ({ id: String(n), label: `Pitch ${n}` }))} value={slot} onChange={setSlot} />
+        {ops && <Btn onClick={() => setSlot(String(Math.max(3, ...pitches.map((x) => x.slot), Number(slot)) + 1))}>+ Add another pitch</Btn>}
+      </div>
       <ErrorNote message={error} />
 
       <Step n={1} title="Research and plan" state={pitch ? stateOf(pitch.plan.status) : "your-turn"} note={pitch?.plan.status === "approved" ? `Operations approved this plan${pitch.plan.decidedAt ? ` on ${shortDate(pitch.plan.decidedAt)}` : ""}` : pitch?.plan.status === "sent-back" ? `Operations sent it back: ${pitch.plan.note}` : pitch?.plan.status === "waiting" ? "Operations is reading it" : "Type it in, then send it to Operations"}>

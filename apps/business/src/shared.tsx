@@ -37,12 +37,12 @@ export function SeasonPicker({ seasons, value, onChange }: { seasons: string[]; 
 }
 
 /** Text you click to change. It saves when you leave the box (or press Enter in a one-line box) and only if it changed. */
-export function EditText({ value, label, onSave, multiline, type = "text", list, placeholder }: { value: string; label: string; onSave: (v: string) => void; multiline?: boolean; type?: string; list?: string; placeholder?: string }) {
+export function EditText({ value, label, onSave, multiline, single, type = "text", list, placeholder }: { value: string; label: string; onSave: (v: string) => void; multiline?: boolean; /** With multiline: it wraps, but Enter saves instead of starting a new line (names). */ single?: boolean; type?: string; list?: string; placeholder?: string }) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   const commit = () => text !== value && onSave(text);
   return multiline ? (
-    <textarea className="k-input biz-edit biz-edit--text" aria-label={label} value={text} placeholder={placeholder} rows={1} onChange={(e) => setText(e.target.value)} onBlur={commit} />
+    <textarea className="k-input biz-edit biz-edit--text" aria-label={label} value={text} placeholder={placeholder} rows={1} onChange={(e) => setText(single ? e.target.value.replace(/\n/g, " ") : e.target.value)} onBlur={commit} onKeyDown={single ? (e) => e.key === "Enter" && (e.preventDefault(), (e.target as HTMLTextAreaElement).blur()) : undefined} />
   ) : (
     <input className="k-input biz-edit" aria-label={label} type={type} value={text} list={list} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
   );
