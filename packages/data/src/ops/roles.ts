@@ -18,6 +18,8 @@ export function rolesFor(badges: readonly string[]): Roles {
     approver: has(BADGES.mentor) || has(BADGES.booster),
     peopleAdmin: has(BADGES.lead) || has(BADGES.mentor) || has(BADGES.webAdmin),
     business: has(`${SUBTEAM_BADGE_PREFIX}Operations`) || has(BADGES.lead) || has(BADGES.mentor) || has(BADGES.booster),
+    bizApprover: has(`${SUBTEAM_BADGE_PREFIX}Operations`) || has(BADGES.lead),
+    packetUploader: has(`${SUBTEAM_BADGE_PREFIX}Operations`) || has(BADGES.lead) || has(BADGES.webAdmin),
     scheduler: has(BADGES.lead) || has(BADGES.mentor) || has(BADGES.booster),
     attendance: team || attendanceAdmin,
     attendanceAdmin,

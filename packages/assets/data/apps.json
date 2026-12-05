@@ -431,7 +431,7 @@
     "name": "Business",
     "description": "1-2-3-100 fundraising, sponsor and grant trackers.",
     "href": "/apps/business",
-    "status": "planned",
+    "status": "live",
     "access": "team",
     "category": "Operations",
     "icon": "biz",
@@ -452,12 +452,12 @@
           {
             "name": "Grants",
             "icon": "coin",
-            "view": "grant"
+            "view": "grants"
           },
           {
             "name": "Sponsor pitches",
             "icon": "mail",
-            "view": "sponsor"
+            "view": "pitches"
           },
           {
             "name": "Merch",
@@ -472,12 +472,12 @@
           {
             "name": "Sponsor tracker",
             "icon": "list",
-            "view": "sponsors_t"
+            "view": "sponsor-tracker"
           },
           {
             "name": "Grant tracker",
             "icon": "list",
-            "view": "grants_t"
+            "view": "grant-tracker"
           },
           {
             "name": "Stats",

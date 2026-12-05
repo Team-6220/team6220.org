@@ -13,6 +13,7 @@ import { actorFor, requireRole, type Who } from "./auth";
 import * as account from "./account";
 import * as attendance from "./attendance";
 import * as bom from "./bom";
+import * as business from "./business";
 import * as calendar from "./calendar";
 import { withCallBudget } from "./budget";
 import { eventItems, icsText } from "../../calendar/ics";
@@ -21,12 +22,15 @@ import type { CalEvent } from "../../calendar/types";
 import { Ctx, sha256Hex, VISITOR, type Actor } from "./context";
 import { ApiError, apiError, type Doc, type OpsEnv } from "./env";
 import * as events from "./events";
+import * as fundraising from "./fundraising";
+import * as resources from "./resources";
+import * as benefits from "./benefits";
 import * as github from "./github";
 import * as icarus from "./icarus";
 import * as rsvp from "./rsvp";
 import * as inbox from "./inbox";
 import * as notify from "./notify";
-import { runReminders, runRsvpReminders } from "./notify/reminders";
+import { runBizReminders, runReminders, runRsvpReminders } from "./notify/reminders";
 import * as records from "./records";
 import * as shared from "./shared";
 import * as supervision from "./supervision";
@@ -106,6 +110,57 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   attKioskRegister: { who: "anyone", run: attendance.attKioskRegister },
   attKioskToday: { who: "anyone", run: attendance.attKioskToday },
   attKioskQuick: { who: "anyone", run: attendance.attKioskQuick },
+  // Business: Sponsor tracker, Grant tracker, Stats (business.ts)
+  bizSponsors: { who: "team", run: business.bizSponsors },
+  bizAddSponsor: { who: "team", run: business.bizAddSponsor },
+  bizSaveSponsor: { who: "business", run: business.bizSaveSponsor },
+  bizImportSponsors: { who: "business", run: business.bizImportSponsors },
+  bizGrants: { who: "team", run: business.bizGrants },
+  bizAddGrant: { who: "team", run: business.bizAddGrant },
+  bizSaveGrant: { who: "business", run: business.bizSaveGrant },
+  bizImportGrants: { who: "business", run: business.bizImportGrants },
+  bizGrantToSponsor: { who: "business", run: business.bizGrantToSponsor },
+  bizStats: { who: "team", run: business.bizStats },
+  // 1-2-3-100 (fundraising.ts)
+  bizMy: { who: "team", run: fundraising.bizMy },
+  bizPick: { who: "team", run: fundraising.bizPick },
+  bizItemSave: { who: "team", run: fundraising.bizItemSave },
+  bizItemSend: { who: "team", run: fundraising.bizItemSend },
+  bizAttach: { who: "team", run: fundraising.bizAttach },
+  bizFile: { who: "team", run: fundraising.bizFile },
+  bizPitchSent: { who: "team", run: fundraising.bizPitchSent },
+  bizPitchReply: { who: "team", run: fundraising.bizPitchReply },
+  bizFollowUpSent: { who: "team", run: fundraising.bizFollowUpSent },
+  bizMerchAdd: { who: "team", run: fundraising.bizMerchAdd },
+  bizMerchRemove: { who: "team", run: fundraising.bizMerchRemove },
+  bizMerchDone: { who: "team", run: fundraising.bizMerchDone },
+  bizApprovals: { who: "business", run: fundraising.bizApprovals },
+  bizReview: { who: "business", run: fundraising.bizReview },
+  bizDecide: { who: "bizApprover", run: fundraising.bizDecide },
+  bizStatus: { who: "business", run: fundraising.bizStatus },
+  bizRemind: { who: "bizApprover", run: fundraising.bizRemind },
+  bizGetSettings: { who: "team", run: fundraising.bizGetSettings },
+  bizSaveSettings: { who: "lead", run: fundraising.bizSaveSettings },
+  bizDistance: { who: "team", run: fundraising.bizDistance },
+  bizTemplates: { who: "team", run: resources.bizTemplates },
+  bizTemplateSave: { who: "bizApprover", run: resources.bizTemplateSave },
+  bizEmails: { who: "business", run: resources.bizEmails },
+  bizBenefits: { who: "business", run: benefits.bizBenefits },
+  bizBenefitSet: { who: "business", run: benefits.bizBenefitSet },
+  bizLogoSet: { who: "business", run: benefits.bizLogoSet },
+  bizPostMark: { who: "business", run: benefits.bizPostMark },
+  bizSocial: { who: "business", run: benefits.bizSocial },
+  bizSocialSave: { who: "bizApprover", run: benefits.bizSocialSave },
+  bizSocialBackground: { who: "bizApprover", run: benefits.bizSocialBackground },
+  bizSocialImage: { who: "business", run: benefits.bizSocialImage },
+  bizPacket: { who: "team", run: benefits.bizPacket },
+  bizPacketUpload: { who: "packetUploader", run: benefits.bizPacketUpload },
+  bizPacketFile: { who: "team", run: benefits.bizPacketFile },
+  bizSendEmail: { who: "bizApprover", run: resources.bizSendEmail },
+  bizTestEmails: { who: "bizApprover", run: resources.bizTestEmails },
+  bizBank: { who: "team", run: resources.bizBank },
+  bizBankSave: { who: "lead", run: resources.bizBankSave },
+  bizBankRemove: { who: "lead", run: resources.bizBankRemove },
   // RSVP (rsvp.ts)
   rsvpOpen: { who: "team", run: rsvp.rsvpOpen },
   rsvpAnswer: { who: "team", run: rsvp.rsvpAnswer },
@@ -137,6 +192,7 @@ const JOBS: Record<string, Action> = {
   sendDeliveries: (ctx) => notify.sendDeliveries(ctx),
   runReminders: (ctx) => runReminders(ctx),
   runRsvpReminders: (ctx) => runRsvpReminders(ctx),
+  runBizReminders: (ctx) => runBizReminders(ctx),
 };
 
 const MAX_BODY_BYTES = 2_000_000;
@@ -180,6 +236,31 @@ export async function handleOpsRequest(request: Request, deps: OpsDeps): Promise
     return await run(new Ctx(env, actor), action.run, body);
   } catch (err) {
     return opsFailure(err, "ops api");
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The sponsorship packet
+// ---------------------------------------------------------------------------------------------------------
+
+/** GET /api/sponsorship-packet.pdf: the newest packet uploaded on the Business app's Sponsorship packet screen, for the
+ *  main site's Sponsors page. Public (the packet is meant to be shared). Until one is uploaded, or if the Drive helper
+ *  can't be reached, it sends people to the packet kept in the website's own files. */
+export async function handleSponsorshipPacket(request: Request, deps: { env: OpsEnv }): Promise<Response> {
+  const fallback = () => new Response(null, { status: 302, headers: { location: new URL("/sponsorship-packet.pdf", request.url).href, "cache-control": "no-store" } });
+  try {
+    if (request.method !== "GET") throw apiError("bad-request", "Use GET.");
+    const env = withCallBudget(deps.env);
+    const rows = (await env.data.query("biz_packets", {}, 100)) as unknown as { file: { id: string; name: string }; uploadedAt: string }[];
+    const newest = [...rows].reverse().sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))[0];
+    if (!newest) return fallback();
+    const got = await fundraising.drive(new Ctx(env, VISITOR), { action: "get", id: newest.file.id });
+    const bytes = Uint8Array.from(atob(String(got.data ?? "")), (c) => c.charCodeAt(0));
+    if (!bytes.length) return fallback();
+    return new Response(bytes, { status: 200, headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="Los Al Robotics Sponsorship Packet.pdf"`, "cache-control": "public, max-age=600" } });
+  } catch (err) {
+    console.error("sponsorship packet: using the saved file", err instanceof Error ? err.name : "unknown");
+    return fallback();
   }
 }
 
