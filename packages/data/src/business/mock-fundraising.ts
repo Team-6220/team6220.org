@@ -5,11 +5,12 @@ import { OpsError, type Person } from "../ops/types";
 import { addDays as shiftDay, today } from "../calendar/dates";
 import {
   COLLECTION_CHOICES, COLLECTION_MERCH, COLLECTION_TEMPLATES, COLLECTION_PITCHES, COLLECTION_RESTAURANT, COLLECTION_SETTINGS, COLLECTION_STUDENT_GRANTS, FAR_MILES, MERCH_GOAL, REPLY_STATUS,
-  COLLECTION_ANSWERS, cleanAnswer, cleanPitch, cleanRestaurant, cleanTemplate, templatesWithStarters, cleanSale, cleanSettings, cleanStudentGrant, decide, defaultSettings, followUpsFor, grantPlanProblem, isApproved, isReply, merchTotal, pickOption,
+  COLLECTION_ANSWERS, COLLECTION_EMAILS, cleanAnswer, composeEmail, dayLabel, emailQueue, emailable, monthName, cleanPitch, cleanRestaurant, cleanTemplate, templatesWithStarters, cleanSale, cleanSettings, cleanStudentGrant, decide, defaultSettings, followUpsFor, grantPlanProblem, isApproved, isReply, merchTotal, pickOption,
   pitchPlanProblem, pitchesByMonth, progressRows, restaurantDaysUsed, restaurantProblem, sendApproval, standingCounts, standingOf, statusDetail, type StudentRecords,
 } from "./fundraising";
 import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, sameName, seasonLabel, statsFor } from "./plan";
-import { NO_APPROVAL, TEMPLATE_SLOTS, type AnswerRow, type Approval, type BizSettings, type Choice, type EmailTemplate, type MerchSale, type Pitch, type RestaurantDay, type Sponsor, type StudentGrant } from "./types";
+import { NO_APPROVAL, TEMPLATE_SLOTS, type AnswerRow, type Approval, type BizSettings, type Choice, type EmailTemplate, type MerchSale, type Pitch, type RestaurantDay, type SentEmail, type Sponsor, type StudentGrant } from "./types";
+import type { CalEvent } from "../calendar/types";
 import "./mock"; // the trackers' demo data comes first
 
 const plan = <T>(step: () => T): T => {
@@ -28,6 +29,11 @@ const WORDS = "Los Al Robotics is a natural fit for the Discovery Cube: both of 
 
 seedMock((db) => {
   const here = season();
+  const sentEmail = (kind: SentEmail["kind"], subject: string, sentAt: string, sentBy: string, companies: string[], about: string) =>
+    db.save<SentEmail>(COLLECTION_EMAILS, { kind, subject, sentAt, sentBy, sponsorIds: [], companies, about, season: here });
+  const lastMonth = monthName(shiftDay(today(), -26));
+  sentEmail("update", `${lastMonth} update from Los Al Robotics`, `${shiftDay(today(), -26)}T17:00:00Z`, "Demo Lead", ["Boeing", "Raytheon", "Wix Website"], lastMonth);
+  sentEmail("thanks", "Thank you from Los Al Robotics, FRC Team 6220", `${shiftDay(today(), -22)}T17:00:00Z`, "Demo Lead", ["Boeing"], "Boeing");
   const fact = (order: number, label: string, value: string) => db.save<AnswerRow>(COLLECTION_ANSWERS, { kind: "fact", label, value, usedIn: "", order });
   db.save<AnswerRow>(COLLECTION_ANSWERS, { kind: "note", label: "", value: "Use The Golden Griffins as the team name on FRC-specific forms. On local grants, or anything that is not FRC-specific, use Los Al Robotics as the organization name.", usedIn: "", order: 0 });
   fact(1, "Team name (FRC forms)", "The Golden Griffins");
@@ -347,6 +353,26 @@ mockActions({
     },
   },
   bizTestEmails: { who: "bizApprover", run: (request) => { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(request.to ?? ""))) throw new OpsError("bad-request", "Type the address to send the tests to."); return { sent: 6 }; } },
+  bizEmails: {
+    who: "business",
+    run: (_r, actor, db) => emailQueue({ today: today(), yourName: actor.name, sponsors: q<Sponsor>(db, COLLECTION_SPONSORS).filter((x) => x.season === season()), sent: q<SentEmail>(db, COLLECTION_EMAILS), events: q<CalEvent>(db, "cal_events"), templates: q<EmailTemplate>(db, COLLECTION_TEMPLATES) }),
+  },
+  bizSendEmail: {
+    who: "bizApprover",
+    run: (request, actor, db) => {
+      const kind = request.kind === "invitation" || request.kind === "thanks" || request.kind === "update" ? request.kind : null;
+      if (!kind) throw new OpsError("bad-request", "Pick which email to send.");
+      const wanted = new Set(Array.isArray(request.sponsorIds) ? request.sponsorIds.map(String) : []);
+      const to = emailable(q<Sponsor>(db, COLLECTION_SPONSORS).filter((x) => x.season === season())).filter((x) => wanted.has(x._id));
+      if (!to.length) throw new OpsError("bad-request", "Pick at least one sponsor with an email address.");
+      const event = kind === "invitation" ? q<CalEvent>(db, "cal_events").find((e) => e._id === request.eventId) : undefined;
+      if (kind === "invitation" && !event) throw new OpsError("bad-request", "Pick the event to invite them to.");
+      const template = templatesWithStarters(q<EmailTemplate>(db, COLLECTION_TEMPLATES)).find((t) => t.kind === kind)!;
+      const first = composeEmail(template, { sponsor: to[0], contactName: to[0].contactName, yourName: actor.name, event: event ? { title: event.title, date: dayLabel(event.startDate), place: event.location } : undefined, month: monthName(today()) });
+      db.save<SentEmail>(COLLECTION_EMAILS, { kind, subject: first.subject, sentAt: new Date().toISOString(), sentBy: actor.name, sponsorIds: to.map((x) => x._id), companies: to.map((x) => x.company), about: event?.title ?? monthName(today()), season: season() });
+      return { sent: to.length, failed: [] };
+    },
+  },
   bizBank: {
     who: "team",
     run: (_r, _a, db) => ({

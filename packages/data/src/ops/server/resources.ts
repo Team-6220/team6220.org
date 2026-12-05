@@ -3,7 +3,7 @@
 //   bizTemplates / bizTemplateSave          the email templates (everyone reads; Operations and leads change them)
 //   bizBank / bizBankSave / bizBankRemove   the Answer bank (everyone on the team reads; leads change it)
 import { ATTACHED_IMAGES, LOGO_URL, emailHtml } from "../../business/emailHtml";
-import { COLLECTION_ANSWERS, COLLECTION_EMAILS, COLLECTION_TEMPLATES, OPERATIONS_ADDRESS, cleanAnswer, cleanTemplate, composeEmail, emailable, sampleValues, templatesWithStarters } from "../../business/fundraising";
+import { COLLECTION_ANSWERS, COLLECTION_EMAILS, COLLECTION_TEMPLATES, OPERATIONS_ADDRESS, cleanAnswer, cleanTemplate, composeEmail, dayLabel, emailQueue, emailable, monthName, sampleValues, templatesWithStarters } from "../../business/fundraising";
 import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, seasonLabel } from "../../business/plan";
 import { TEMPLATE_SLOTS, type AnswerRow, type EmailTemplate, type Grant, type SentEmail, type Sponsor } from "../../business/types";
 import type { CalEvent } from "../../calendar/types";
@@ -68,28 +68,11 @@ export async function bizBankRemove(ctx: Ctx, body: Doc) {
 
 // ----- sponsor emails -----
 
-const dayLabel = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
-const monthName = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
-
 /** What Operations can send: the thank-you letters and the monthly update that are due, the events to invite sponsors to, who can be emailed, and what was sent. */
 export async function bizEmails(ctx: Ctx) {
   const here = seasonLabel(ctx.today());
-  const [sponsors, sent, events] = await Promise.all([ctx.data.query(COLLECTION_SPONSORS, { season: here }, 1000), ctx.data.query(COLLECTION_EMAILS, { season: here }, 500), ctx.data.query("cal_events", {}, 1000)]);
-  const log = (sent as unknown as SentEmail[]).sort((a, b) => b.sentAt.localeCompare(a.sentAt));
-  const to = emailable(sponsors as unknown as Sponsor[]);
-  const thanked = new Set(log.filter((e) => e.kind === "thanks").flatMap((e) => e.sponsorIds));
-  const month = ctx.today().slice(0, 7);
-  const lastUpdate = log.find((e) => e.kind === "update");
-  const ready = [
-    ...to.filter((s) => s.status.startsWith("5. Received") && !thanked.has(s._id)).map((s) => ({ kind: "thanks" as const, id: s._id, title: `Thank-you letter to ${s.company}`, detail: `${s.company} reached ${s.status.slice(0, 10)}`, sponsorIds: [s._id] })),
-    ...(to.length && !(lastUpdate && lastUpdate.sentAt.startsWith(month)) ? [{ kind: "update" as const, id: "update", title: `${monthName(ctx.today())} team update`, detail: lastUpdate ? `Monthly. The last one went out ${lastUpdate.sentAt.slice(0, 10)}` : "Monthly. None sent yet", sponsorIds: to.map((s) => s._id) }] : []),
-  ];
-  return {
-    ready,
-    sponsors: to.map((s) => ({ _id: s._id, company: s.company, tier: s.tier, contactName: s.contactName, to: s.to })),
-    events: (events as unknown as CalEvent[]).filter((e) => (e.type === "competition" || e.type === "event") && !e.cancelled && e.endDate >= ctx.today()).sort((a, b) => a.startDate.localeCompare(b.startDate)).map((e) => ({ _id: e._id, title: e.title, startDate: e.startDate, endDate: e.endDate, location: e.location })),
-    sent: log.slice(0, 50),
-  };
+  const [sponsors, sent, events, templates] = await Promise.all([ctx.data.query(COLLECTION_SPONSORS, { season: here }, 1000), ctx.data.query(COLLECTION_EMAILS, { season: here }, 500), ctx.data.query("cal_events", {}, 1000), ctx.data.query(COLLECTION_TEMPLATES, {}, 100)]);
+  return emailQueue({ today: ctx.today(), yourName: ctx.actor.name, sponsors: sponsors as unknown as Sponsor[], sent: sent as unknown as SentEmail[], events: events as unknown as CalEvent[], templates: templates as unknown as EmailTemplate[] });
 }
 
 const KIND_SLOT = { invitation: "invitation/Invitation", thanks: "thanks/Thank you", update: "update/Team update" } as const;

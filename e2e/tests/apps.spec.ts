@@ -162,6 +162,19 @@ test.describe("business 1-2-3-100 ?demo= modes", () => {
     expect(collected.errors).toEqual([]);
   });
 
+  test("Operations gets a thank-you ready on Sponsor emails, previews it, and sends it", async ({ page, collected }) => {
+    await page.goto("apps/business/emails?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Sponsor emails" })).toBeVisible();
+    await page.getByRole("button", { name: "Review and send" }).first().click();
+    await expect(page.getByText("Dear Bruce Wayne,")).toBeVisible();
+    await expect(page.getByText("[About]")).toHaveCount(0);
+    await page.getByRole("combobox", { name: "Email" }).selectOption("thanks");
+    await page.getByRole("button", { name: /^Send to \d sponsors?$/ }).click();
+    await expect(page.getByText(/^Sent to \d sponsors?\./)).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
   test("a mentor adds a merch sale: it needs who bought it, and the total goes up", async ({ page, collected }) => {
     await page.goto("apps/business/merch?demo=mentor");
     await settle(page);

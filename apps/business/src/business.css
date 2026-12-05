@@ -177,3 +177,18 @@ select.k-input.biz-edit option { background: var(--color-surface); color: var(--
 .biz-mailbox p { margin: 0; }
 .biz-mailhead { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
 .biz-field { background: #3d2d0b; color: var(--color-gold); padding: 0 4px; border-radius: 3px; }
+
+/* Sponsor emails */
+.biz-ready { overflow: hidden; }
+.biz-ready-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; }
+.biz-ready-row + .biz-ready-row { border-top: 1px solid var(--line-soft, #22222a); }
+.biz-ready-text { flex: 1 1 260px; min-width: 0; font-size: 14px; }
+.biz-pad { padding: 12px 14px; margin: 0; }
+.biz-send { display: flex; gap: 16px; align-items: flex-start; }
+.biz-send-form { display: flex; flex-direction: column; gap: 12px; width: 300px; flex: none; min-width: 0; }
+.biz-send-preview { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.biz-recipients { padding: 6px 10px; font-weight: 400; }
+.biz-check { display: flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13px; }
+.biz-mailpaper { background: #fff; color: #222; border-radius: 8px; padding: 16px 18px; overflow-x: auto; }
+.biz-send-actions { margin-top: 10px; }
+@media (max-width: 760px) { .biz-send { flex-direction: column; } .biz-send-form { width: 100%; } }

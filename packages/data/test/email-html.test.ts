@@ -56,4 +56,12 @@ describe("emailHtml", () => {
     }
     expect(composeEmail(templatesWithStarters([])[4], { sponsor: { company: "X", amount: "1", support: "Sponsorship (money)", tier: "Eagle" }, contactName: "A", yourName: "B" }).paragraphs.join(" ")).toContain("As an Eagle sponsor");
   });
+
+  it("leaves out a paragraph that is only a field with nothing in it", () => {
+    const inv = templatesWithStarters([]).find((t) => t.kind === "invitation")!;
+    const sponsor = { company: "X", amount: "1", support: "Sponsorship (money)", tier: "Eagle" };
+    const event = { title: "Open house", date: "Saturday", place: "Gym" };
+    expect(composeEmail(inv, { sponsor, contactName: "A", yourName: "B", event }).paragraphs.join(" ")).not.toContain("[About]");
+    expect(composeEmail(inv, { sponsor, contactName: "A", yourName: "B", event, about: "Come see the robot." }).paragraphs).toContain("Come see the robot.");
+  });
 });

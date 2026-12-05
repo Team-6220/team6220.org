@@ -2,7 +2,8 @@
 // (ops/server/fundraising.ts) and the demo backend (./mock.ts) both use this file. No Wix, no network.
 // Plan: https://github.com/Team-6220/team6220.org/wiki/Operations-Business
 import { BizError, clean } from "./plan";
-import { TEMPLATE_SLOTS, OPTIONS, benefitsFor, PITCH_METHODS, REPLIES, type Approval, type BizSettings, type Choice, type EmailTemplate, type MerchSale, type Option, type Pitch, type Reply, type RestaurantDay, type Sponsor, type Standing, type StudentGrant } from "./types";
+import { TEMPLATE_SLOTS, OPTIONS, benefitsFor, PITCH_METHODS, REPLIES, type Approval, type BizSettings, type Choice, type EmailTemplate, type MerchSale, type Option, type Pitch, type Reply, type RestaurantDay, type SentEmail, type Sponsor, type Standing, type StudentGrant } from "./types";
+import type { CalEvent } from "../calendar/types";
 
 export const COLLECTION_SETTINGS = "biz_settings";
 export const COLLECTION_CHOICES = "biz_choices";
@@ -436,9 +437,11 @@ export function composeEmail(template: { subject: string; body: string }, v: Ema
     Month: v.month ?? "",
     "Why this company fits us": v.why ?? "",
   };
+  // A paragraph that is only a field with nothing to put in it ("[About]" left blank) is left out.
+  const body = template.body.split("\n\n").filter((p) => { const only = p.trim().match(/^\[([^\]]+)\]$/); return !(only && values[only[1]] === ""); }).join("\n\n");
   // "As a [Tier] sponsor" reads "As an Eagle sponsor" when the tier starts with a vowel.
   const article = (text: string) => (/^[AEIOU]/.test(v.sponsor.tier) ? text.replace(new RegExp(`\\ba (${v.sponsor.tier})\\b`, "g"), "an $1") : text);
-  return { subject: article(fillTemplate(template.subject, values)), paragraphs: article(fillTemplate(template.body, values)).split("\n\n").map((p) => p.trim()).filter(Boolean) };
+  return { subject: article(fillTemplate(template.subject, values)), paragraphs: article(fillTemplate(body, values)).split("\n\n").map((p) => p.trim()).filter(Boolean) };
 }
 
 /** Made-up values for a test send of each template, so it reads like a real one. */
@@ -454,5 +457,32 @@ export function sampleValues(yourName: string, month: string): EmailValues {
     events: "Week 0 scrimmage on February 20.",
     month,
     why: "Los Al Robotics is a natural fit for Example Company: both of us help the next generation of innovators learn through science and technology, and many of our members already use your products at school.",
+  };
+}
+
+
+// ----- the Sponsor emails screen's queue -----
+
+export const dayLabel = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+export const monthName = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+
+/** What Operations can send now: thank-you letters and the monthly update that are due, the events to invite sponsors to, who can be emailed, and what was sent. */
+export function emailQueue(input: { today: string; yourName: string; sponsors: Sponsor[]; sent: SentEmail[]; events: CalEvent[]; templates: EmailTemplate[] }) {
+  const log = [...input.sent].sort((a, b) => b.sentAt.localeCompare(a.sentAt));
+  const to = emailable(input.sponsors);
+  const thanked = new Set(log.filter((e) => e.kind === "thanks").flatMap((e) => e.sponsorIds));
+  const lastUpdate = log.find((e) => e.kind === "update");
+  const ready = [
+    ...to.filter((s) => s.status.startsWith("5. Received") && !thanked.has(s._id)).map((s) => ({ kind: "thanks" as const, id: s._id, title: `Thank-you letter to ${s.company}`, detail: `${s.company} reached ${s.status.replace(/ (monetary|in-kind)$/i, "")}`, sponsorIds: [s._id] })),
+    ...(to.length && !(lastUpdate && lastUpdate.sentAt.startsWith(input.today.slice(0, 7))) ? [{ kind: "update" as const, id: "update", title: `${monthName(input.today)} team update`, detail: lastUpdate ? `Monthly. The last one went out ${lastUpdate.sentAt.slice(0, 10)}` : "Monthly. None sent yet", sponsorIds: to.map((s) => s._id) }] : []),
+  ];
+  return {
+    ready,
+    yourName: input.yourName,
+    month: monthName(input.today),
+    templates: templatesWithStarters(input.templates).filter((t) => t.kind === "invitation" || t.kind === "thanks" || t.kind === "update"),
+    sponsors: to.map((s) => ({ _id: s._id, company: s.company, tier: s.tier, amount: s.amount, support: s.support, contactName: s.contactName, to: s.to })),
+    events: input.events.filter((e) => (e.type === "competition" || e.type === "event") && !e.cancelled && e.endDate >= input.today).sort((a, b) => a.startDate.localeCompare(b.startDate)).map((e) => ({ _id: e._id, title: e.title, startDate: e.startDate, endDate: e.endDate, location: e.location, date: dayLabel(e.startDate) })),
+    sent: log.slice(0, 50),
   };
 }

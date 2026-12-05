@@ -112,3 +112,12 @@ export { TEMPLATE_SLOTS } from "./types";
 /** Sends one test of every template to an address, filled in with made-up details. Operations and leads. */
 export const sendTests = async (to: string) => (await callOps<{ sent: number }>("bizTestEmails", { to })).sent;
 export { ATTACHED_IMAGES, WEB_IMAGES, emailHtml } from "./emailHtml";
+
+export type { SentEmail } from "./types";
+export { composeEmail } from "./fundraising";
+/** Sponsor emails: what is ready to send, who can get one, the events to invite them to, and what was sent. */
+export const emails = (): Promise<EmailQueue> => callOps("bizEmails");
+export type EmailQueue = ReturnType<typeof import("./fundraising").emailQueue>;
+/** Sends one email to the chosen sponsors, each their own copy. Operations and leads. */
+export const sendEmail = (request: { kind: "invitation" | "thanks" | "update"; sponsorIds: string[]; eventId?: string; about?: string; highlights?: string; events?: string }) =>
+  callOps<{ sent: number; failed: string[] }>("bizSendEmail", request);
