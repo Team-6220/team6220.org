@@ -1,4 +1,5 @@
 // The Business resources on the server (ops/server/resources.ts): the email templates and the Answer bank.
+import { handleSponsorshipPacket } from "../src/ops/server";
 import { describe, expect, it } from "vitest";
 import { makeOps } from "./helpers/ops-server";
 
@@ -212,5 +213,27 @@ describe("social post template and sponsorship packet", () => {
     expect(after.current.name).toBe("Packet 2027");
     const file = await s.post({ action: "bizPacketFile", token: ada, id: after.current._id });
     expect(file).toMatchObject({ name: "Packet 2027.pdf", mime: "application/pdf" });
+  });
+});
+
+describe("the public sponsorship packet", () => {
+  it("sends the newest uploaded packet to anyone, and the saved file until one is uploaded", async () => {
+    const s = team();
+    const open = () => s.get("/api/sponsorship-packet.pdf", undefined, (request, deps) => handleSponsorshipPacket(request, { env: deps.env }));
+    const before = await open();
+    expect(before.status).toBe(302);
+    expect(before.headers.get("location")).toBe("https://www.team6220.org/sponsorship-packet.pdf");
+    await s.post({ action: "bizPacketUpload", token: ops, name: "Packet.pdf", mime: "application/pdf", data: Buffer.from("%PDF-1.4 demo").toString("base64") });
+    const after = await open();
+    expect(after.status).toBe(200);
+    expect(after.headers.get("content-type")).toBe("application/pdf");
+    expect((await after.arrayBuffer()).byteLength).toBeGreaterThan(0);
+  });
+
+  it("lets a web admin upload the packet too, but not a mentor", async () => {
+    const admin = "tok-admin-0123456789abcdef";
+    const s = makeOps({ [admin]: { id: "m-admin", status: "APPROVED", badges: ["b-webadmin"] }, [mentor]: { id: "m-mentor", status: "APPROVED", badges: ["b-mentor"] } });
+    expect((await s.post({ action: "bizPacketUpload", token: mentor, name: "P.pdf", mime: "application/pdf", data: "AAAA" })).error).toBe("forbidden");
+    expect((await s.post({ action: "bizPacketUpload", token: admin, name: "P.pdf", mime: "application/pdf", data: "AAAA" })).current.name).toBe("P");
   });
 });

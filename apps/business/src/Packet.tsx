@@ -38,7 +38,7 @@ export function Packet({ me }: { me: Me }) {
           <Btn onClick={() => open(current._id)}>Download</Btn>
         </div>
       ) : <Note>No packet has been uploaded yet.</Note>}
-      {me.roles.bizApprover && (
+      {me.roles.packetUploader && (
         <Section title="Upload a new version">
           <FileDrop label="The new packet (PDF)" hint="Drop the PDF here, or click to choose" file={file ? { id: "", name: file.name, size: file.size } : null} onFile={setFile} />
           <div className="biz-row"><Btn kind="primary" disabled={!file || busy} onClick={() => void upload()}>{busy ? "Uploading…" : "Replace the packet"}</Btn><span className="k-hint">Replacing makes this the packet every sponsor pitch uses. The old version stays in the history below.</span></div>

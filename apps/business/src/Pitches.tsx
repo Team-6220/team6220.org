@@ -109,7 +109,7 @@ export function Pitches({ me }: { me: Me }) {
                 <Btn onClick={copyRich}>Copy with formatting</Btn>
                 <a className="k-btn k-btn--quiet" href={mailto}>Other email app</a>
               </div>
-              <p className="k-hint">Sign in to Gmail as business@team6220.org. The Gmail button writes plain text. Use Copy with formatting to keep the bold and links, then paste into the message. Gmail cannot attach a file for you: download the sponsorship packet, then attach it to the message.</p>
+              <p className="k-hint">Sign in to Gmail as business@team6220.org. The Gmail button writes plain text. Use Copy with formatting to keep the bold and links, then paste into the message. Gmail cannot attach a file for you: <a className="k-link" href="/api/sponsorship-packet.pdf" download>download the sponsorship packet</a>, then attach it to the message.</p>
             </div>
             <div className="k-box biz-preview"><strong>{subject}</strong>{filled.split("\n\n").map((p, i) => <p key={i}>{p}</p>)}</div>
           </div>

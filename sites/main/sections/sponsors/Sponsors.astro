@@ -2,7 +2,7 @@
 // The Sponsors page (#161, #162, #163). Order: why sponsor (stats and who you reach), tiers, packet + inquiry form,
 // budget, the sponsor wall grouped by tier, mentor/volunteer form, and other ways to help.
 // The forms post to Wix Forms (sites/main/scripts/site-b.js); Wix emails each submission to operations@team6220.org.
-// Sponsors, their logos, and tiers: sites/main/content/sponsors.json (Site Manager). The packet: public/sponsorship-packet.pdf.
+// Sponsors, their logos, and tiers: sites/main/content/sponsors.json (Site Manager). The packet: uploaded in the Business app (Sponsorship packet), served at /api/sponsorship-packet.pdf; public/sponsorship-packet.pdf is the fallback.
 import { renderSponsorWall, TIERS } from "@team6220/content";
 import { media } from "../../lib/media";
 import { SPONSORS } from "../../data/sponsors";
@@ -13,8 +13,7 @@ const GROUPS = [...TIERS.filter((t) => t !== "").reverse(), ""].map((tier) => ({
   list: SPONSORS.filter((s) => s.tier === tier),
 })).filter((g) => g.list.length);
 
-/** Update the size when the packet is replaced. */
-const PACKET = { href: "/sponsorship-packet.pdf", title: "2026 Sponsorship Packet", size: "PDF, 3 MB" };
+const PACKET = { href: "/api/sponsorship-packet.pdf", title: "Sponsorship Packet", size: "PDF" };
 ---
 
 <section class="on-paper angled angled-gold">

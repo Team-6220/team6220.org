@@ -431,7 +431,7 @@
     "name": "Business",
     "description": "1-2-3-100 fundraising, sponsor and grant trackers.",
     "href": "/apps/business",
-    "status": "planned",
+    "status": "live",
     "access": "team",
     "category": "Operations",
     "icon": "biz",

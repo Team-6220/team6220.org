@@ -154,7 +154,7 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   bizSocialBackground: { who: "bizApprover", run: benefits.bizSocialBackground },
   bizSocialImage: { who: "business", run: benefits.bizSocialImage },
   bizPacket: { who: "team", run: benefits.bizPacket },
-  bizPacketUpload: { who: "bizApprover", run: benefits.bizPacketUpload },
+  bizPacketUpload: { who: "packetUploader", run: benefits.bizPacketUpload },
   bizPacketFile: { who: "team", run: benefits.bizPacketFile },
   bizSendEmail: { who: "bizApprover", run: resources.bizSendEmail },
   bizTestEmails: { who: "bizApprover", run: resources.bizTestEmails },
@@ -236,6 +236,31 @@ export async function handleOpsRequest(request: Request, deps: OpsDeps): Promise
     return await run(new Ctx(env, actor), action.run, body);
   } catch (err) {
     return opsFailure(err, "ops api");
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The sponsorship packet
+// ---------------------------------------------------------------------------------------------------------
+
+/** GET /api/sponsorship-packet.pdf: the newest packet uploaded on the Business app's Sponsorship packet screen, for the
+ *  main site's Sponsors page. Public (the packet is meant to be shared). Until one is uploaded, or if the Drive helper
+ *  can't be reached, it sends people to the packet kept in the website's own files. */
+export async function handleSponsorshipPacket(request: Request, deps: { env: OpsEnv }): Promise<Response> {
+  const fallback = () => new Response(null, { status: 302, headers: { location: new URL("/sponsorship-packet.pdf", request.url).href, "cache-control": "no-store" } });
+  try {
+    if (request.method !== "GET") throw apiError("bad-request", "Use GET.");
+    const env = withCallBudget(deps.env);
+    const rows = (await env.data.query("biz_packets", {}, 100)) as unknown as { file: { id: string; name: string }; uploadedAt: string }[];
+    const newest = [...rows].reverse().sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))[0];
+    if (!newest) return fallback();
+    const got = await fundraising.drive(new Ctx(env, VISITOR), { action: "get", id: newest.file.id });
+    const bytes = Uint8Array.from(atob(String(got.data ?? "")), (c) => c.charCodeAt(0));
+    if (!bytes.length) return fallback();
+    return new Response(bytes, { status: 200, headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="Los Al Robotics Sponsorship Packet.pdf"`, "cache-control": "public, max-age=600" } });
+  } catch (err) {
+    console.error("sponsorship packet: using the saved file", err instanceof Error ? err.name : "unknown");
+    return fallback();
   }
 }
 
