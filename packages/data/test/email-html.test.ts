@@ -5,7 +5,7 @@ import { composeEmail, templatesWithStarters } from "../src/business/fundraising
 
 const letter = [
   "Dear Mr. Adams,",
-  "We would be happy to answer questions at our lead mentor's email (mentor@example.com), or by phone (657 222-6220).",
+  "We would be happy to answer questions at our lead mentor's email (mentor@example.com), or by phone (657 222-6220), or (657) 222-6220.",
   "For more information, please see the attached sponsorship packet (in PDF format) or visit https://www.team6220.org/ today.",
   "Sincerely,\nHoss Harman - Operations\nLos Al Robotics / Golden Griffins / FRC Team 6220\nteam6220.org / (657) 222-6220",
 ];
@@ -20,6 +20,7 @@ describe("emailHtml", () => {
     expect(html).toContain('<a href="https://team6220.org"'); // the bare site name in the signature
     expect(html).toContain("Dear Mr. Adams,");
     expect(html).toContain("222-6220"); // the number is still there
+    expect(html).toContain('(<a href="tel:+16572226220" style="color:#ffa300;">657 222-6220</a>)'); // a bracket around the number stays outside the link
   });
 
   it("puts the closing and the signature lines together, then the black logo with wings under them", () => {

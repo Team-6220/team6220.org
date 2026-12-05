@@ -21,7 +21,7 @@ const GOLD = "#ffa300";
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** What gets picked out of the text: web addresses, email addresses, phone numbers, and the team's own site name. */
-const LINKABLE = /(https?:\/\/[^\s<]*[^\s<.,;:!?)\]])|([\w.+-]+@[\w-]+\.[\w.-]*[A-Za-z])|(\(?\d{3}\)?[ .-]\d{3}-\d{4})|(\bteam6220\.org\b)/g;
+const LINKABLE = /(https?:\/\/[^\s<]*[^\s<.,;:!?)\]])|([\w.+-]+@[\w-]+\.[\w.-]*[A-Za-z])|((?:\(\d{3}\)|\d{3})[ .-]\d{3}-\d{4})|(\bteam6220\.org\b)/g;
 /** Phrases the letters have always had in bold. */
 const BOLD = [/attached sponsorship packet \(in PDF format\)/];
 
