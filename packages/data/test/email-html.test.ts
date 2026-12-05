@@ -22,21 +22,24 @@ describe("emailHtml", () => {
     expect(html).toContain("222-6220"); // the number is still there
   });
 
-  it("puts the closing in its own line and the signature in a table with the logo and the wing", () => {
-    expect(html).toContain("<p style=\"margin:0 0 14px 0;\">Sincerely,</p>");
+  it("puts the closing and the signature lines together, then the black logo with wings under them", () => {
+    expect(html).toContain("Sincerely,<br>Hoss Harman");
+    expect(html).toContain("Los Al Robotics");
     expect(html).toContain('<img src="cid:logo"');
-    expect(html).toContain('<img src="cid:wing"');
-    expect(html).toContain("<b>Los Al Robotics / Golden Griffins / FRC Team 6220</b>");
-    expect(html.indexOf("Sincerely,")).toBeLessThan(html.indexOf("<table"));
+    expect(html.indexOf("Sincerely,")).toBeLessThan(html.indexOf("<img"));
   });
 
-  it("bolds the phrase the letters have always had in bold, and only it", () => {
+  it("uses Jura and gold (#ffa300) for links, dashes and slashes, and bolds only the packet phrase", () => {
+    expect(html).toContain("Jura");
+    expect(html).not.toContain("#1155cc");
+    expect(html).toContain('<a href="tel:+16572226220" style="color:#ffa300;">');
+    expect(html).toContain('<span style="color:#ffa300;">/</span>');
     expect(html).toContain("<b>attached sponsorship packet (in PDF format)</b>");
-    expect((html.match(/<b>/g) ?? []).length).toBe(3); // the phrase, the team line, and the site and phone line
+    expect((html.match(/<b>/g) ?? []).length).toBe(1);
   });
 
   it("uses web addresses for the pictures when pasted into Gmail, and escapes anything typed", () => {
-    expect(emailHtml(["Hi <b>you</b> & \"co\"", "Sincerely,\nMe"], WEB_IMAGES)).toContain('src="https://www.team6220.org/assets/shared/logos/6220LogoGold.png"');
+    expect(emailHtml(["Hi <b>you</b> & \"co\"", "Sincerely,\nMe"], WEB_IMAGES)).toContain('src="https://www.team6220.org/assets/shared/logos/6220WingsAndLogo.png"');
     const risky = emailHtml(["Hi <script>alert(1)</script> & co"], ATTACHED_IMAGES);
     expect(risky).not.toContain("<script>");
     expect(risky).toContain("&lt;script&gt;");

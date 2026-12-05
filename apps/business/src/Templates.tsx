@@ -68,7 +68,7 @@ export function Templates({ me }: { me: Me }) {
           )}
         </div>
       )}
-      <Note>Gold highlights are filled in automatically. The logo and wings are added at the bottom of every email.</Note>
+      <Note>Gold highlights are filled in automatically. The logo with wings is added at the bottom of every email.</Note>
       {canEdit && (
         <div className="k-box biz-box biz-tests">
           <strong>Send a test of every template</strong>

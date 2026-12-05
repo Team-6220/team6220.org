@@ -3,21 +3,20 @@
 // they all look the same. The words come only from the template: this adds the look, never any text.
 // Browser-safe and pure: used by the server (to send) and the apps (to preview and to "Copy with formatting").
 
-/** The team's logo and wing, as served by the website. */
-export const LOGO_URL = "https://www.team6220.org/assets/shared/logos/6220LogoGold.png";
-export const WING_URL = "https://www.team6220.org/assets/shared/logos/6220GriffinWingGold.png";
+/** The team's black logo with its wings, as served by the website. */
+export const LOGO_URL = "https://www.team6220.org/assets/shared/logos/6220WingsAndLogo.png";
 
-/** Where the two pictures come from: web addresses (to paste into Gmail) or "cid:" names (attached inside a sent email). */
+/** Where the picture comes from: a web address (to paste into Gmail) or a "cid:" name (attached inside a sent email). */
 export interface EmailImages {
   logo: string;
-  wing: string;
 }
-export const WEB_IMAGES: EmailImages = { logo: LOGO_URL, wing: WING_URL };
-export const ATTACHED_IMAGES: EmailImages = { logo: "cid:logo", wing: "cid:wing" };
+export const WEB_IMAGES: EmailImages = { logo: LOGO_URL };
+export const ATTACHED_IMAGES: EmailImages = { logo: "cid:logo" };
 
-const FONT = "Arial, Helvetica, sans-serif";
+// Jura is the team's font. Mail apps that don't have it fall back to the next ones.
+const FONT = "Jura, 'Trebuchet MS', Verdana, sans-serif";
 const INK = "#222222";
-const LINK = "#1155cc";
+const GOLD = "#ffa300";
 
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -34,7 +33,7 @@ function links(text: string, bold = false): string {
     out += escape(text.slice(last, m.index));
     const whole = m[0];
     const href = m[1] ? whole : m[2] ? `mailto:${whole}` : m[3] ? `tel:+1${whole.replace(/\D/g, "")}` : `https://${whole}`;
-    out += wrap(`<a href="${escape(href)}" style="color:${LINK};">${escape(whole)}</a>`);
+    out += wrap(`<a href="${escape(href)}" style="color:${GOLD};">${escape(whole)}</a>`);
     last = (m.index ?? 0) + whole.length;
   }
   return out + escape(text.slice(last));
@@ -57,20 +56,15 @@ function line(text: string, bold = false): string {
 const paragraph = (lines: string[]) => `<p style="margin:0 0 14px 0;">${lines.map((l) => line(l)).join("<br>")}</p>`;
 
 /** A closing like "Sincerely," starts the signature. */
-const CLOSING = /^(sincerely|best regards|with gratitude|warm regards|regards|thank you),?$/i;
-/** The line naming the team is always bold: "Los Al Robotics / Golden Griffins / FRC Team 6220". */
-const TEAM_LINE = /^Los Al Robotics\b.*Team 6220$/;
+const CLOSING = /^(sincerely|best regards|kind regards|with gratitude|warm regards|regards|thank you),?$/i;
 
-/** The signature: the logo and wing, then the template's own lines under the closing. */
-function signature(lines: string[], images: EmailImages): string {
-  const text = lines
-    .map((l) => (TEAM_LINE.test(l) || /^team6220\.org\b/.test(l) ? `<b>${links(l)}</b>` : links(l)))
-    .join("<br>");
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 0 0;border-collapse:collapse;"><tr>`
-    + `<td style="padding:0 12px 0 0;vertical-align:middle;"><img src="${escape(images.logo)}" width="56" height="56" alt="Los Al Robotics, Team 6220" style="display:block;border:0;width:56px;height:56px;"></td>`
-    + `<td style="padding:0 16px 0 0;vertical-align:middle;"><img src="${escape(images.wing)}" width="48" height="42" alt="" style="display:block;border:0;width:48px;height:42px;"></td>`
-    + `<td style="vertical-align:middle;font-family:${FONT};font-size:14px;line-height:1.45;color:${INK};">${text}</td>`
-    + `</tr></table>`;
+/** A signature line: its dashes and slashes in gold, and its links. */
+const signatureLine = (text: string) => links(text).replace(/(?<= )([-/])(?= )/g, `<span style="color:${GOLD};">$1</span>`);
+
+/** The closing and the lines under it, then the logo with its wings. */
+function signature(closing: string, lines: string[], images: EmailImages): string {
+  return `<p style="margin:0 0 6px 0;line-height:1.6;">${[escape(closing), ...lines.map(signatureLine)].join("<br>")}</p>`
+    + `<img src="${escape(images.logo)}" width="260" height="96" alt="Los Al Robotics, Team 6220" style="display:block;border:0;width:260px;height:96px;">`;
 }
 
 /** The whole email as HTML. `paragraphs` are the template's paragraphs (each may have several lines). */
@@ -80,7 +74,7 @@ export function emailHtml(paragraphs: string[], images: EmailImages = ATTACHED_I
   let tail = "";
   if (split >= 0) {
     const [closing, ...rest] = paragraphs[split].split("\n");
-    tail = paragraph([closing]) + (rest.length ? signature(rest, images) : "");
+    tail = signature(closing, rest, images);
   }
   return `<div style="font-family:${FONT};font-size:14px;line-height:1.55;color:${INK};max-width:680px;">${body.join("")}${tail}</div>`;
 }

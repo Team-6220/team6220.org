@@ -144,6 +144,6 @@ describe("test sends", () => {
     expect(new Set(s.mail.sent.map((m) => m.to))).toEqual(new Set(["me@example.com"]));
     expect(s.mail.sent[0].replyTo).toBe("operations@team6220.org");
     expect(s.mail.sent[0].html).toContain("cid:logo");
-    expect(s.mail.sent[0].images).toEqual({ logo: "https://www.team6220.org/assets/shared/logos/6220LogoGold.png", wing: "https://www.team6220.org/assets/shared/logos/6220GriffinWingGold.png" });
+    expect(s.mail.sent[0].images).toEqual({ logo: "https://www.team6220.org/assets/shared/logos/6220WingsAndLogo.png" });
   });
 });

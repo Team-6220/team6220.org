@@ -2,7 +2,7 @@
 // What is in them (EIN, contacts, the real email text) is kept in Wix, never in the code: the code only has plain starter text.
 //   bizTemplates / bizTemplateSave          the email templates (everyone reads; Operations and leads change them)
 //   bizBank / bizBankSave / bizBankRemove   the Answer bank (everyone on the team reads; leads change it)
-import { ATTACHED_IMAGES, LOGO_URL, WING_URL, emailHtml } from "../../business/emailHtml";
+import { ATTACHED_IMAGES, LOGO_URL, emailHtml } from "../../business/emailHtml";
 import { COLLECTION_ANSWERS, COLLECTION_EMAILS, COLLECTION_TEMPLATES, OPERATIONS_ADDRESS, cleanAnswer, cleanTemplate, composeEmail, emailable, sampleValues, templatesWithStarters } from "../../business/fundraising";
 import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, seasonLabel } from "../../business/plan";
 import { TEMPLATE_SLOTS, type AnswerRow, type EmailTemplate, type Grant, type SentEmail, type Sponsor } from "../../business/types";
@@ -120,12 +120,12 @@ export async function bizSendEmail(ctx: Ctx, body: Doc) {
   return { sent: sentTo.length, failed };
 }
 
-/** A batch of emails for the script to send in one call: each with plain text and the shared HTML, the two pictures, and replies to operations@. Returns the addresses that failed. */
+/** A batch of emails for the script to send in one call: each with plain text and the shared HTML, the logo, and replies to operations@. Returns the addresses that failed. */
 async function sendBatch(ctx: Ctx, messages: { to: string; subject: string; paragraphs: string[] }[]): Promise<string[]> {
   const answer = await drive(ctx, {
     action: "mail",
     messages: messages.map((m) => ({ to: m.to, subject: m.subject, text: m.paragraphs.join("\n\n"), html: emailHtml(m.paragraphs, ATTACHED_IMAGES) })),
-    images: { logo: LOGO_URL, wing: WING_URL },
+    images: { logo: LOGO_URL },
     replyTo: OPERATIONS_ADDRESS,
   });
   return Array.isArray(answer.failed) ? answer.failed.map(String) : [];
