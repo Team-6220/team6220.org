@@ -170,6 +170,8 @@ export interface StudentGrant extends Item {
   slot: number;
   title: string;
   organization: string;
+  /** What kind of grant it is (feeds the Stats). */
+  kind: GrantKind | "";
   link: string;
   deadline: string;
   asking: string;

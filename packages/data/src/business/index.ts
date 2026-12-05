@@ -122,10 +122,39 @@ export type EmailQueue = ReturnType<typeof import("./fundraising").emailQueue>;
 export const sendEmail = (request: { kind: "invitation" | "thanks" | "update"; sponsorIds: string[]; eventId?: string; about?: string; highlights?: string; events?: string }) =>
   callOps<{ sent: number; failed: string[] }>("bizSendEmail", request);
 
-export { BENEFIT_STATUSES, LOGO_STATES, postFor } from "./benefits";
-export type { BenefitsView, BenefitStatus, LogoState } from "./benefits";
+export { BENEFIT_STATUSES, LOGO_STATES, SOCIAL_FIELDS, postFor } from "./benefits";
+export type { BenefitsView, BenefitStatus, LogoState, PacketRow, SocialTemplate } from "./benefits";
 /** Every sponsor's benefits, the numbers, and what to do next. */
 export const benefits = (): Promise<import("./benefits").BenefitsView> => callOps("bizBenefits");
 export const setBenefit = (sponsorId: string, benefitId: string, status: string) => callOps<import("./benefits").BenefitsView>("bizBenefitSet", { sponsorId, benefitId, status });
 export const setLogo = (sponsorId: string, logo: string) => callOps<import("./benefits").BenefitsView>("bizLogoSet", { sponsorId, logo });
 export const markPost = (sponsorId: string, status: "posted" | "skipped") => callOps<import("./benefits").BenefitsView>("bizPostMark", { sponsorId, status });
+
+/** The social post template: two captions and the background picture. */
+export const social = async () => (await callOps<{ template: import("./benefits").SocialTemplate }>("bizSocial")).template;
+export const saveSocial = async (captions: { instagram: string; linkedin: string }) => (await callOps<{ template: import("./benefits").SocialTemplate }>("bizSocialSave", captions)).template;
+export async function uploadBackground(file: File) {
+  if (file.type !== "image/png") throw new Error("The background has to be a PNG.");
+  if (file.size > 4 * 1024 * 1024) throw new Error("Pick a PNG up to 4 MB.");
+  return (await callOps<{ template: import("./benefits").SocialTemplate }>("bizSocialBackground", { name: file.name, mime: file.type, data: await toBase64(file) })).template;
+}
+/** The background as a data address, or "" when there isn't one (or in demo mode). */
+export async function backgroundUrl(): Promise<string> {
+  try {
+    const got = await callOps<{ mime: string; data: string }>("bizSocialImage");
+    return `data:${got.mime};base64,${got.data}`;
+  } catch { return ""; }
+}
+
+/** The sponsorship packet and its history. */
+export const packet = (): Promise<{ current: import("./benefits").PacketRow | null; history: import("./benefits").PacketRow[] }> => callOps("bizPacket");
+export async function uploadPacket(file: File) {
+  if (file.type !== "application/pdf") throw new Error("The packet has to be a PDF.");
+  if (file.size > 8 * 1024 * 1024) throw new Error("Pick a PDF up to 8 MB.");
+  return callOps<{ current: import("./benefits").PacketRow | null; history: import("./benefits").PacketRow[] }>("bizPacketUpload", { name: file.name, mime: file.type, data: await toBase64(file) });
+}
+export async function openPacket(id: string): Promise<void> {
+  const file = await callOps<{ name: string; mime: string; data: string }>("bizPacketFile", { id });
+  const bytes = Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0));
+  window.open(URL.createObjectURL(new Blob([bytes], { type: file.mime })), "_blank");
+}

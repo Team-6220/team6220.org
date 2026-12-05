@@ -205,3 +205,8 @@ select.k-input.biz-edit option { background: var(--color-surface); color: var(--
 .biz-post-image { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; flex: none; }
 .biz-post-captions { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 760px) { .biz-benefit { grid-template-columns: minmax(0, 1fr) 130px; } .biz-benefit > .k-hint { display: none; } }
+.biz-social-form { width: min(560px, 100%); }
+.biz-drop button { max-width: 100%; white-space: normal; text-align: left; }
+@media (max-width: 760px) { .biz-social-form { width: 100%; min-width: 0; } .biz-send { align-items: stretch; } }
+.biz-send-preview svg, .biz-post-image svg { max-width: 100%; height: auto; }
+.biz-send-form { box-sizing: border-box; }

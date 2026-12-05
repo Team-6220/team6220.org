@@ -11,7 +11,7 @@ import {
 import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, sameName, seasonLabel, statsFor } from "./plan";
 import { NO_APPROVAL, TEMPLATE_SLOTS, type AnswerRow, type Approval, type BizSettings, type Choice, type EmailTemplate, type MerchSale, type Pitch, type RestaurantDay, type SentEmail, type Sponsor, type StudentGrant } from "./types";
 import type { CalEvent } from "../calendar/types";
-import { BENEFIT_STATUSES, COLLECTION_BENEFITS, COLLECTION_POSTS, LOGO_STATES, benefitsView, withBenefits, type BenefitRow, type PostRow } from "./benefits";
+import { BENEFIT_STATUSES, COLLECTION_BENEFITS, COLLECTION_PACKETS, COLLECTION_POSTS, COLLECTION_SOCIAL, LOGO_STATES, benefitsView, socialWith, withBenefits, type BenefitRow, type PacketRow, type PostRow, type SocialTemplate } from "./benefits";
 import { DEFAULT_BENEFITS, benefitsFor, type Tier } from "./types";
 import "./mock"; // the trackers' demo data comes first
 
@@ -29,7 +29,11 @@ const approved = (by = "Demo Lead"): Approval => ({ status: "approved", sentAt: 
 const waiting = (): Approval => ({ status: "waiting", sentAt: "2026-11-09T10:00:00Z", decidedAt: "", by: "", note: "" });
 const WORDS = "Los Al Robotics is a natural fit for the Discovery Cube: both of us inspire the next generation of innovators through science and technology, and many of our members first found STEM there. We have taken part in their Open House days for years, our members still talk about the exhibits that first made them curious about engineering, and we would love to help the next group of local kids find the same spark through the hands-on robotics demos our team runs at its own events every year.";
 
-const benefitsOf = (db: MockDb) => benefitsView({ today: today(), sponsors: q<Sponsor>(db, COLLECTION_SPONSORS).filter((x) => x.season === season()), saved: q<BenefitRow>(db, COLLECTION_BENEFITS), sent: q<SentEmail>(db, COLLECTION_EMAILS), posts: q<PostRow>(db, COLLECTION_POSTS) });
+const benefitsOf = (db: MockDb) => benefitsView({ today: today(), sponsors: q<Sponsor>(db, COLLECTION_SPONSORS).filter((x) => x.season === season()), saved: q<BenefitRow>(db, COLLECTION_BENEFITS), sent: q<SentEmail>(db, COLLECTION_EMAILS), posts: q<PostRow>(db, COLLECTION_POSTS), social: q<SocialTemplate>(db, COLLECTION_SOCIAL)[0] });
+const packetsOf = (db: MockDb) => {
+  const history = q<PacketRow>(db, COLLECTION_PACKETS).sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+  return { current: history[0] ?? null, history };
+};
 const sponsorOf = (db: MockDb, id: unknown) => {
   const found = withBenefits(q<Sponsor>(db, COLLECTION_SPONSORS).filter((x) => x.season === season())).find((x) => x._id === id);
   if (!found) throw new OpsError("bad-request", "That sponsor isn't on the benefits list.");
@@ -47,6 +51,8 @@ seedMock((db) => {
   const byName = (name: string) => db.rows<Sponsor>(COLLECTION_SPONSORS).find((x) => x.company === name && x.season === here);
   const keep = (company: string, benefitId: string, value: string) => { const sp = byName(company); if (sp) db.save<BenefitRow>(COLLECTION_BENEFITS, { season: here, sponsorId: sp._id, benefitId, value, doneAt: value === "Done" ? shiftDay(today(), -20) : "" }); };
   keep("Boeing", "logo", "SVG"); keep("Raytheon", "logo", "PNG"); keep("Boeing", "web", "Done"); keep("Boeing", "demo", "Requested"); keep("Boeing", "tour", "Not wanted");
+  const packet = (year: string, at: string, by: string, size: number) => db.save<PacketRow>(COLLECTION_PACKETS, { season: here, name: `Sponsorship packet ${year}`, file: { id: `demo-${year}`, name: `Sponsorship packet ${year}.pdf`, size }, uploadedAt: at, uploadedBy: by } as never);
+  packet("2024–25", "2024-08-22T17:00:00Z", "Demo Lead", 2_100_000); packet("2025–26", "2025-09-03T17:00:00Z", "Demo Lead", 2_300_000); packet("2026–27", "2026-10-12T17:00:00Z", "Demo Lead", 2_400_000);
   const lastMonth = monthName(shiftDay(today(), -26));
   sentEmail("update", `${lastMonth} update from Los Al Robotics`, `${shiftDay(today(), -26)}T17:00:00Z`, "Demo Lead", ["Boeing", "Raytheon", "Wix Website"], lastMonth);
   sentEmail("thanks", "Thank you from Los Al Robotics, FRC Team 6220", `${shiftDay(today(), -22)}T17:00:00Z`, "Demo Lead", ["Boeing"], "Boeing");
@@ -82,7 +88,7 @@ seedMock((db) => {
   const ada = by("ada"), grace = by("grace"), nikola = by("nikola"), hedy = by("hedy");
   if (hedy) {
     choice(hedy, "grant");
-    db.save<StudentGrant>(COLLECTION_STUDENT_GRANTS, { season: here, memberId: hedy, slot: 1, title: "PTSA Innovation Grant", organization: "LAHS PTSA", link: "", deadline: "Rolling", asking: "A pit workbench", amount: "986.15 + 78.89 tax", notes: "Should the tax go in the amount, or as its own line?", application: { id: "f-app", name: "ptsa-application.pdf", size: 240000 }, plan: waiting(), submittedOn: "", finalFile: null, resultNotes: "", result: NO_APPROVAL, trackerId: "", touchedAt: "2026-11-09T10:00:00Z" });
+    db.save<StudentGrant>(COLLECTION_STUDENT_GRANTS, { season: here, memberId: hedy, slot: 1, title: "PTSA Innovation Grant", organization: "LAHS PTSA", kind: "Local (school, city)", link: "", deadline: "Rolling", asking: "A pit workbench", amount: "986.15 + 78.89 tax", notes: "Should the tax go in the amount, or as its own line?", application: { id: "f-app", name: "ptsa-application.pdf", size: 240000 }, plan: waiting(), submittedOn: "", finalFile: null, resultNotes: "", result: NO_APPROVAL, trackerId: "", touchedAt: "2026-11-09T10:00:00Z" });
   }
   if (nikola) {
     choice(nikola, "restaurant");
@@ -123,7 +129,7 @@ const OPTION_FOR = { restaurant: "restaurant", grant: "grant", pitch: "sponsor" 
 const SLOTS = { restaurant: 1, grant: 2, pitch: 3 } as const;
 const BLANK: Record<Kind, Record<string, unknown>> = {
   restaurant: { restaurant: "", partner: "", date: "", allDay: false, startTime: "", endTime: "", address: "", miles: 0, link: "", notes: "", plan: NO_APPROVAL, flyer: null, proof: null, setupNotes: "", setUp: false },
-  grant: { title: "", organization: "", link: "", deadline: "", asking: "", amount: "", notes: "", application: null, plan: NO_APPROVAL, submittedOn: "", finalFile: null, resultNotes: "", result: NO_APPROVAL, trackerId: "" },
+  grant: { title: "", organization: "", kind: "", link: "", deadline: "", asking: "", amount: "", notes: "", application: null, plan: NO_APPROVAL, submittedOn: "", finalFile: null, resultNotes: "", result: NO_APPROVAL, trackerId: "" },
   pitch: { company: "", contactName: "", contactEmail: "", contactPhone: "", method: "email", why: "", plan: NO_APPROVAL, visit: { date: "", who: "", what: "" }, template: "", sentOn: "", sentBy: "", followUps: [], reply: "none", result: { status: "", support: "", amount: "", tier: "", expires: false, endDate: "", followUpsDone: false, notes: "" }, resultApproval: NO_APPROVAL, trackerId: "" },
 };
 
@@ -329,7 +335,7 @@ mockActions({
           : syncSponsor(db, row as Pitch, student, { status: "1. Request in progress" });
       }
       if (decided.status === "approved" && kind === "grant" && request.step === "result") {
-        row.trackerId = db.save(COLLECTION_GRANTS, { ...cleanGrant({ title: row.title, organization: row.organization, link: row.link, writer: student, status: "2. Submitted", deadline: row.deadline, notes: row.resultNotes }, null, season()), prior: false, sponsored: false, createdAt: new Date().toISOString() } as never)._id;
+        row.trackerId = db.save(COLLECTION_GRANTS, { ...cleanGrant({ title: row.title, organization: row.organization, kind: row.kind, link: row.link, writer: student, status: "2. Submitted", deadline: row.deadline, notes: row.resultNotes }, null, season()), prior: false, sponsored: false, createdAt: new Date().toISOString() } as never)._id;
       }
       return { item: db.save(collection, { ...row, touchedAt: new Date().toISOString() } as never) };
     },
@@ -400,6 +406,36 @@ mockActions({
       return benefitsOf(db);
     },
   },
+  bizSocial: { who: "business", run: (_r, _a, db) => ({ template: socialWith(q<SocialTemplate>(db, COLLECTION_SOCIAL)[0]) }) },
+  bizSocialSave: {
+    who: "bizApprover",
+    run: (request, _a, db) => {
+      if (!String(request.instagram ?? "").trim() || !String(request.linkedin ?? "").trim()) throw new OpsError("bad-request", "Type both captions.");
+      const row = q<SocialTemplate>(db, COLLECTION_SOCIAL)[0];
+      return { template: socialWith(db.save(COLLECTION_SOCIAL, { ...socialWith(row), ...(row ? { _id: row._id } : {}), instagram: String(request.instagram), linkedin: String(request.linkedin) } as never)) };
+    },
+  },
+  bizSocialBackground: {
+    who: "bizApprover",
+    run: (request, actor, db) => {
+      if (request.mime !== "image/png") throw new OpsError("bad-request", "The background has to be a PNG.");
+      const row = q<SocialTemplate>(db, COLLECTION_SOCIAL)[0];
+      const size = Math.floor((String(request.data ?? "").length * 3) / 4);
+      return { template: socialWith(db.save(COLLECTION_SOCIAL, { ...socialWith(row), ...(row ? { _id: row._id } : {}), background: { id: "demo-bg", name: String(request.name ?? "background.png"), size }, backgroundAt: new Date().toISOString(), backgroundBy: actor.name } as never)) };
+    },
+  },
+  bizSocialImage: { who: "business", run: () => { throw new OpsError("bad-request", "Pictures aren't kept in demo mode, so the post uses the plain background."); } },
+  bizPacket: { who: "team", run: (_r, _a, db) => packetsOf(db) },
+  bizPacketUpload: {
+    who: "bizApprover",
+    run: (request, actor, db) => {
+      if (request.mime !== "application/pdf") throw new OpsError("bad-request", "The packet has to be a PDF.");
+      const name = String(request.name ?? "packet.pdf");
+      db.save<PacketRow>(COLLECTION_PACKETS, { season: season(), name: name.replace(/\.pdf$/i, ""), file: { id: `demo-${Date.now()}`, name, size: Math.floor((String(request.data ?? "").length * 3) / 4) }, uploadedAt: new Date().toISOString(), uploadedBy: actor.name } as never);
+      return packetsOf(db);
+    },
+  },
+  bizPacketFile: { who: "team", run: () => ({ name: "demo.pdf", mime: "text/plain", data: btoa("This is a demo file. Real files open from the team's Drive folder.") }) },
   bizEmails: {
     who: "business",
     run: (_r, actor, db) => emailQueue({ today: today(), yourName: actor.name, sponsors: q<Sponsor>(db, COLLECTION_SPONSORS).filter((x) => x.season === season()), sent: q<SentEmail>(db, COLLECTION_EMAILS), events: q<CalEvent>(db, "cal_events"), templates: q<EmailTemplate>(db, COLLECTION_TEMPLATES) }),

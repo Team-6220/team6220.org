@@ -185,6 +185,20 @@ test.describe("business 1-2-3-100 ?demo= modes", () => {
     expect(collected.errors).toEqual([]);
   });
 
+  test("Operations can save the social captions and see the packet history", async ({ page, collected }) => {
+    await page.goto("apps/business/social?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Social post template" })).toBeVisible();
+    await page.getByRole("button", { name: "Save template" }).click();
+    await expect(page.getByText("Template saved.")).toBeVisible();
+    await page.goto("apps/business/packet?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Sponsorship packet" })).toBeVisible();
+    await expect(page.getByText("Sponsorship packet 2026–27.pdf")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Replace the packet" })).toBeDisabled();
+    expect(collected.errors).toEqual([]);
+  });
+
   test("a mentor adds a merch sale: it needs who bought it, and the total goes up", async ({ page, collected }) => {
     await page.goto("apps/business/merch?demo=mentor");
     await settle(page);

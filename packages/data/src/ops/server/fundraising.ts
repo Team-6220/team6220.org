@@ -380,7 +380,7 @@ export async function bizDecide(ctx: Ctx, body: Doc) {
   if (approved && kind === "grant" && body.step === "result") {
     const g = row as unknown as StudentGrant;
     const here = season(ctx);
-    const clean = cleanGrant({ title: g.title, organization: g.organization, link: g.link, writer: student, status: "2. Submitted", deadline: g.deadline, notes: g.resultNotes }, null, here);
+    const clean = cleanGrant({ title: g.title, organization: g.organization, kind: g.kind, link: g.link, writer: student, status: "2. Submitted", deadline: g.deadline, notes: g.resultNotes }, null, here);
     row.trackerId = String((await ctx.data.save(COLLECTION_GRANTS, { ...clean, prior: false, createdAt: now(ctx) } as unknown as Doc))._id);
   }
   const saved = await ctx.data.save(collection, { ...row, touchedAt: now(ctx) } as Doc);

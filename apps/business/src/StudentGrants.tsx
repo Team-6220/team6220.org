@@ -6,7 +6,7 @@ import { Btn, Chips, Field, Fields, Note, PageHeader, Screen } from "@team6220/u
 import { PeopleList, businessHref } from "./shared";
 import { ErrorNote, FileDrop, OutLink, PdfHelp, Step, stateOf, useAct, useMy } from "./student";
 
-const BLANK = { title: "", organization: "", link: "", deadline: "", asking: "", amount: "", notes: "", submittedOn: "", resultNotes: "" };
+const BLANK = { title: "", organization: "", kind: "", link: "", deadline: "", asking: "", amount: "", notes: "", submittedOn: "", resultNotes: "" };
 
 export function StudentGrants() {
   const { my, error, reload, setError } = useMy();
@@ -15,7 +15,7 @@ export function StudentGrants() {
   const grant = my?.records.grants.find((g) => g.slot === Number(slot)) ?? null;
   const [form, setForm] = useState(BLANK);
   useEffect(() => {
-    setForm(grant ? { title: grant.title, organization: grant.organization, link: grant.link, deadline: grant.deadline, asking: grant.asking, amount: grant.amount, notes: grant.notes, submittedOn: grant.submittedOn, resultNotes: grant.resultNotes } : BLANK);
+    setForm(grant ? { title: grant.title, organization: grant.organization, kind: grant.kind, link: grant.link, deadline: grant.deadline, asking: grant.asking, amount: grant.amount, notes: grant.notes, submittedOn: grant.submittedOn, resultNotes: grant.resultNotes } : BLANK);
   }, [grant?._id, grant?.plan.status, grant?.result.status, slot]);
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
 
@@ -41,6 +41,7 @@ export function StudentGrants() {
         <Fields cols={2}>
           <Field label="Grant title"><input className="k-input" value={form.title} onChange={set("title")} disabled={!planOpen} /></Field>
           <Field label="Organization or company (optional)" hint="Who gives the grant, if there is one"><input className="k-input" value={form.organization} onChange={set("organization")} disabled={!planOpen} /></Field>
+          <Field label="Kind of grant" hint="Pick the closest one. Operations can change it"><select className="k-input" value={form.kind} onChange={set("kind")} disabled={!planOpen}><option value="">Not sure</option>{business.GRANT_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}</select></Field>
           <Field label="Application link"><input className="k-input" type="url" value={form.link} onChange={set("link")} disabled={!planOpen} /></Field>
           <Field label="Deadline" hint="Type it in from the application. Type Rolling if it never closes"><input className="k-input" value={form.deadline} onChange={set("deadline")} disabled={!planOpen} /></Field>
         </Fields>

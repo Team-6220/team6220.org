@@ -184,3 +184,33 @@ describe("sponsor benefits", () => {
     expect(view.sponsors[0].lines.find((l: { id: string }) => l.id === "thanks")).toMatchObject({ status: "Done", auto: true });
   });
 });
+
+describe("social post template and sponsorship packet", () => {
+  const pdf = Buffer.from("%PDF-1.4 demo").toString("base64");
+  const png = Buffer.from("png-bytes").toString("base64");
+
+  it("keeps the captions and a background picture, and only Operations and leads change them", async () => {
+    const s = team();
+    expect((await s.post({ action: "bizSocial", token: mentor })).template.instagram).toContain("{company}");
+    expect((await s.post({ action: "bizSocialSave", token: mentor, instagram: "a", linkedin: "b" })).error).toBe("forbidden");
+    expect((await s.post({ action: "bizSocialSave", token: ops, instagram: "Thanks {company}!", linkedin: "" })).message).toContain("LinkedIn");
+    const saved = await s.post({ action: "bizSocialSave", token: ops, instagram: "Thanks {company}!", linkedin: "Welcome {company}, {tier}." });
+    expect(saved.template).toMatchObject({ instagram: "Thanks {company}!", linkedin: "Welcome {company}, {tier}." });
+    expect((await s.post({ action: "bizSocialBackground", token: ops, name: "bg.jpg", mime: "image/jpeg", data: png })).message).toContain("PNG");
+    const withBg = await s.post({ action: "bizSocialBackground", token: ops, name: "bg.png", mime: "image/png", data: png });
+    expect(withBg.template.background).toMatchObject({ name: "bg.png" });
+    expect(s.rows("biz_social")).toHaveLength(1); // one template row, changed in place
+  });
+
+  it("stores each packet in the history, newest first, and lets the team download it", async () => {
+    const s = team();
+    expect((await s.post({ action: "bizPacketUpload", token: mentor, name: "Packet.pdf", mime: "application/pdf", data: pdf })).error).toBe("forbidden");
+    expect((await s.post({ action: "bizPacketUpload", token: ops, name: "Packet.txt", mime: "text/plain", data: pdf })).message).toContain("PDF");
+    await s.post({ action: "bizPacketUpload", token: ops, name: "Packet 2026.pdf", mime: "application/pdf", data: pdf });
+    const after = await s.post({ action: "bizPacketUpload", token: lead, name: "Packet 2027.pdf", mime: "application/pdf", data: pdf });
+    expect(after.history.map((r: { name: string }) => r.name)).toEqual(["Packet 2027", "Packet 2026"]);
+    expect(after.current.name).toBe("Packet 2027");
+    const file = await s.post({ action: "bizPacketFile", token: ada, id: after.current._id });
+    expect(file).toMatchObject({ name: "Packet 2027.pdf", mime: "application/pdf" });
+  });
+});

@@ -86,10 +86,11 @@ export type BenefitsView = {
   sponsors: { _id: string; company: string; tier: Tier; status: string; amount: string; logo: LogoState; lines: BenefitLine[]; post: "none" | "ready" | "posted" | "skipped" }[];
   stats: { given: number; total: number; dueSoon: number; requested: number; logosMissing: number; logosPng: number };
   /** Things Operations should do next, most urgent first. `go` says where the button leads. */
+  social: { instagram: string; linkedin: string; hasBackground: boolean };
   todo: { id: string; title: string; detail: string; button: string; go: "emails" | "schedule" | "logos" | "posts"; sponsorId?: string; benefitId?: string }[];
 };
 
-export function benefitsView(input: { today: string; sponsors: Sponsor[]; saved: BenefitRow[]; sent: SentEmail[]; posts: PostRow[]; defs?: BenefitDef[] }): BenefitsView {
+export function benefitsView(input: { social?: Partial<SocialTemplate>; today: string; sponsors: Sponsor[]; saved: BenefitRow[]; sent: SentEmail[]; posts: PostRow[]; defs?: BenefitDef[] }): BenefitsView {
   const people = withBenefits(input.sponsors).sort((a, b) => a.company.localeCompare(b.company));
   const rows = people.map((s) => {
     const lines = benefitLines(s, input.saved, input.sent, input.posts, input.defs);
@@ -127,19 +128,40 @@ export function benefitsView(input: { today: string; sponsors: Sponsor[]; saved:
   }
   const ready = rows.filter((r) => r.post === "ready");
   for (const r of ready) todo.push({ id: `post:${r._id}`, title: `${r.company}'s thank-you post is ready`, detail: "Download the image and copy a caption below, then mark it posted.", button: "Open the post", go: "posts", sponsorId: r._id });
-  return { sponsors: rows, stats, todo };
+  const social = socialWith(input.social);
+  return { sponsors: rows, stats, todo, social: { instagram: social.instagram, linkedin: social.linkedin, hasBackground: !!social.background } };
 }
 
 // ----- the social post -----
 
-/** The picture's words and the two captions for a sponsor's thank-you post. Operations can still edit the captions before posting. */
-export function postFor(sponsor: Pick<Sponsor, "company" | "tier">) {
-  const tier = `${sponsor.tier} Tier`;
-  return {
-    headline: "THANK YOU",
-    company: sponsor.company,
-    tierLabel: tier.toUpperCase(),
-    instagram: `Thank you to ${sponsor.company} for becoming one of our ${tier} sponsors at Los Al Robotics, FRC Team 6220! Your support helps our students design, build, and compete this season. #FRC #FIRSTRobotics #Team6220 #LosAlRobotics`,
-    linkedin: `Los Al Robotics (FRC Team 6220) is proud to welcome ${sponsor.company} as one of our ${tier} sponsors. Support like this lets our students design, build, and compete in the FIRST Robotics Competition, and learn engineering, business, and leadership along the way. Thank you, ${sponsor.company}!`,
-  };
+export const COLLECTION_SOCIAL = "biz_social";
+export const COLLECTION_PACKETS = "biz_packets";
+
+/** The social post template (one row in biz_social): two captions with {company}, {tier} and {link}, and the background picture. */
+export type SocialTemplate = {
+  _id?: string;
+  instagram: string;
+  linkedin: string;
+  background: { id: string; name: string; size: number } | null;
+  backgroundAt: string;
+  backgroundBy: string;
+};
+export const DEFAULT_SOCIAL: SocialTemplate = {
+  instagram: "Thank you to {company} for becoming one of our {tier} Tier sponsors at Los Al Robotics, FRC Team 6220! Your support helps our students design, build, and compete this season. #FRC #FIRSTRobotics #Team6220 #LosAlRobotics",
+  linkedin: "Los Al Robotics (FRC Team 6220) is proud to welcome {company} as one of our {tier} Tier sponsors. Support like this lets our students design, build, and compete in the FIRST Robotics Competition, and learn engineering, business, and leadership along the way. Thank you, {company}!",
+  background: null,
+  backgroundAt: "",
+  backgroundBy: "",
+};
+export const socialWith = (row: Partial<SocialTemplate> | undefined): SocialTemplate => ({ ...DEFAULT_SOCIAL, ...(row ?? {}) });
+/** The caption fields people can click to add. */
+export const SOCIAL_FIELDS = ["{company}", "{tier}", "{link}"] as const;
+
+/** One sponsor's post: the picture's words and the two captions, filled in from the template. Operations can still edit the captions. */
+export function postFor(sponsor: Pick<Sponsor, "company" | "tier">, template: Pick<SocialTemplate, "instagram" | "linkedin"> = DEFAULT_SOCIAL) {
+  const fill = (text: string) => text.replace(/\{company\}/g, sponsor.company).replace(/\{tier\}/g, sponsor.tier).replace(/\{link\}/g, "https://www.team6220.org/sponsors/");
+  return { headline: "THANK YOU", company: sponsor.company, tierLabel: `${sponsor.tier} Tier`.toUpperCase(), instagram: fill(template.instagram), linkedin: fill(template.linkedin) };
 }
+
+/** The sponsorship packet's upload history (collection biz_packets), newest first. */
+export type PacketRow = { _id: string; name: string; file: { id: string; name: string; size: number }; uploadedAt: string; uploadedBy: string; season: string };

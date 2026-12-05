@@ -2,7 +2,7 @@
 // (ops/server/fundraising.ts) and the demo backend (./mock.ts) both use this file. No Wix, no network.
 // Plan: https://github.com/Team-6220/team6220.org/wiki/Operations-Business
 import { BizError, clean } from "./plan";
-import { TEMPLATE_SLOTS, OPTIONS, benefitsFor, PITCH_METHODS, REPLIES, type Approval, type BizSettings, type Choice, type EmailTemplate, type MerchSale, type Option, type Pitch, type Reply, type RestaurantDay, type SentEmail, type Sponsor, type Standing, type StudentGrant } from "./types";
+import { GRANT_KINDS, TEMPLATE_SLOTS, OPTIONS, benefitsFor, PITCH_METHODS, REPLIES, type Approval, type BizSettings, type Choice, type EmailTemplate, type GrantKind, type MerchSale, type Option, type Pitch, type Reply, type RestaurantDay, type SentEmail, type Sponsor, type Standing, type StudentGrant } from "./types";
 import type { CalEvent } from "../calendar/types";
 
 export const COLLECTION_SETTINGS = "biz_settings";
@@ -159,6 +159,7 @@ export function cleanStudentGrant(input: Input, before: StudentGrant | null): Pa
   if (!before || isOpen(before.plan)) {
     out.title = text(input, "title", "grant's title", 150, b.title);
     out.organization = text(input, "organization", "organization", 120, b.organization);
+    out.kind = "kind" in input ? (GRANT_KINDS as readonly string[]).includes(String(input.kind)) ? (input.kind as GrantKind) : "" : b.kind ?? "";
     out.link = text(input, "link", "application link", 500, b.link);
     out.deadline = text(input, "deadline", "deadline", 40, b.deadline);
     out.asking = text(input, "asking", "what we are asking for", 1000, b.asking);

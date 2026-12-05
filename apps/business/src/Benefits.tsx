@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { business, type Me } from "@team6220/data";
 import { Btn, Note, PageHeader, Pill, Screen, Section, Stats, StatusChip, Tabs, type StatusOption } from "@team6220/ui";
 import { businessHref } from "./shared";
+import { downloadPng, postSvg } from "./postImage";
 import { ErrorNote, shortDate } from "./student";
 
 type View = business.BenefitsView;
@@ -15,39 +16,8 @@ const STATUS: StatusOption[] = [
 const LOGO: StatusOption[] = [{ label: "Missing", tone: "bad" }, { label: "PNG", tone: "warn" }, { label: "SVG", tone: "ok" }];
 const copy = (text: string) => void navigator.clipboard.writeText(text).catch(() => undefined);
 
-/** The 1080 x 1080 picture for a sponsor's post. Drawn as SVG so it stays sharp; "Download image" turns it into a PNG. */
-function postSvg(sponsor: Sponsor): string {
-  const post = business.postFor(sponsor);
-  const name = post.company.toUpperCase().replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  const plain = post.company.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080"><rect width="1080" height="1080" fill="#000"/><rect x="36" y="36" width="1008" height="1008" fill="none" stroke="#ffa300" stroke-width="6"/><path d="M36 860 L1044 700 L1044 1044 L36 1044 Z" fill="#ffa300" opacity=".14"/>`
-    + `<text x="540" y="150" fill="#ffa300" font-size="44" font-family="Orbitron, Arial, sans-serif" font-weight="800" text-anchor="middle" letter-spacing="6">LOS AL ROBOTICS · 6220</text>`
-    + `<text x="540" y="290" fill="#fff" font-size="96" font-family="Orbitron, Arial, sans-serif" font-weight="800" text-anchor="middle" letter-spacing="4">${post.headline}</text>`
-    + `<rect x="290" y="360" width="500" height="300" rx="24" fill="#fff"/><text x="540" y="535" fill="#1b1b22" font-size="72" font-family="Arial, sans-serif" font-weight="700" text-anchor="middle">${name.length > 14 ? name.slice(0, 13) + "…" : name}</text>`
-    + `<text x="540" y="770" fill="#fff" font-size="64" font-family="Jura, Arial, sans-serif" font-weight="700" text-anchor="middle">${plain}</text>`
-    + `<rect x="330" y="820" width="420" height="84" rx="42" fill="#ffa300"/><text x="540" y="876" fill="#000" font-size="40" font-family="Orbitron, Arial, sans-serif" font-weight="800" text-anchor="middle" letter-spacing="3">${post.tierLabel}</text>`
-    + `<text x="540" y="990" fill="#c5c6cd" font-size="30" font-family="Jura, Arial, sans-serif" text-anchor="middle">team6220.org</text></svg>`;
-}
-
-function downloadPng(sponsor: Sponsor) {
-  const image = new Image();
-  image.onload = () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1080; canvas.height = 1080;
-    canvas.getContext("2d")?.drawImage(image, 0, 0);
-    canvas.toBlob((blob) => {
-      if (!blob) return;
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = `${sponsor.company.replace(/[^\w]+/g, "-")}-thank-you.png`;
-      link.click();
-    }, "image/png");
-  };
-  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(postSvg(sponsor))}`;
-}
-
-function PostCard({ sponsor, onMark }: { sponsor: Sponsor; onMark: (status: "posted" | "skipped") => void }) {
-  const post = business.postFor(sponsor);
+function PostCard({ sponsor, social, background, onMark }: { sponsor: Sponsor; social: View["social"]; background: string; onMark: (status: "posted" | "skipped") => void }) {
+  const post = business.postFor(sponsor, social);
   const [instagram, setInstagram] = useState(post.instagram);
   const [linkedin, setLinkedin] = useState(post.linkedin);
   return (
@@ -55,8 +25,8 @@ function PostCard({ sponsor, onMark }: { sponsor: Sponsor; onMark: (status: "pos
       <div className="biz-row"><strong>{sponsor.company}</strong><Pill tone="gold">{sponsor.tier}</Pill><Pill tone="ok">{sponsor.status.replace(/ (monetary|in-kind)$/i, "")}</Pill><Pill tone="blue">Ready to post</Pill></div>
       <div className="biz-post-body">
         <div className="biz-post-image">
-          <div dangerouslySetInnerHTML={{ __html: postSvg(sponsor).replace('width="1080" height="1080"', 'width="260" height="260"') }} />
-          <Btn icon="download" onClick={() => downloadPng(sponsor)}>Download image</Btn>
+          <div dangerouslySetInnerHTML={{ __html: postSvg(sponsor, background, 260) }} />
+          <Btn icon="download" onClick={() => downloadPng(sponsor, background)}>Download image</Btn>
         </div>
         <div className="biz-post-captions">
           {([["Instagram caption", instagram, setInstagram], ["LinkedIn caption", linkedin, setLinkedin]] as const).map(([label, value, set]) => (
@@ -76,6 +46,8 @@ export function Benefits({ me }: { me: Me }) {
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState("");
   const [by, setBy] = useState<"sponsor" | "benefit">("sponsor");
+  const [background, setBackground] = useState("");
+  useEffect(() => { if (view?.social.hasBackground) void business.backgroundUrl().then(setBackground); }, [view?.social.hasBackground]);
   useEffect(() => void business.benefits().then(setView, (e) => setError(e instanceof Error ? e.message : "We couldn't load the benefits.")), []);
   const act = async (what: () => Promise<View>) => {
     setError("");
@@ -109,7 +81,7 @@ export function Benefits({ me }: { me: Me }) {
               <span className="biz-ready-text"><strong>{t.title}</strong><br /><span className="k-hint">{t.detail}</span></span>
               {t.go === "emails" && <Btn small href={businessHref("emails")}>{t.button}</Btn>}
               {t.go === "schedule" && <Btn small onClick={() => t.sponsorId && t.benefitId && setStatus(sponsors.find((s) => s._id === t.sponsorId)!, t.benefitId, "Scheduled")}>{t.button}</Btn>}
-              {t.go === "posts" && <Btn small href={`#post-${t.sponsorId}`}>{t.button}</Btn>}
+              {t.go === "posts" && <Btn small onClick={() => document.getElementById(`post-${t.sponsorId}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t.button}</Btn>}
               {t.go === "logos" && <Btn small onClick={() => setBy("sponsor")}>{t.button}</Btn>}
             </div>
           ))}
@@ -119,7 +91,7 @@ export function Benefits({ me }: { me: Me }) {
       <Section title={`Sponsor posts to make · ${posts.length}`}>
         <p className="k-hint">Only Eagle and Griffin tier sponsors get a post. Nothing is posted automatically: download the image, copy a caption, post it on Instagram and LinkedIn, then mark it posted.</p>
         {posts.length === 0 && <div className="k-box biz-box"><span className="k-hint">No posts to make right now. One appears when an Eagle or Griffin sponsor reaches Received.</span></div>}
-        {posts.map((s) => <PostCard key={s._id} sponsor={s} onMark={(status) => void act(() => business.markPost(s._id, status))} />)}
+        {posts.map((s) => <PostCard key={s._id} sponsor={s} social={view.social} background={background} onMark={(status) => void act(() => business.markPost(s._id, status))} />)}
       </Section>
 
       <Section title="Benefits">
