@@ -129,6 +129,28 @@ mockActions({
       return { name: file.name, mime: "text/plain", data: btoa(`Demo file: ${file.name}`) };
     },
   },
+  listParts: {
+    who: "team",
+    run: (request, _actor, db) => {
+      const all = db.rows<Part>(PARTS);
+      const statuses = Array.isArray(request.status) ? (request.status as unknown[]).map(String) : typeof request.status === "string" && request.status ? [request.status] : [];
+      const days = Number(request.dueWithinDays);
+      const limit = Number.isFinite(days) && days >= 0 ? new Date(Date.now() + days * 864e5).toISOString().slice(0, 10) : "";
+      const shown = all
+        .filter((p) => !statuses.length || statuses.includes(p.status))
+        .filter((p) => !request.method || p.method === request.method)
+        .filter((p) => !request.unclaimed || ((p.status === "open" || p.status === "paused") && p.method !== "print" && !rules.currentWorkers(p).length))
+        .filter((p) => !limit || (p.dueDate && p.dueDate <= limit && p.status !== "done" && p.status !== "cancelled"))
+        .sort(rules.byUrgency)
+        .slice(0, 100);
+      const counts: Record<string, number> = {};
+      for (const p of all) counts[p.status] = (counts[p.status] ?? 0) + 1;
+      return {
+        parts: shown.map((p) => ({ id: p._id, number: rules.partLabel(p), name: p.partName, quantity: p.quantity, method: p.method, material: p.material, status: p.status, subassembly: p.subassembly, priority: p.priority, dueDate: p.dueDate, requestedBy: p.designerName, workingOnIt: rules.currentWorkers(p).map((w) => w.name), location: p.location })),
+        counts,
+      };
+    },
+  },
   savePrint: {
     who: "team",
     run: (request, actor, db) => {
@@ -223,6 +245,8 @@ seedMock((db) => {
   keep(rules.pause(keep(bracket, hedy), hedy, "Shop → Red cart"), hedy);
   keep(add({ partName: "Gearbox plate", subassembly: "Intake", material: "Aluminum sheet", thickness: "1/4 in", length: 8, width: 5, method: "shapeoko", priority: "high" }));
   keep(add({ partName: "Camera mount", subassembly: "Intake", material: "PETG", thickness: "", length: 3, width: 2, method: "print", print: { printer: "Prusa MK4", filament: "PETG", estMinutes: 120, estGrams: 40 } }));
+  // Planned on Inventory's demo sheet (its demo data has a planned cut job for a gusset plate), so the part page can draw the plan.
+  keep({ ...add({ partName: "Gusset plate", subassembly: "Climber", material: "Aluminum sheet", thickness: "1/8 in", length: 4, width: 3, quantity: 1 }), cutJobIds: ["PR-00000001"], cutStock: '6061 Aluminum, 1/8 in' });
   const hook = rules.claim(add({ partName: "Hook plate", subassembly: "Climber", quantity: 2 }), member);
   keep(rules.finish(keep(hook, member), member, "Shop → Metal rack"), member);
 });

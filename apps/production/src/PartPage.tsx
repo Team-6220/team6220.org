@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { production } from "@team6220/data";
 import { Box, Btn, KeyValue, Note, PageHeader, Screen, Section } from "@team6220/ui";
-import { PieceBar } from "./PieceDrawing";
+import { CutPlan } from "./CutPlan";
 import { Message, shortDate, StatusPill, type ProductionData } from "./shared";
 
 export function PartPage({ data }: { data: ProductionData }) {
@@ -59,11 +59,9 @@ export function PartPage({ data }: { data: ProductionData }) {
       />
       <Message message={data.message} />
       <KeyValue items={rows} />
-      {part.cutStock && (
-        <Section title="Cut plan">
-          <Box className="k-form"><PieceBar part={part} /><p className="k-hint">{part.cutStock} · {part.cutJobIds.length} reserved {part.cutJobIds.length === 1 ? "spot" : "spots"}</p></Box>
-        </Section>
-      )}
+      <Section title="Cut plan">
+        <CutPlan part={part} />
+      </Section>
       <Section title="History and comments">
         <Box className="k-form">
           <ul className="prod__history">

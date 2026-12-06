@@ -215,6 +215,23 @@ describe("part files in Drive (ops-api)", () => {
   });
 });
 
+describe("listing parts", () => {
+  it.each([["ops-api", realBackend], ["demo", demoBackend]])("%s: filters by status, unclaimed and due date, and counts every status", async (_n, make) => {
+    const b = make();
+    const soon = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
+    const later = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+    const made = (await b.send("lead", "requestParts", { parts: [form({ partName: "Soon", dueDate: soon }), form({ partName: "Later", dueDate: later }), form({ partName: "Print", method: "print", dueDate: soon })] })).parts as Part[];
+    await b.send("member", "partStep", { partId: made[1]._id, step: "claim" });
+    const all = await b.send("member", "listParts", {});
+    expect(all.parts.map((p: Part & { name: string }) => p.name).sort()).toEqual(["Later", "Print", "Soon"]);
+    expect(all.counts).toEqual({ open: 2, "in-progress": 1 });
+    const week = await b.send("member", "listParts", { unclaimed: true, dueWithinDays: 7 });
+    expect(week.parts.map((p: { name: string }) => p.name)).toEqual(["Soon"]); // Later is not due this week, Print goes through the queue
+    expect((await b.send("member", "listParts", { status: "in-progress" })).parts[0]).toMatchObject({ name: "Later", workingOnIt: [expect.any(String)] });
+  });
+  function form(over: Partial<PartRequest>) { return request({ partName: "Gusset", quantity: 2, ...over }); }
+});
+
 describe("Apollo and Production (ops-api)", () => {
   it("can request parts and comment, but not claim them", async () => {
     const b = makeOps({});
@@ -224,5 +241,6 @@ describe("Apollo and Production (ops-api)", () => {
     const id = made.parts[0]._id;
     expect((await asApollo("addPartComment", { partId: id, text: "Asked in #build" })).ok).toBe(true);
     expect((await asApollo("partStep", { partId: id, step: "claim" })).ok).toBe(false);
+    expect((await asApollo("listParts", { unclaimed: true })).parts.map((p: { name: string }) => p.name)).toEqual(["Gusset from Discord"]);
   });
 });
