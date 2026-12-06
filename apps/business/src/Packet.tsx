@@ -12,6 +12,7 @@ export function Packet({ me }: { me: Me }) {
   const [error, setError] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState("");
   useEffect(() => void business.packet().then(setData, (e) => setError(e instanceof Error ? e.message : "We couldn't load the packet.")), []);
   if (!data) return <Screen><PageHeader title="Sponsorship packet" />{error ? <ErrorNote message={error} /> : <p className="k-hint" role="status">Loading…</p>}</Screen>;
 
@@ -21,7 +22,6 @@ export function Packet({ me }: { me: Me }) {
     if (f.size > 25 * 1024 * 1024) return setError("Pick a PDF up to 25 MB.");
     setFile(f);
   };
-  const [opening, setOpening] = useState("");
   const open = (id: string) => { setError(""); setOpening(id); void business.openPacket(id).catch((e) => setError(e instanceof Error ? e.message : "That didn't open.")).finally(() => setOpening("")); };
   const upload = async () => {
     if (!file) return;
