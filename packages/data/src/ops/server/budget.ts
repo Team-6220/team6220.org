@@ -32,6 +32,7 @@ export function withCallBudget(env: OpsEnv, max = CALLS_PER_REQUEST): OpsEnv {
       save: one(data.save.bind(data)),
       saveMany: many<Doc[], Doc>(data.saveMany.bind(data)),
       remove: one(data.remove.bind(data)),
+      removeMany: async (collection, ids) => (ids.length ? one(data.removeMany.bind(data))(collection, ids) : undefined),
       increment: one(data.increment.bind(data)),
     },
     badges: {
@@ -55,6 +56,7 @@ export function withCallBudget(env: OpsEnv, max = CALLS_PER_REQUEST): OpsEnv {
       },
     },
     secret: one(env.secret.bind(env)),
+    dataUsage: one(env.dataUsage.bind(env)),
     fetch: (async (...args: Parameters<typeof fetch>) => {
       spend();
       return env.fetch(...args);

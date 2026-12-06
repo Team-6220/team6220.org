@@ -7,6 +7,7 @@
 import { rolesFor } from "../roles";
 import { COLLECTION_HISTORY, COLLECTION_PEOPLE, COLLECTION_PROJECTS, type Ctx } from "./context";
 import { apiError, type Doc } from "./env";
+import { archivedBomRows } from "./archive";
 import * as notify from "./notify";
 
 /** Every collection the apps list. A Guest may read only some of them (below). */
@@ -39,6 +40,9 @@ const GUEST_READABLE = [COLLECTION_PROJECTS, COLLECTION_PEOPLE, COLLECTION_HISTO
 /** The collections the apps write directly (everything else has its own action that checks the rules). Team members only. */
 const WRITABLE = ["icarus_tasks", "icarus_comments"];
 
+/** The BOM collections whose old rows may sit in the archive. */
+const ARCHIVED_WITH_BOM = ["bom_orders", "bom_sections", "bom_lines"];
+
 /** The most one query returns. A collection that reaches it is refused rather than cut short without a word. */
 const LIST_LIMIT = 5000;
 
@@ -70,6 +74,8 @@ export async function listRecords(ctx: Ctx, body: Doc) {
   if (roles.guest && !GUEST_READABLE.includes(collection)) throw apiError("forbidden", "Your account isn't allowed to see that.");
   const rows = await ctx.data.query(collection, {}, LIST_LIMIT);
   if (rows.length >= LIST_LIMIT) throw apiError("server-error", `${collection} has ${LIST_LIMIT} or more items, which is more than one request can return. Ask a web admin to archive some.`);
+  // A BOM that was archived (archive.ts) still lists its orders, sections and lines.
+  if (ARCHIVED_WITH_BOM.includes(collection)) return { items: [...rows, ...(await archivedBomRows(ctx, collection))] };
   // The history mixes in the BOM and Production; a Guest only gets what happened to tasks.
   if (collection === COLLECTION_HISTORY && roles.guest) return { items: rows.filter((r) => r.recordKind === "task") };
   // Everyone sees the people list, but only their own row in full.

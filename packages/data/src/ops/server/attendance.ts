@@ -19,6 +19,7 @@ import { DEFAULT_SETTINGS, type AttSettings, type KioskRow, type SignIn, type Si
 import { schoolYear } from "../../calendar/dates";
 import type { CalEvent } from "../../calendar/types";
 import { COLLECTION_PEOPLE, COLLECTION_ROSTER, sha256Hex, type Ctx } from "./context";
+import { archivedSignIns } from "./archive";
 import { apiError, type Doc } from "./env";
 
 export const ATTENDANCE_COLLECTIONS = ["att_signins", "att_kiosks", "att_settings"] as const;
@@ -32,8 +33,12 @@ const MAX_PAGES = 8;
 // Reading
 // ---------------------------------------------------------------------------------------------------------
 
-/** Every sign-in of a season, a page at a time (a season is a few thousand rows). */
+/** Every sign-in of a season, a page at a time (a season is a few thousand rows). A finished season may have been archived (archive.ts), and then its rows come from there. */
 async function seasonSignIns(ctx: Ctx, season: string): Promise<SignIn[]> {
+  if (season < seasonOf(ctx.today())) {
+    const archived = (await archivedSignIns(ctx, season)) as unknown as SignIn[];
+    if (archived.length) return archived;
+  }
   const rows: SignIn[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
     const part = (await ctx.data.query(SIGNINS, { season }, PAGE, undefined, page * PAGE)) as unknown as SignIn[];
