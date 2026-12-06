@@ -215,7 +215,7 @@ select.k-input.biz-edit option { background: var(--color-surface); color: var(--
 
 /* Season box and the Import menu on the trackers */
 .k-head-actions .biz-season, .biz-season { width: 190px !important; flex: none; min-width: 0; height: 38px; }
-.biz-menu-file { display: block; width: 100%; padding: 8px 12px; cursor: pointer; text-align: left; font-size: 13px; color: var(--color-ink); }
+.biz-menu-file { box-sizing: border-box; border-top: 0 !important; display: block; width: 100%; padding: 8px 12px; cursor: pointer; text-align: left; font-size: 13px; color: var(--color-ink); }
 .biz-menu-file:hover { background: color-mix(in srgb, var(--color-border) 35%, transparent); }
 .biz-qa { display: flex; flex-direction: column; gap: 8px; }
 .biz-qa-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 8px; align-items: start; }

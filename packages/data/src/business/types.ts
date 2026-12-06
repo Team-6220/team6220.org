@@ -328,15 +328,15 @@ export interface BenefitDef {
 /** The benefits in the sponsorship packet, until the team changes them. */
 export const DEFAULT_BENEFITS: BenefitDef[] = [
   { id: "web", tier: "Lion", name: "Logo on our website", how: "auto", note: "Auto: ticks when the logo is on the Sponsors page in Site Management", due: "" },
-  { id: "robot", tier: "Lion", name: "Logo on the robot", how: "batch", note: "Batch: robot logo panel, due for the first competition", due: "03-01" },
-  { id: "uniform", tier: "Lion", name: "Logo on team uniforms", how: "batch", note: "Batch: uniform order", due: "12-15" },
+  { id: "robot", tier: "Lion", name: "Logo on the robot", how: "batch", note: "Batch: robot logo panel, due for the first competition", due: "" },
+  { id: "uniform", tier: "Lion", name: "Logo on team uniforms", how: "batch", note: "Batch: uniform order", due: "" },
   { id: "tour", tier: "Lion", name: "Workshop and testing-field tour", how: "request", note: "On request: offered in the thank-you letter", due: "" },
   { id: "thanks", tier: "Lion", name: "Thank-you letter", how: "email", note: "Sent from Sponsor emails when Operations clicks Send", due: "" },
   { id: "updates", tier: "Lion", name: "Regular team updates", how: "email", note: "Monthly: Operations sends one update to every sponsor from Sponsor emails", due: "" },
   { id: "invites", tier: "Lion", name: "Invitations to tournaments and team events", how: "email", note: "Operations picks an event on Sponsor emails and clicks Send", due: "" },
-  { id: "materials", tier: "Eagle", name: "Logo on promotional and technical materials", how: "batch", note: "Batch: banner, pit display and technical binder", due: "03-01" },
+  { id: "materials", tier: "Eagle", name: "Logo on promotional and technical materials", how: "batch", note: "Batch: banner, pit display and technical binder", due: "" },
   { id: "post", tier: "Eagle", name: "A dedicated social media post", how: "auto", note: "Auto: ticks when Operations marks the post posted", due: "" },
-  { id: "prominent", tier: "Griffin", name: "Most prominent logo spot on the robot and promo material", how: "batch", note: "Batch: with the robot logo panel", due: "03-01" },
+  { id: "prominent", tier: "Griffin", name: "Most prominent logo spot on the robot and promo material", how: "batch", note: "Batch: with the robot logo panel", due: "" },
   { id: "demo", tier: "Griffin", name: "Robot demo and team appearance at their event", how: "request", note: "On request: adds an event to Calendar when scheduled", due: "" },
   { id: "shirt", tier: "Griffin", name: "A team uniform", how: "person", note: "Given in person; ordered with the team uniforms", due: "" },
 ];

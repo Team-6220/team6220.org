@@ -1,7 +1,7 @@
 // Sponsor benefits: what each sponsor was promised for their tier, and whether it has been given. Pure rules shared by the
 // server and the demo backend. Sponsors appear once they reach 4. Accepted. Benefits that come from an email Operations sent
 // (thank-you, updates, invitations) and the social post tick by themselves; the rest are changed by hand.
-import { daysBetween, monthName } from "./fundraising";
+import { monthName } from "./fundraising";
 import { DEFAULT_BENEFITS, benefitsFor, type BenefitDef, type SentEmail, type Sponsor, type Tier } from "./types";
 
 export const COLLECTION_BENEFITS = "biz_benefits";
@@ -74,20 +74,12 @@ export const logoOf = (sponsor: Sponsor, saved: BenefitRow[]): LogoState => {
   return (LOGO_STATES as readonly string[]).includes(value ?? "") ? (value as LogoState) : "Missing";
 };
 
-/** The next day a "MM-DD" due date falls on, from `today`. */
-export function nextDue(due: string, today: string): string {
-  if (!/^\d{2}-\d{2}$/.test(due)) return "";
-  const year = Number(today.slice(0, 4));
-  const thisYear = `${year}-${due}`;
-  return thisYear >= today ? thisYear : `${year + 1}-${due}`;
-}
-
 export type BenefitsView = {
   sponsors: { _id: string; company: string; tier: Tier; status: string; amount: string; logo: LogoState; lines: BenefitLine[]; post: "none" | "ready" | "posted" | "skipped" }[];
-  stats: { given: number; total: number; dueSoon: number; requested: number; logosMissing: number; logosPng: number };
+  stats: { given: number; total: number; requested: number; logosMissing: number; logosPng: number };
   /** Things Operations should do next, most urgent first. `go` says where the button leads. */
   social: { instagram: string; linkedin: string; hasBackground: boolean };
-  todo: { id: string; title: string; detail: string; button: string; go: "emails" | "schedule" | "logos" | "posts"; sponsorId?: string; benefitId?: string }[];
+  todo: { id: string; title: string; detail: string; button: string; go: "emails" | "schedule" | "posts"; sponsorId?: string; benefitId?: string }[];
 };
 
 export function benefitsView(input: { social?: Partial<SocialTemplate>; today: string; sponsors: Sponsor[]; saved: BenefitRow[]; sent: SentEmail[]; posts: PostRow[]; defs?: BenefitDef[] }): BenefitsView {
@@ -101,11 +93,9 @@ export function benefitsView(input: { social?: Partial<SocialTemplate>; today: s
   });
   const all = rows.flatMap((r) => r.lines);
   const wanted = all.filter((l) => l.status !== "Not wanted");
-  const batchSoon = (l: BenefitLine) => l.how === "batch" && l.status !== "Done" && l.status !== "Not wanted" && l.due && daysBetween(input.today, nextDue(l.due, input.today)) <= 30;
   const stats = {
     given: wanted.filter((l) => l.status === "Done").length,
     total: wanted.length,
-    dueSoon: all.filter(batchSoon).length,
     requested: all.filter((l) => l.status === "Requested").length,
     logosMissing: rows.filter((r) => r.logo === "Missing").length,
     logosPng: rows.filter((r) => r.logo === "PNG").length,
@@ -118,14 +108,6 @@ export function benefitsView(input: { social?: Partial<SocialTemplate>; today: s
   }
   const asked = rows.flatMap((r) => r.lines.filter((l) => l.status === "Requested").map((l) => ({ r, l })));
   for (const { r, l } of asked) todo.push({ id: `${r._id}:${l.id}`, title: `${r.company} asked for: ${l.name.toLowerCase()}`, detail: `${r.tier} benefit. Schedule it, then mark it Scheduled here.`, button: "Mark scheduled", go: "schedule", sponsorId: r._id, benefitId: l.id });
-  const batches = new Map<string, BenefitLine>();
-  for (const l of all.filter(batchSoon)) if (!batches.has(l.id)) batches.set(l.id, l);
-  for (const l of batches.values()) {
-    const missing = rows.filter((r) => r.logo === "Missing" && r.lines.some((x) => x.id === l.id && x.status !== "Not wanted"));
-    if (!missing.length) continue;
-    const due = nextDue(l.due, input.today);
-    todo.push({ id: `logos:${l.id}`, title: `${l.name} is due ${monthName(due)} ${Number(due.slice(8))}: ${missing.length} logo${missing.length === 1 ? "" : "s"} still missing`, detail: `${missing.map((m) => m.company).join(", ")} ${missing.length === 1 ? "has" : "have"} not sent a logo.`, button: "Ask for logos", go: "logos" });
-  }
   const ready = rows.filter((r) => r.post === "ready");
   for (const r of ready) todo.push({ id: `post:${r._id}`, title: `${r.company}'s thank-you post is ready`, detail: "Download the image and copy a caption below, then mark it posted.", button: "Open the post", go: "posts", sponsorId: r._id });
   const social = socialWith(input.social);

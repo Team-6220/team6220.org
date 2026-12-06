@@ -60,7 +60,6 @@ export function Benefits({ me }: { me: Me }) {
   const posts = sponsors.filter((s) => s.post === "ready");
   const benefitNames = [...new Map(sponsors.flatMap((s) => s.lines).map((l) => [l.id, l.name])).entries()];
   const setStatus = (s: Sponsor, id: string, status: string) => void act(() => business.setBenefit(s._id, id, status));
-  const hint = (note: string, due: string) => (due ? `${note} (due ${shortDate(`${new Date().getFullYear()}-${due}`)})` : note);
 
   return (
     <Screen>
@@ -68,7 +67,6 @@ export function Benefits({ me }: { me: Me }) {
       <ErrorNote message={error} />
       <Stats items={[
         { label: "Benefits given", value: `${stats.given} of ${stats.total}`, note: "this season" },
-        { label: "Due soon", value: stats.dueSoon, note: "in the next 30 days" },
         { label: "Requested", value: stats.requested, note: "waiting to be scheduled" },
         { label: "Logos missing", value: stats.logosMissing, note: stats.logosPng ? `plus ${stats.logosPng} PNG to replace` : "every other logo is in" },
       ]} />
@@ -82,7 +80,6 @@ export function Benefits({ me }: { me: Me }) {
               {t.go === "emails" && <Btn small href={businessHref("emails")}>{t.button}</Btn>}
               {t.go === "schedule" && <Btn small onClick={() => t.sponsorId && t.benefitId && setStatus(sponsors.find((s) => s._id === t.sponsorId)!, t.benefitId, "Scheduled")}>{t.button}</Btn>}
               {t.go === "posts" && <Btn small onClick={() => document.getElementById(`post-${t.sponsorId}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t.button}</Btn>}
-              {t.go === "logos" && <Btn small onClick={() => setBy("sponsor")}>{t.button}</Btn>}
             </div>
           ))}
         </div>
@@ -111,7 +108,7 @@ export function Benefits({ me }: { me: Me }) {
               <span className="k-hint">{given} of {wanted.length} given</span>
               {s.lines.map((l) => (
                 <div key={l.id} className="biz-benefit">
-                  <span className="biz-benefit-name" title={hint(l.note, l.due)}>{l.name}{l.auto && <span className="k-hint"> · Auto</span>}</span>
+                  <span className="biz-benefit-name" title={l.note}>{l.name}{l.auto && <span className="k-hint"> · Auto</span>}</span>
                   <span className="k-hint">{l.doneAt ? shortDate(l.doneAt) : ""}</span>
                   <StatusChip label={`${s.company}: ${l.name}`} value={l.status} options={STATUS} disabled={l.auto} onChange={(v) => setStatus(s, l.id, v)} />
                 </div>

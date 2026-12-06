@@ -71,7 +71,7 @@ export function EditMoney({ value, label, onSave }: { value: string; label: stri
   return (
     <span className="biz-money">
       <span aria-hidden="true">{numeric ? "$" : ""}</span>
-      <EditText value={value} label={label} multiline onSave={onSave} />
+      <EditText value={value} label={label} multiline single onSave={onSave} />
     </span>
   );
 }

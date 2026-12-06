@@ -10,14 +10,16 @@
 //   bizStatus                                    everyone's status
 //   bizGetSettings / bizSaveSettings             the deadline, limits and reminders
 //   bizDistance                                  how far a restaurant is from the school
-import { BADGES } from "../../config";
+import { BADGES, SUBTEAM_BADGE_PREFIX } from "../../config";
+import { COLLECTION_PACKETS } from "../../business/benefits";
+import { ATTACHED_IMAGES, LOGO_URL, emailHtml } from "../../business/emailHtml";
 import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, sameName, seasonLabel } from "../../business/plan";
 import {
   COLLECTION_CHOICES, COLLECTION_MERCH, COLLECTION_PITCHES, COLLECTION_RESTAURANT, COLLECTION_SETTINGS, COLLECTION_STUDENT_GRANTS, FAR_MILES, MERCH_GOAL, REPLY_STATUS, SCHOOL,
   cleanPitch, cleanRestaurant, cleanSale, cleanSettings, cleanStudentGrant, decide, defaultSettings, followUpsFor, grantPlanProblem, isApproved, isReply, merchTotal, miles,
-  OPS_MAX_SLOTS, pickOption, pitchPlanProblem, pitchesByMonth, progressRows, restaurantDaysUsed, restaurantProblem, sendApproval, standingCounts, standingOf, statusDetail, type StudentRecords,
+  OPERATIONS_ADDRESS, COLLECTION_TEMPLATES, composeEmail, templatesWithStarters, OPS_MAX_SLOTS, pickOption, pitchPlanProblem, pitchesByMonth, progressRows, restaurantDaysUsed, restaurantProblem, sendApproval, standingCounts, standingOf, statusDetail, type StudentRecords,
 } from "../../business/fundraising";
-import { NO_APPROVAL, type Approval, type BizSettings, type Choice, type Grant, type MerchSale, type Pitch, type RestaurantDay, type Sponsor, type StudentGrant } from "../../business/types";
+import { NO_APPROVAL, type Approval, type BizSettings, type Choice, type EmailTemplate, type Grant, type MerchSale, type Pitch, type RestaurantDay, type Sponsor, type StudentGrant } from "../../business/types";
 import { rolesFor } from "../roles";
 import { COLLECTION_PEOPLE, getRecord, type Ctx } from "./context";
 import { apiError, type Doc } from "./env";
@@ -303,6 +305,48 @@ export async function bizPitchReply(ctx: Ctx, body: Doc) {
   if (!isReply(body.reply)) throw apiError("bad-request", "Pick one of the answers.");
   await syncSponsor(ctx, p, ctx.actor.name, { status: REPLY_STATUS[body.reply] as Sponsor["status"] });
   return { item: await ctx.data.save(COLLECTION_PITCHES, { ...p, reply: body.reply, touchedAt: now(ctx) } as unknown as Doc) };
+}
+
+/**
+ * { id, followUp? } -> { item }. Sends the pitch email (or its follow-up 1 or 2) from business@ with the newest sponsorship
+ * packet attached, copies the people named in the 1-2-3-100 settings, and marks it sent. Gmail's own "compose" window can't
+ * attach a file, which is why the app sends it.
+ */
+export async function bizPitchSend(ctx: Ctx, body: Doc) {
+  const p = (await own(ctx, "pitch", body.id)) as unknown as Pitch;
+  if (!isApproved(p.plan)) throw apiError("bad-request", "Wait for Operations to approve your plan.");
+  if (p.method !== "email") throw apiError("bad-request", "Only an email pitch is sent from here.");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.contactEmail)) throw apiError("bad-request", "Type the contact's email first.");
+  const followUp = Math.floor(Number(body.followUp ?? 0));
+  if (followUp && !p.followUps.some((f) => f.n === followUp)) throw apiError("bad-request", "That follow-up isn't part of this pitch.");
+  if (!followUp && p.sentOn) throw apiError("bad-request", "The first email was already sent.");
+  const [settings, templateRows, packets] = await Promise.all([settingsOf(ctx), ctx.data.query(COLLECTION_TEMPLATES, {}, 100), ctx.data.query(COLLECTION_PACKETS, {}, 100)]);
+  const packet = [...(packets as unknown as { file: { id: string }; uploadedAt: string }[])].reverse().sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))[0];
+  if (!packet) throw apiError("bad-request", "There is no sponsorship packet yet. Ask Operations to upload it on the Sponsorship packet screen.");
+  const name = followUp ? `Follow-up ${followUp}` : "Main";
+  const template = templatesWithStarters(templateRows as unknown as EmailTemplate[]).find((t) => t.kind === "pitch" && t.name === name);
+  if (!template) throw apiError("bad-request", "That email template is missing.");
+  const subteam = ctx.actor.badges.find((b) => b.startsWith(SUBTEAM_BADGE_PREFIX))?.slice(SUBTEAM_BADGE_PREFIX.length) ?? "Operations";
+  const email = composeEmail(template, { sponsor: { company: p.company, amount: "", support: "", tier: "", kind: p.kind }, contactName: p.contactName, yourName: ctx.actor.name, yourSubteam: subteam, why: p.why });
+  const cc = settings.pitchCc.split(/[,;\s]+/).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)).join(", ");
+  const answer = await drive(ctx, {
+    action: "mail",
+    messages: [{ to: p.contactEmail, subject: email.subject, text: email.paragraphs.join("\n\n"), html: emailHtml(email.paragraphs, ATTACHED_IMAGES) }],
+    images: { logo: LOGO_URL },
+    replyTo: OPERATIONS_ADDRESS,
+    cc: cc || undefined,
+    attachmentIds: [packet.file.id],
+  });
+  if (Array.isArray(answer.failed) && answer.failed.length) throw apiError("bad-request", "The email didn't go through. Check the contact's email and try again.");
+  const today = ctx.today();
+  if (followUp) {
+    const followUps = p.followUps.map((f) => (f.n === followUp ? { ...f, sentOn: today } : f));
+    return { item: await ctx.data.save(COLLECTION_PITCHES, { ...p, followUps, touchedAt: now(ctx) } as unknown as Doc) };
+  }
+  const saved = await ctx.data.save(COLLECTION_PITCHES, { ...p, sentOn: today, sentBy: "email", followUps: followUpsFor(today, settings.followUps), reply: "none", touchedAt: now(ctx) } as unknown as Doc);
+  await syncSponsor(ctx, p, ctx.actor.name, { status: "2. Pending" });
+  ctx.log({ kind: "biz", id: String(p._id) }, "pitch sent", `${p.company}${followUp ? ` (follow-up ${followUp})` : ""}`);
+  return { item: saved };
 }
 
 /** { id, n } -> { item }. */

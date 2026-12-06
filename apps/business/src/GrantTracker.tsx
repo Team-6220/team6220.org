@@ -85,7 +85,7 @@ export function GrantTracker({ me }: { me: Me }) {
     ) },
     ...(canEdit ? [{ key: "writer", label: "Writer", width: "130px", menu: ["text"], render: (r: Row) => isFull(r) ? <EditText value={r.writer} label="Writer" list="biz-people" placeholder="Type a name" onSave={(writer) => change(r, { writer })} /> : null }] as Column<Row>[] : []),
     { key: "status", label: "Status", width: "180px", menu: ["group"], divider: true, render: (r) => <StatusChip value={r.status} options={GRANT_OPTIONS} label={`${r.title} status`} onChange={canEdit ? (status) => change(r, { status: status as Grant["status"] }) : undefined} /> },
-    { key: "deadline", label: "Deadline", width: "130px", menu: ["text"], divider: true, render: (r) => canEdit ? <EditText value={r.deadline} label="Deadline" multiline onSave={(deadline) => change(r, { deadline })} /> : r.deadline || "" },
+    { key: "deadline", label: "Deadline", width: "130px", menu: ["text"], divider: true, render: (r) => canEdit ? <EditText value={r.deadline} label="Deadline" multiline single onSave={(deadline) => change(r, { deadline })} /> : r.deadline || "" },
     ...(canEdit ? [
       { key: "amount", label: "Received", width: "minmax(0, 1fr)", menu: ["text"], render: (r: Row) => isFull(r) ? <EditMoney value={r.amount} label="Received" onSave={(amount) => change(r, { amount })} /> : null },
       { key: "notes", label: "Notes", width: "minmax(0, 1.5fr)", menu: ["text"], divider: true, render: (r: Row) => isFull(r) ? <EditText value={r.notes} label="Notes" multiline placeholder="Add a note" onSave={(notes) => change(r, { notes })} /> : null },

@@ -90,6 +90,16 @@ function get_(call) {
 function mail_(call) {
   const messages = call.messages || [];
   const base = { replyTo: call.replyTo || undefined, name: "Los Al Robotics" };
+  if (call.cc) base.cc = String(call.cc);
+  if (call.attachmentIds) {
+    // Files kept in the Drive folder (for example the sponsorship packet), attached to every message in this call.
+    const rootId = PropertiesService.getScriptProperties().getProperty("ROOT_FOLDER_ID");
+    base.attachments = call.attachmentIds.map(function (id) {
+      const file = DriveApp.getFileById(String(id));
+      if (!isInside_(file, rootId)) throw new Error("That file is not in the team's folder");
+      return file.getBlob();
+    });
+  }
   if (call.images) {
     base.inlineImages = {};
     Object.keys(call.images).forEach(function (name) {
