@@ -54,7 +54,8 @@ export function demoData(): { tables: Tables; packingMeta: PackingMeta } {
   for (const [group, names] of Object.entries(SEED.tags)) {
     names.forEach((name) => add("tags", { name, categoryId: group ? byName("categories", group) : "" }));
   }
-  SEED.suppliers.forEach((name) => add("suppliers", { name }));
+  const sites: Record<string, string> = { AndyMark: "andymark.com", "CTR Electronics": "ctr-electronics.com", "McMaster-Carr": "mcmaster.com", "REV Robotics": "revrobotics.com", ThriftyBot: "thethriftybot.com", "West Coast Products": "wcproducts.com" };
+  SEED.suppliers.forEach((name) => add("suppliers", { name, url: sites[name] ?? "" }));
   for (const [k, values] of Object.entries(SEED.lists)) values.forEach((value) => add("lists", { listKey: k, value }));
 
   const shop = add("locations", { name: "Shop", parentId: "" });
@@ -68,14 +69,14 @@ export function demoData(): { tables: Tables; packingMeta: PackingMeta } {
   add("parts", { name: "Flanged bearing 1/2\" hex", quantity: 48, categoryId: byName("categories", "Mechanical"), tagIds: tag("Bearings", "Swerve"), locationId: drawerA.id, supplierId: byName("suppliers", "West Coast Products"), lowStockThreshold: 20, aliases: "FR8 hex bearing" });
   add("parts", { name: "HTD 5mm belt 70T 15mm wide", quantity: 3, categoryId: byName("categories", "Mechanical"), tagIds: tag("Belts"), locationId: drawerB.id, supplierId: byName("suppliers", "West Coast Products"), lowStockThreshold: 4 });
   add("parts", { name: "Kraken X60 motor", quantity: 6, categoryId: byName("categories", "Electrical"), tagIds: tag("Motors", "Swerve"), locationId: shelf.id, supplierId: byName("suppliers", "West Coast Products"), lowStockThreshold: 2 });
-  add("parts", { name: "CANcoder", quantity: 5, categoryId: byName("categories", "Electrical"), tagIds: tag("Sensors", "Swerve"), locationId: drawerA.id, supplierId: byName("suppliers", "CTR Electronics") });
+  add("parts", { name: "CANcoder", quantity: 5, categoryId: byName("categories", "Electrical"), tagIds: tag("Sensors", "Swerve"), locationId: drawerA.id, supplierId: byName("suppliers", "CTR Electronics"), lowStockThreshold: 2, description: "Magnetic absolute encoder for swerve modules. One per module plus two spares." });
   add("parts", { name: "Spacer 1/2\" hex 0.25\" long", quantity: 120, categoryId: byName("categories", "Mechanical"), tagIds: tag("Spacers", "Dead Axle"), locationId: drawerB.id, supplierId: byName("suppliers", "ThriftyBot"), description: "Aluminum, black." });
   add("parts", { name: "Compliant wheel 4\" 35A", quantity: 10, categoryId: byName("categories", "Mechanical"), tagIds: tag("Wheels", "Intake"), locationId: shelf.id, supplierId: byName("suppliers", "AndyMark"), needsCheck: true });
   add("parts", { name: "SPARK MAX", quantity: 1, categoryId: byName("categories", "Electrical"), tagIds: tag("Motor Controllers"), locationId: pitBin.id, supplierId: byName("suppliers", "REV Robotics"), lowStockThreshold: 2 });
 
-  add("tools", { name: "Digital calipers 6\"", quantity: 3, locationId: drawerA.id });
-  add("tools", { name: "Hex key set (inch)", quantity: 4, locationId: pitBin.id });
-  add("tools", { name: "Battery tester", quantity: 1, locationId: pit.id, description: "CBA IV" });
+  add("tools", { name: "Digital calipers 6\"", quantity: 3, subteam: "Manufacturing", locationId: drawerA.id });
+  add("tools", { name: "Hex key set (inch)", quantity: 4, subteam: "Design", locationId: pitBin.id });
+  add("tools", { name: "Battery tester", quantity: 1, subteam: "Electrical", locationId: pit.id, description: "Checks battery voltage and internal resistance before each match." });
 
   const rect = (L: number, W: number) => ({ kind: "rect", points: [[0, 0], [L, 0], [L, W], [0, W]], edges: [L, W, L, W] });
   const sheet = add("rawMaterials", { materialTypeId: list("materialType", "6061 Aluminum"), thickness: "1/8", thicknessValue: 0.125, thicknessUnitId: list("unit", "in"), length: "24", lengthValue: 24, width: "12", widthValue: 12, dimUnitId: list("unit", "in"), shape: rect(24, 12), area: 288, quantity: 2, locationId: shelf.id });
@@ -87,9 +88,9 @@ export function demoData(): { tables: Tables; packingMeta: PackingMeta } {
   add("fasteners", { typeId: list("fastenerType", "Button Head Cap Screw"), threadSizeId: list("threadSize", "#10"), pitchId: list("threadPitch", "32 TPI"), length: "3/4", lengthValue: 0.75, lengthUnitId: list("unit", "in"), materialId: list("fastenerMaterial", "Alloy Steel") });
   add("fasteners", { typeId: list("fastenerType", "Nylock Nut"), threadSizeId: list("threadSize", "#10"), pitchId: list("threadPitch", "32 TPI"), lengthUnitId: list("unit", "in"), materialId: list("fastenerMaterial", "Steel") });
 
-  add("wire", { gaugeId: list("wireGauge", "12 AWG"), approxLength: 40, lengthUnitId: list("unit", "ft"), typeColor: "Red, silicone", locationId: shelf.id });
-  add("wire", { gaugeId: list("wireGauge", "12 AWG"), approxLength: 35, lengthUnitId: list("unit", "ft"), typeColor: "Black, silicone", locationId: shelf.id });
-  add("wire", { gaugeId: list("wireGauge", "22 AWG"), approxLength: 100, lengthUnitId: list("unit", "ft"), typeColor: "CAN yellow/green twisted", locationId: drawerA.id });
+  add("wire", { gaugeId: list("wireGauge", "12 AWG"), approxLength: 40, lengthUnitId: list("unit", "ft"), typeColor: "Red", insulation: "Silicone", locationId: shelf.id });
+  add("wire", { gaugeId: list("wireGauge", "12 AWG"), approxLength: 35, lengthUnitId: list("unit", "ft"), typeColor: "Black", insulation: "Silicone", locationId: shelf.id });
+  add("wire", { name: "CAN wire", gaugeId: list("wireGauge", "22 AWG"), approxLength: 100, lengthUnitId: list("unit", "ft"), typeColor: "Yellow/green twisted", insulation: "PVC", locationId: drawerA.id });
 
   add("collections", { name: "All Bearings", section: "parts", filter: { tagIds: tag("Bearings"), tagMode: "any" } });
   add("collections", { name: "Swerve Components", section: "parts", filter: { tagIds: tag("Swerve"), tagMode: "any" } });

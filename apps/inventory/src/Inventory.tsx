@@ -2,11 +2,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { auth, ops, type Me } from "@team6220/data";
 import { Btn, Note, PageHeader, Screen as Page } from "@team6220/ui";
+import { Fasteners } from "./Fasteners";
 import { Parts } from "./Parts";
 import { PartPage } from "./PartPage";
+import { Tools } from "./Tools";
+import { Wire } from "./Wire";
 import { useInventory, type InventoryData, type Screen } from "./shared";
 
-type State = { kind: "loading" } | { kind: "signed-out" } | { kind: "pending" } | { kind: "error"; message: string } | { kind: "ready"; me: Me };
+type State = { kind: "loading" } | { kind: "signed-out" } | { kind: "pending" } | { kind: "error"; message: string } | { kind: "ready"; me: Me; subteams: string[] };
 
 export default function Inventory({ screen = "parts" }: { screen?: Screen }) {
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -14,7 +17,7 @@ export default function Inventory({ screen = "parts" }: { screen?: Screen }) {
     ops.readDemoFromUrl();
     // Guests (signed in, not on the team) can look at the inventory, so they are let in.
     ops.getViewer({ guests: true }).then(
-      (viewer) => setState(viewer.kind === "member" ? { kind: "ready", me: viewer.me } : viewer.kind === "signed-out" ? { kind: "signed-out" } : { kind: "pending" }),
+      (viewer) => setState(viewer.kind === "member" ? { kind: "ready", me: viewer.me, subteams: viewer.subteams } : viewer.kind === "signed-out" ? { kind: "signed-out" } : { kind: "pending" }),
       (err) => setState({ kind: "error", message: err instanceof Error ? err.message : "We couldn't load the inventory." }),
     );
   }, []);
@@ -31,11 +34,11 @@ export default function Inventory({ screen = "parts" }: { screen?: Screen }) {
   }
   if (state.kind === "pending") return <Page><PageHeader title="Inventory" /><Note tone="warn">The inventory opens once a web admin approves your account.</Note></Page>;
   if (state.kind === "error") return <Page><PageHeader title="Inventory" /><Note tone="bad">{state.message}</Note></Page>;
-  return <Loaded me={state.me} screen={screen} />;
+  return <Loaded me={state.me} subteams={state.subteams} screen={screen} />;
 }
 
-function Loaded({ me, screen }: { me: Me; screen: Screen }) {
-  const data = useInventory(me);
+function Loaded({ me, subteams, screen }: { me: Me; subteams: string[]; screen: Screen }) {
+  const data = useInventory(me, subteams);
   if (!data) return <Page><p className="k-hint" role="status">Loading…</p></Page>;
   const notice = ops.demoNotice();
   return (
@@ -54,6 +57,9 @@ function Loaded({ me, screen }: { me: Me; screen: Screen }) {
 function pageFor(screen: Screen, data: InventoryData): ReactNode {
   switch (screen) {
     case "part": return <PartPage data={data} />;
+    case "tools": return <Tools data={data} />;
+    case "wire": return <Wire data={data} />;
+    case "fasteners": return <Fasteners data={data} />;
     default: return <Parts data={data} />;
   }
 }

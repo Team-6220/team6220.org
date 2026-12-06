@@ -85,7 +85,7 @@ function PartDetails({ data, partId }: { data: InventoryData; partId: string }) 
             items={[
               ["Tags", tags.length ? tags.join(" · ") : "none"],
               ["Description", String(part.description || "") || "none"],
-              ["Supplier", supplier ? String(supplier.name) : "none"],
+              ["Supplier", supplier ? <span>{String(supplier.name)}{supplier.url ? <> · <a href={/^https?:/i.test(String(supplier.url)) ? String(supplier.url) : `https://${supplier.url}`} target="_blank" rel="noreferrer">{String(supplier.url)}</a></> : null}</span> : "none"],
               ["Warning level", part.lowStockThreshold === "" || part.lowStockThreshold == null ? "none" : String(part.lowStockThreshold)],
               ["Open BOM lines", openLines.length ? <span>{openLines.map((l, i) => <span key={l.text}>{i ? ", " : ""}<a href={l.href}>{l.text}</a></span>)}</span> : "none"],
               ["Used by", usedBy.length ? <span>{usedBy.map((t, i) => <span key={t._id}>{i ? ", " : ""}<a href={`/apps/icarus/task?t=${encodeURIComponent(t._id)}`}><span className="inv-num">{icarus.taskLabel(t)}</span> {t.title}</a></span>)}</span> : "none"],

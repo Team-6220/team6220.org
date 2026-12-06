@@ -12,6 +12,8 @@ export type Screen = "parts" | "part" | "raw" | "stock" | "tools" | "tool" | "fa
 
 export interface InventoryData {
   me: Me;
+  /** The team's subteams, in order. */
+  subteams: string[];
   svc: InventoryService;
   /** Guests may look; nothing changes for them. */
   readOnly: boolean;
@@ -56,7 +58,7 @@ export function applyChanges(tables: Tables, changes: Changes): Tables {
 }
 
 /** Loads the whole inventory once (it is a few hundred rows), keeps it fresh, and gives the screens their tools. */
-export function useInventory(me: Me): InventoryData | null {
+export function useInventory(me: Me, subteams: string[]): InventoryData | null {
   const [svc, setSvc] = useState<InventoryService | null>(null);
   const [tables, setTables] = useState<Tables | null>(null);
   const [packingMeta, setPackingMeta] = useState<PackingMeta>(EMPTY_META);
@@ -137,8 +139,8 @@ export function useInventory(me: Me): InventoryData | null {
       const area = get("locations", place.parentId);
       return area ? `${area.name} → ${place.name}` : String(place.name);
     };
-    return { me, svc, readOnly: !me.roles.team, tables, packingMeta, active, get, name, where, message, say, write, reload, saving: { busy: busy > 0, failed } };
-  }, [svc, tables, packingMeta, message, busy, failed, me, say, write, reload]);
+    return { me, subteams, svc, readOnly: !me.roles.team, tables, packingMeta, active, get, name, where, message, say, write, reload, saving: { busy: busy > 0, failed } };
+  }, [svc, tables, packingMeta, message, busy, failed, me, subteams, say, write, reload]);
 }
 
 /** The text of the last change's message. */

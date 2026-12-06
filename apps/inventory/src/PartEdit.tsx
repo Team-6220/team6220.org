@@ -2,15 +2,9 @@
 import { useState } from "react";
 import type { Row } from "@team6220/data/inventory";
 import { Btn, Field, Fields, Note, PageHeader, Screen } from "@team6220/ui";
+import { saveError } from "./forms";
 import { PhotoEditor } from "./PhotoEditor";
 import { partHref, type InventoryData } from "./shared";
-
-/** What a failed save says: the service names each field that was wrong. */
-export function saveError(err: unknown): string {
-  const e = err as { message?: string; fields?: Record<string, string> };
-  const fields = e?.fields ? Object.values(e.fields).join(" ") : "";
-  return fields || e?.message || "That couldn't be saved.";
-}
 
 export function PartEdit({ data, part }: { data: InventoryData; part?: Row }) {
   const [name, setName] = useState(String(part?.name ?? new URLSearchParams(location.search).get("name") ?? ""));

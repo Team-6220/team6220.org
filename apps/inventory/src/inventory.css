@@ -110,3 +110,7 @@
   .inv-split { grid-template-columns: minmax(0, 1fr); }
   .inv-low-list { grid-template-columns: minmax(0, 1fr); }
 }
+
+.inv-link { color: var(--color-ink); text-decoration: none; font-weight: 600; }
+.inv-link:visited { color: var(--color-ink); }
+.inv-link:hover { color: var(--color-gold); }
