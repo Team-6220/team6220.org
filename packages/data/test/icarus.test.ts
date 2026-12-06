@@ -284,6 +284,12 @@ describe.each([
   });
 });
 
+describe("subtask depth", () => {
+  it("stops at two levels (t1.2.3)", () => {
+    expect(["1", "1.2", "1.2.3"].map((number) => icarus.canHaveSubtask({ number }))).toEqual([true, true, false]);
+  });
+});
+
 describe("links to the other apps", () => {
   it("works out what is missing for a task", () => {
     const need = { itemId: "PT-1", name: "NEO Vortex", quantity: 4 };

@@ -38,7 +38,8 @@ export function EventPage({ view }: { view: CalendarView }) {
     <>
       {event.type === "competition" && links && <><Btn href={links.tba}>{links.code ? "Open on TBA" : "Look up on TBA"}</Btn>{links.code && <Btn href={links.first}>Open on FIRST</Btn>}</>}
       {exportItem && <ExportOne item={exportItem} />}
-      {me.roles.scheduler && <Btn icon="edit" title="Edit" href={editHref(event)} />}
+      {me.roles.scheduler && !event.fromIcarus && <Btn icon="edit" title="Edit" href={editHref(event)} />}
+      {me.roles.scheduler && event.fromIcarus && <Btn href="/apps/icarus/plan">Change it in Icarus</Btn>}
     </>
   );
   if (event.type === "competition") {

@@ -44,6 +44,8 @@ interface FrameApi {
   openSearch(): void;
   setContext(c: FrameContext | null): void;
   setCount(view: string, text: string | number | null): void;
+  /** Who is looking, for menu items that name a role ("for") or hide from one ("unless"). */
+  setRoles(roles: Record<string, boolean>): void;
   /** Adds items to one of the app's menu sections while the app runs (BOM's list of orders). `query` is added to the address, `on` says which one is open. */
   setItems(section: string, items: { name: string; icon: string; view: string; query?: string; on?: boolean }[]): void;
   onNavigate(fn: (view: string) => boolean): void;

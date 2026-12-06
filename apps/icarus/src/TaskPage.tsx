@@ -84,6 +84,7 @@ function Form({ data, saved }: { data: IcarusScreenData; saved: Task | null }) {
     issues,
     onToggle: text === "description" && canEdit ? (line) => set({ description: toggleCheck(draft.description, line) }) : undefined,
     onConvert: saved && me.roles.team ? async (title, kind) => {
+      if (kind === "subtask" && !icarus.canHaveSubtask(saved)) throw new Error("Subtasks go two levels deep at most (like t1.2.3).");
       await icarus.saveTask({ ...icarus.emptyTask(saved.seasonId, kind === "subtask" ? saved._id : ""), title, subteams: saved.subteams, projectId: saved.projectId, ownerIds: [me.id] }, me, data.data.tasks);
       await data.reload();
     } : undefined,
@@ -118,7 +119,7 @@ function Form({ data, saved }: { data: IcarusScreenData; saved: Task | null }) {
         sub={saved ? <><span className="ica-num">{icarus.taskLabel(saved)}</span>{opener ? ` · opened by ${opener}` : ""}{added ? ` on ${added}` : ""}{parent && <> · subtask of <a href={taskHref(parent)}>{icarus.taskLabel(parent)} {parent.title}</a></>}</> : parent ? `Subtask of ${icarus.taskLabel(parent)} ${parent.title}` : "Fill in the details, then create it"}
         actions={
           <>
-            {saved && me.roles.team && <Btn href={`/apps/icarus/task?new=1&parent=${encodeURIComponent(saved._id)}`}>Add subtask</Btn>}
+            {saved && me.roles.team && icarus.canHaveSubtask(saved) && <Btn href={`/apps/icarus/task?new=1&parent=${encodeURIComponent(saved._id)}`}>Add subtask</Btn>}
             {saved && canEdit && (
               <button type="button" className="ica-done-btn" title={isOpen ? "Mark as done" : "Reopen"} aria-label={isOpen ? "Mark as done" : "Reopen"} onClick={() => set({ status: isOpen ? "done" : "not-started" })}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>

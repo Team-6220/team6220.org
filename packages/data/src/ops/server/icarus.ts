@@ -120,6 +120,9 @@ export async function removeIcarusRecord(ctx: Ctx, body: Doc) {
 // Wix login, so it uses these. Everything it writes is recorded under the Apollo user.
 // ---------------------------------------------------------------------------------------------------------
 
+/** A task number has at most this many parts: t1, t1.2, t1.2.3. */
+export const MAX_TASK_DEPTH = 3;
+
 const TASK_STATUSES = ["not-started", "in-progress", "done", "cancelled"];
 
 export const isOpenTask = (t: Doc) => t.status === "not-started" || t.status === "in-progress";
@@ -197,6 +200,7 @@ export async function saveTask(ctx: Ctx, body: Doc) {
       task.number = String(await ctx.takeNumber("task"));
     } else {
       const parent = await getRecord(ctx, COLLECTION_TASKS, task.parentId, "parent task");
+      if (String(parent.number).split(".").length >= MAX_TASK_DEPTH) throw apiError("bad-request", `Subtasks go two levels deep at most (like t1.2.3), so t${parent.number} can't have one.`);
       const siblings = (await ctx.data.query(COLLECTION_TASKS, { parentId: parent._id })).map((t) => Number(String(t.number).split(".").pop()));
       if (!task.seasonId) task.seasonId = parent.seasonId;
       task.number = `${parent.number}.${Math.max(0, ...siblings) + 1}`;

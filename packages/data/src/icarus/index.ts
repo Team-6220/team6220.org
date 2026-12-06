@@ -50,6 +50,10 @@ export function taskLabel(task: Pick<Task, "number">): string {
   return `t${task.number}`;
 }
 
+/** Subtasks go two levels deep: t1, t1.2, t1.2.3 and no further. */
+export const MAX_TASK_DEPTH = 3;
+export const canHaveSubtask = (task: Pick<Task, "number">) => task.number.split(".").length < MAX_TASK_DEPTH;
+
 /** A task with nothing filled in, for the "new task" form. */
 export function emptyTask(seasonId: string, parentId = ""): Draft<Task> {
   return {
@@ -79,6 +83,7 @@ export async function saveTask(task: Draft<Task>, me: Me, allTasks: Task[]): Pro
   if (isNew) {
     const parent = allTasks.find((t) => t._id === task.parentId);
     if (parent) {
+      if (!canHaveSubtask(parent)) throw new Error(`Subtasks go two levels deep at most (like t1.2.3), so ${taskLabel(parent)} can't have one.`);
       const siblings = allTasks.filter((t) => t.parentId === parent._id).map((t) => Number(t.number.split(".").pop()));
       number = `${parent.number}.${Math.max(0, ...siblings) + 1}`;
     } else number = String(await nextNumber("task"));
