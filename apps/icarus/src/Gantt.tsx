@@ -40,7 +40,8 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
   const [hideDone, setHideDone] = useState(false);
   const [projectId, setProjectId] = useState("");
   const [unit, setUnit] = useState<TimeUnit>("days");
-  const [showPeople, setShowPeople] = useState(true);
+  // On a phone the people column would leave no room for the bars, so it starts hidden there.
+  const [showPeople, setShowPeople] = useState(() => window.innerWidth >= 700);
   const [showTimeTill, setShowTimeTill] = useState(false);
   const [showTimeLeft, setShowTimeLeft] = useState(true);
   const [showSubtasks, setShowSubtasks] = useState(true);
@@ -236,7 +237,7 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
             aria-label="Task name"
             onFocus={(e) => e.currentTarget.select()}
             onKeyDown={(e) => { if (e.key === "Enter") createTask(e.currentTarget.value); if (e.key === "Escape") setAdding(null); }}
-            onBlur={(e) => createTask(e.currentTarget.value === "New task" ? "" : e.currentTarget.value)}
+            onBlur={(e) => { if (e.currentTarget.value !== "New task" && e.currentTarget.value.trim()) createTask(e.currentTarget.value); }}
             style={{ font: "inherit", color: "#fff", background: "#0b0b0e", border: "1px solid #ffa300", borderRadius: 4, padding: "2px 6px", width: 180 }}
           />
         </div>
@@ -402,7 +403,9 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
           </span>
         </div>
 
-        <div ref={scroller} className="gnt-scroll" onPointerDown={pointerDown} onPointerMove={hover}>
+        <div ref={scroller} className="gnt-scroll" onPointerDown={pointerDown} onPointerMove={hover}
+          // Keep the new task's name box focused when the click that made it finishes.
+          onMouseDown={(e) => { if ((e.target as HTMLElement).closest("[data-k=row]")) e.preventDefault(); }}>
           <div className="glc" style={{ position: "relative", width: labelW + trackW }}>
             <div style={{ position: "sticky", top: 0, zIndex: 6 }}>
               {showTimeTill && (

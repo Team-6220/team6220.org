@@ -75,6 +75,8 @@
   overflow-x: auto;
   isolation: isolate;
   user-select: none;
+  /* The chart is dark in the design, whichever theme the page is in. */
+  color: #fff;
 }
 /* "Show time left" writes how long a bar has left on the bar itself. */
 .gnt--lt [data-k="p"]::after,

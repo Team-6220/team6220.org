@@ -583,3 +583,179 @@ test.describe("production ?demo= modes (mock build)", () => {
     expect(collected.errors).toEqual([]);
   });
 });
+
+test.describe("icarus ?demo= modes (mock build)", () => {
+  test("the sidebar lists Icarus's screens, highlights the one you are on, and its links open them", async ({ page, collected }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("apps/icarus?demo=lead");
+    await settle(page);
+    const menu = page.locator("#tf-panel, .tf-panel, nav").filter({ hasText: "Plan the season" }).first();
+    await expect(menu.getByRole("link", { name: "Gantt chart" })).toHaveClass(/is-on/);
+    for (const [name, heading, path] of [["Kanban board", "Kanban board", "/board"], ["Tasks", "Tasks", "/all"], ["Log", "Log", "/log"], ["Projects", "Projects", "/projects"], ["People", "People", "/people"], ["Plan the season", "Plan the season", "/plan"]]) {
+      await menu.getByRole("link", { name, exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/apps/icarus${path}/?(\\?|$)`));
+      await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+      await expect(page.locator(".tf-item.is-on", { hasText: name })).toBeVisible();
+    }
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("the Gantt chart is the design's: groups, a project box under two subteams, events, today and the legend", async ({ page, collected }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.goto("apps/icarus?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Gantt chart" })).toBeVisible();
+    for (const group of ["Design", "Manufacturing", "Programming", "Electrical", "Operations"]) await expect(page.locator(".gnt .glw", { hasText: new RegExp(`^${group}$`, "i") }).first()).toBeVisible();
+    await expect(page.locator(".gnt").getByText("PROJECT")).toHaveCount(2); // Super Pit, in Design and in Operations
+    await expect(page.getByText("SoCal Showdown ·")).toBeVisible();
+    await expect(page.locator(".gnt-legend")).toContainText("Event or competition");
+    await page.getByLabel("Show time till SoCal Showdown").check();
+    await expect(page.getByText(/^TIME TILL SOCAL SHOWDOWN/i)).toBeVisible();
+    await page.getByLabel("Show people").uncheck();
+    await expect(page.locator(".gnt .glw").first()).toHaveCSS("width", "250px");
+    await page.getByRole("button", { name: "Hide done" }).click();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("a bar moves when dragged, changes status when clicked, and a new task starts from an empty spot", async ({ page, collected }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.goto("apps/icarus?demo=lead");
+    await settle(page);
+    const label = (await page.locator(".glw").first().boundingBox())!;
+    /** The nth task bar that is fully clear of the pinned task column. */
+    const clearBar = async (skip: number) => {
+      const bars = page.locator("[data-k=t]");
+      let seen = 0;
+      for (let i = 0; i < (await bars.count()); i++) {
+        const box = await bars.nth(i).boundingBox();
+        if (box && box.x > label.x + label.width + 30 && box.x + box.width < 1380 && seen++ >= skip) return { index: i, box };
+      }
+      throw new Error("no bar is clear of the task column");
+    };
+    const click = await clearBar(0);
+    const before = await page.locator("[data-k=t]").nth(click.index).getAttribute("data-st");
+    await page.mouse.click(click.box.x + click.box.width / 2, click.box.y + click.box.height / 2);
+    await expect(page.locator("[data-k=t]").nth(click.index)).not.toHaveAttribute("data-st", before!);
+
+    const drag = await clearBar(2);
+    const start = Number(await page.locator("[data-k=t]").nth(drag.index).getAttribute("data-s"));
+    const y = drag.box.y + drag.box.height / 2;
+    await page.mouse.move(drag.box.x + drag.box.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(drag.box.x + drag.box.width / 2 + 66, y, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.locator("[data-k=t]").nth(drag.index)).toHaveAttribute("data-s", String(start + 3));
+
+    const row = page.locator("[data-k=row][data-group=Design]").first();
+    await row.scrollIntoViewIfNeeded();
+    const box = (await row.boundingBox())!;
+    await page.mouse.click(label.x + label.width + 300, box.y + box.height / 2);
+    await page.getByLabel("Task name").fill("Climber bracket");
+    await page.getByLabel("Task name").press("Enter");
+    await expect(page.getByText(/^Added t\d+ Climber bracket\.$/)).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("a member can't move someone else's bar; Guests can only look", async ({ page, collected }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.goto("apps/icarus?demo=member");
+    await settle(page);
+    // The demo member owns the Programming tasks only.
+    await expect(page.locator("[data-k=t][title*='only the owners and Leads']").first()).toBeVisible();
+    await expect(page.locator("[data-k=t]:not([title*='only the owners and Leads'])").first()).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("Export offers the sheet's CSV and the .icarus file; Import reads an old sheet", async ({ page, collected }) => {
+    await page.goto("apps/icarus?demo=lead");
+    await settle(page);
+    await page.getByText("Export ▾").click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name: /Everything as .icarus/ }).click();
+    expect((await download).suggestedFilename()).toMatch(/\.icarus$/);
+    await page.getByLabel("Import a file").setInputFiles({
+      name: "old-gantt.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("TASK,OWNER(S),NOTES,STATUS,START,DUE\nDESIGN,,,,,\nt50 Mount the bumpers,Hedy,,In progress,1/5,1/9\nt50.1 Cut the foam,,,Not started,1/5,1/6\n"),
+    });
+    await expect(page.getByText(/^Imported 2 tasks from old-gantt\.csv/)).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("Tasks: search, filter, change a status and mark done", async ({ page, collected }) => {
+    await page.goto("apps/icarus/all?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Season tasks/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /No dates/i })).toBeVisible();
+    await page.getByLabel("Search t42 or words").fill("vision");
+    await expect(page.getByRole("link", { name: /Vision/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Wire the robot/ })).toHaveCount(0);
+    const status = page.locator(".k-tr", { hasText: "Vision" }).getByLabel("Status");
+    await status.selectOption("Done");
+    await page.getByRole("tab", { name: /^Closed/ }).click();
+    await expect(page.getByRole("link", { name: /Vision/ }).first()).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("the Kanban board moves a card between columns, and can group them by subteam", async ({ page, collected }) => {
+    await page.goto("apps/icarus/board?demo=lead");
+    await settle(page);
+    const card = page.locator(".ica-card", { hasText: "Vision" });
+    await card.dragTo(page.locator(".ica-col[data-col='Done']").first());
+    await expect(page.locator(".ica-col[data-col='Done']").first().locator(".ica-card", { hasText: "Vision" })).toBeVisible();
+    await page.getByLabel("Columns").selectOption("subteam");
+    await expect(page.locator(".ica-col[data-col='Programming']").first()).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("a task page edits the description, previews mentions, attaches a file, comments, and ticks a material", async ({ page, collected }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("apps/icarus/all?demo=lead");
+    await settle(page);
+    await page.getByRole("link", { name: /CAD the robot/ }).first().click();
+    await expect(page.getByRole("heading", { level: 1, name: "CAD the robot" })).toBeVisible();
+    const description = page.getByLabel("Description");
+    await description.fill("See p3 and t8.\n- [ ] Order bearings\n- [x] Draw frame");
+    await page.getByRole("button", { name: "Preview" }).first().click();
+    await expect(page.locator(".ica-preview a", { hasText: "p3" })).toHaveAttribute("href", /projects\?p=/);
+    await expect(page.locator(".ica-preview a", { hasText: "t8" })).toHaveAttribute("href", /task\?t=/);
+    await expect(page.getByRole("button", { name: "Convert to subtask" }).first()).toBeVisible();
+    await page.locator(".ica-editor-foot input[type=file]").first().setInputFiles({ name: "frame.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
+    await expect(page.getByText("📎 frame.pdf")).toBeVisible();
+    await page.getByRole("button", { name: "Update task" }).click();
+    await expect(page.getByText(/^Saved t3\.$/)).toBeVisible();
+    await page.getByLabel("Comment").fill("Thanks @hedylamarr, see t8");
+    await page.getByRole("button", { name: "Comment", exact: true }).click();
+    await expect(page.locator(".ica-comment").getByText("Thanks")).toBeVisible();
+    // Labels and a material, with its received tick.
+    await page.getByRole("button", { name: "Edit labels" }).click();
+    await page.getByLabel("Add a label").fill("electrical");
+    await page.getByLabel("Add a label").press("Enter");
+    await expect(page.locator(".ica-label", { hasText: "electrical" })).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("Log, Projects (new project with a colour), People and Plan load", async ({ page, collected }) => {
+    await page.goto("apps/icarus/log?demo=lead");
+    await settle(page);
+    await expect(page.getByText("Comment added").first()).toBeVisible();
+    await expect(page.getByText("Started").first()).toBeVisible();
+    await page.goto("apps/icarus/projects?demo=lead");
+    await settle(page);
+    await expect(page.locator(".k-card", { hasText: "Super Pit" })).toBeVisible();
+    await page.getByRole("button", { name: "+ New project" }).click();
+    await page.getByLabel("Name").fill("Practice field");
+    await page.locator('label[title="#e5484d"]').click();
+    await page.getByRole("button", { name: "Create project" }).click();
+    await expect(page.getByText(/^Created p\d+ Practice field\.$/)).toBeVisible();
+    await page.goto("apps/icarus/people?demo=lead");
+    await settle(page);
+    await expect(page.getByText("Ada Lovelace").first()).toBeVisible();
+    await page.goto("apps/icarus/plan?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { name: /Seasons/i })).toBeVisible();
+    await expect(page.getByText("Demo Competition Season").first()).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+});

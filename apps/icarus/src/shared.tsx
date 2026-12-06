@@ -23,7 +23,7 @@ export interface IcarusScreenData {
   /** Runs a change, shows what happened, and reloads either way. */
   run: (change: () => Promise<string | void>) => Promise<boolean>;
   reload: () => Promise<void>;
-  /** "Hedy, Ada" from member ids. */
+  /** "Hedy, Ada" from member ids (first names). */
   names: (ids: string[]) => string;
   /** Members change only tasks they own (and ones they made); Leads change anything; Guests nothing. */
   canMove: (task: Pick<Task, "ownerIds" | "createdBy">) => boolean;
@@ -76,7 +76,7 @@ export function useIcarus(me: Me, subteams: string[]): IcarusScreenData | null {
       message,
       run,
       reload,
-      names: (ids) => ids.map((id) => loaded.people.find((p) => p.memberId === id)?.name).filter(Boolean).join(", "),
+      names: (ids) => ids.map((id) => loaded.people.find((p) => p.memberId === id)).filter((p) => !!p).map((p) => shortName(p!.name, loaded.people)).join(", "),
       canMove: (task) => me.roles.lead || (me.roles.team && icarus.canEditTask(me, task)),
     };
   }, [loaded, me, subteams, message, run, reload]);
@@ -85,6 +85,13 @@ export function useIcarus(me: Me, subteams: string[]): IcarusScreenData | null {
 /** The message from the last change, as a banner. */
 export function Message({ message }: { message: IcarusScreenData["message"] }): ReactNode {
   return message ? <Note tone={message.tone === "ok" ? "ok" : "bad"}>{message.text}</Note> : null;
+}
+
+/** "Hedy", or "Sam T." when another member is also called Sam. */
+function shortName(name: string, people: Person[]): string {
+  const [first, ...rest] = name.split(" ");
+  const shared = people.filter((p) => p.name.split(" ")[0] === first).length > 1;
+  return shared && rest.length ? `${first} ${rest.at(-1)![0]}.` : first;
 }
 
 /** Where a task is addressed: /apps/icarus/task?t=<id>. */
