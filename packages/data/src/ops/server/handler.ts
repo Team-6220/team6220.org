@@ -265,11 +265,13 @@ function opsFailure(err: unknown, who: string): Response {
 }
 
 export async function handleOpsRequest(request: Request, deps: OpsDeps): Promise<Response> {
+  let who = "ops api";
   try {
     if (request.method !== "POST") throw apiError("bad-request", "Use POST.");
     const body = await readJsonObject(request, MAX_BODY_BYTES);
     const action = typeof body.action === "string" && Object.hasOwn(ACTIONS, body.action) ? ACTIONS[body.action] : undefined;
     if (!action) throw apiError("bad-request", "Unknown action.");
+    who = `ops api (${body.action})`; // so the log says which action failed
     // Sign-in lives in a cookie, so refuse other websites' requests. Apollo sends a key, not a cookie.
     if (typeof body.apiKey !== "string" || !body.apiKey) guardSameSite(request);
     const env = withCallBudget(deps.env);
@@ -278,7 +280,7 @@ export async function handleOpsRequest(request: Request, deps: OpsDeps): Promise
     if (!actor.agent) requireRole(actor, action.who);
     return await run(new Ctx(env, actor), action.run, body);
   } catch (err) {
-    return opsFailure(err, "ops api");
+    return opsFailure(err, who);
   }
 }
 
