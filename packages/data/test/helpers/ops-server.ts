@@ -114,6 +114,8 @@ export function makeOps(members: Record<string, Member>) {
   const rows = (name: string) => collections.get(name) ?? collections.set(name, []).get(name)!;
   let nextId = 1;
   let clock: Date | undefined;
+  /** What Wix says about how full the database is. Tests change it to see the warnings. */
+  const usage = { items: 500, limit: 4000 };
   /** Wix calls made by the latest request, by name. */
   const calls: string[] = [];
   /** Images sent to Wix Media. */
@@ -285,6 +287,14 @@ export function makeOps(members: Record<string, Member>) {
         const at = list.findIndex((r) => r._id === id);
         if (at !== -1) list.splice(at, 1);
       },
+      async removeMany(collection, ids) {
+        calls.push("removeMany");
+        const list = rows(collection);
+        for (const id of ids) {
+          const at = list.findIndex((r) => r._id === id);
+          if (at !== -1) list.splice(at, 1);
+        }
+      },
       async increment(collection, id, field, delta) {
         calls.push("increment");
         const row = rows(collection).find((r) => r._id === id);
@@ -355,6 +365,10 @@ export function makeOps(members: Record<string, Member>) {
       get: (key) => cache.get(key),
       put: (key, value) => void cache.set(key, value),
       remove: (key) => void cache.delete(key),
+    },
+    async dataUsage() {
+      calls.push("dataUsage");
+      return usage;
     },
     now: () => clock ?? new Date(),
     callsLeft: () => Infinity,
@@ -434,5 +448,8 @@ export function makeOps(members: Record<string, Member>) {
     uploads,
     /** Makes "now" a fixed time. */
     setNow: (date: Date) => void (clock = date),
+    setUsage: (items: number) => void (usage.items = items),
+    /** The fake Wix environment, for tests that make a call misbehave. */
+    env,
   };
 }

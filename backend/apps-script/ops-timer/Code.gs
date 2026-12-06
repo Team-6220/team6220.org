@@ -8,13 +8,14 @@
  *   OPS_TIMER_SECRET  required. The same value as the Wix secret OPS_TIMER_SECRET (20 or more random characters). SECRET.
  *   SITE_ADDRESS      optional. Defaults to https://www.team6220.org
  *
- * Triggers: run setupTriggers once from the editor (it makes all six; running it again replaces them, never doubles):
+ * Triggers: run setupTriggers once from the editor (it makes all seven; running it again replaces them, never doubles):
  *   syncGithub     every 5 minutes   (sends task changes to GitHub; GitHub's own changes arrive at once by webhook)
  *   refreshEvents  once a day        (updates saved competition events' dates from The Blue Alliance)
  *   sendDeliveries every 5 minutes   (sends the Discord notifications that are waiting, and the morning bundle after quiet hours)
  *   runReminders   every 15 minutes  (tasks due tomorrow or overdue, BOM lines waiting for signatures, late orders)
  *   runRsvpReminders once a day, 8 am (RSVP forms: the people who have not finished, and the leads' summary the morning a form is due)
  *   runBizReminders  once a day, 8 am (1-2-3-100: students who are not done, on the schedule in its settings, and sponsor pitch follow-ups that are due)
+ *   archiveOldSeasons once a day, 3 am (packs the oldest attendance season that is more than a year over into the archive, to keep the Wix database under its 4,000-item limit; wiki "Data limits")
  */
 
 function syncGithub() {
@@ -41,10 +42,14 @@ function runBizReminders() {
   callJob_("runBizReminders");
 }
 
-/** Creates the five time triggers, replacing any this script already has for them. Run it once after each push. */
+function archiveOldSeasons() {
+  callJob_("archiveOldSeasons");
+}
+
+/** Creates the time triggers, replacing any this script already has for them. Run it once after each push. */
 function setupTriggers() {
   const every = { syncGithub: 5, sendDeliveries: 5, runReminders: 15 };
-  const names = Object.keys(every).concat(["refreshEvents", "runRsvpReminders", "runBizReminders"]);
+  const names = Object.keys(every).concat(["refreshEvents", "runRsvpReminders", "runBizReminders", "archiveOldSeasons"]);
   ScriptApp.getProjectTriggers()
     .filter(function (t) { return names.indexOf(t.getHandlerFunction()) !== -1; })
     .forEach(function (t) { ScriptApp.deleteTrigger(t); });
@@ -54,6 +59,7 @@ function setupTriggers() {
   ScriptApp.newTrigger("refreshEvents").timeBased().everyDays(1).atHour(4).create();
   ScriptApp.newTrigger("runRsvpReminders").timeBased().everyDays(1).atHour(8).create();
   ScriptApp.newTrigger("runBizReminders").timeBased().everyDays(1).atHour(8).create();
+  ScriptApp.newTrigger("archiveOldSeasons").timeBased().everyDays(1).atHour(3).create();
   console.log("Triggers: " + ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); }).join(", "));
 }
 

@@ -4,6 +4,7 @@ export { handleCalendarFeed, handleSponsorshipPacket, handleGithubWebhook, handl
 export { handleDiscordLinkCallback, handleDiscordLinkStart } from "./discord-link";
 export { CALLS_PER_REQUEST, withCallBudget } from "./budget";
 export { apiError, ApiError, withId, type Doc, type OpsBadges, type OpsData, type OpsEnv, type WixMember } from "./env";
+export { ARCHIVE_COLLECTIONS } from "./archive";
 export { ATTENDANCE_COLLECTIONS } from "./attendance";
 export { BOM_COLLECTIONS } from "./bom";
 export { BUSINESS_COLLECTIONS } from "./business";

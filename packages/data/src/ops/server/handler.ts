@@ -11,6 +11,7 @@ import { SiteError } from "../../site/types";
 import type { VerifyViewer } from "../../site/verify";
 import { actorFor, requireRole, type Who } from "./auth";
 import * as account from "./account";
+import * as archive from "./archive";
 import * as attendance from "./attendance";
 import * as bom from "./bom";
 import * as business from "./business";
@@ -72,6 +73,13 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   setMySubteams: { who: "team", run: shared.setMySubteams },
   setSubteams: { who: "peopleAdmin", run: shared.setSubteams },
   syncPeople: { who: "peopleAdmin", run: shared.syncPeople },
+  // Archiving finished seasons and watching the Wix item limit (archive.ts).
+  archiveAttendance: { who: "peopleAdmin", run: archive.archiveAttendance },
+  archiveBom: { who: "peopleAdmin", run: archive.archiveBom },
+  archiveIcarus: { who: "peopleAdmin", run: archive.archiveIcarus },
+  restoreArchive: { who: "peopleAdmin", run: archive.restoreArchive },
+  listArchives: { who: "peopleAdmin", run: archive.listArchives },
+  dataUsage: { who: "peopleAdmin", run: archive.dataUsage },
   // BOM (bom.ts)
   saveBom: { who: "lead", run: bom.saveBom },
   createOrder: { who: "lead", run: bom.createOrder },
@@ -230,6 +238,7 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
 /** Jobs the timer may run. */
 const JOBS: Record<string, Action> = {
   syncGithub: (ctx) => github.syncGithub(ctx),
+  archiveOldSeasons: (ctx) => archive.archiveOldSeasons(ctx),
   refreshEvents: (ctx) => events.refreshEvents(ctx),
   sendDeliveries: (ctx) => notify.sendDeliveries(ctx),
   runReminders: (ctx) => runReminders(ctx),
