@@ -260,6 +260,12 @@ function opsFailure(err: unknown, who: string): Response {
   if (err instanceof ApiError || err instanceof SiteError) {
     return reply(failureStatus(err.code), { ok: false, error: err.code, message: err.message });
   }
+  // Wix refuses every save once the site holds its limit of data items (WDE0195). Say so, because it looks like a bug otherwise.
+  const wixCode = (err as { details?: { applicationError?: { code?: string } } } | null)?.details?.applicationError?.code;
+  if (wixCode === "WDE0195" || (err instanceof Error && err.message.includes("WDE0195"))) {
+    console.error(`${who}: the site's data item limit is full`);
+    return reply(507, { ok: false, error: "database-full", message: "The team's database is full (Wix allows 4,000 items on this site), so nothing new can be saved. Tell a web admin." });
+  }
   console.error(`${who}: unexpected error`, err instanceof Error ? err.name : "unknown");
   return reply(500, { ok: false, error: "server-error", message: "Something went wrong on the operations server." });
 }
