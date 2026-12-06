@@ -323,6 +323,9 @@ export async function bizPitchSend(ctx: Ctx, body: Doc) {
   const [settings, templateRows, packets] = await Promise.all([settingsOf(ctx), ctx.data.query(COLLECTION_TEMPLATES, {}, 100), ctx.data.query(COLLECTION_PACKETS, {}, 100)]);
   const packet = [...(packets as unknown as { file: { id: string }; uploadedAt: string }[])].reverse().sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))[0];
   if (!packet) throw apiError("bad-request", "There is no sponsorship packet yet. Ask Operations to upload it on the Sponsorship packet screen.");
+  // An older copy of the helper script would send the email without the packet, so find that out before sending anything.
+  const helper = await drive(ctx, { action: "check" });
+  if (Number(helper.version ?? 0) < 3) throw apiError("bad-request", "The email helper is out of date, so the packet can't be attached yet. Ask a web admin to paste the newest helper code and deploy a new version.");
   const name = followUp ? `Follow-up ${followUp}` : "Main";
   const template = templatesWithStarters(templateRows as unknown as EmailTemplate[]).find((t) => t.kind === "pitch" && t.name === name);
   if (!template) throw apiError("bad-request", "That email template is missing.");

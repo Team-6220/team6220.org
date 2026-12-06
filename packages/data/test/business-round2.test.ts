@@ -129,3 +129,17 @@ describe("sending a pitch from the app", () => {
     expect(again.item.followUps.find((f: { n: number }) => f.n === 1).sentOn).toBe("2026-11-22");
   });
 });
+
+describe("an out-of-date helper", () => {
+  it("is found before a pitch is sent, so nothing goes out without the packet", async () => {
+    const s = team();
+    await s.post({ action: "bizPick", token: ada, option: "sponsor" });
+    const id = (await s.post({ action: "bizItemSave", token: ada, kind: "pitch", slot: 1, fields: { company: "Acme", kind: "Corporate", contactEmail: "a@example.com", method: "email", why: WORDS } })).item._id;
+    await s.post({ action: "bizItemSend", token: ada, kind: "pitch", id, step: "plan" });
+    await s.post({ action: "bizDecide", token: ops, kind: "pitch", id, step: "plan", decision: "approve" });
+    await s.post({ action: "bizPacketUpload", token: ops, name: "Packet.pdf", mime: "application/pdf", data: Buffer.from("%PDF-1.4").toString("base64") });
+    s.helperVersion(2);
+    expect((await s.post({ action: "bizPitchSend", token: ada, id })).message).toContain("out of date");
+    expect(s.mail.sent).toHaveLength(0);
+  });
+});
