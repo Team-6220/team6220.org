@@ -2,7 +2,7 @@
 // Ported from backend/apps-script/ops-api/Shared.gs; the answers are the same.
 import { SUBTEAM_BADGE_PREFIX } from "../../config";
 import { rolesFor, subteamsOf } from "../roles";
-import { COLLECTION_PEOPLE, COLLECTION_PROJECTS, text, type Ctx } from "./context";
+import { COLLECTION_PEOPLE, COLLECTION_PROJECTS, COLLECTION_ROSTER, text, type Ctx } from "./context";
 import { apiError, type Doc, type WixMember } from "./env";
 
 /** Each kind of number and the letter shown in front of it (t42, p10). Parts and orders are added by their apps. */
@@ -141,18 +141,38 @@ function personRow(existing: Doc | undefined, memberId: string, name: string, su
   return { ...existing, memberId, name: existing?.customName || name, subteams, active: true, username: username || existing?.username || "" };
 }
 
+/**
+ * The @username people type: their name with no spaces plus the last 4 digits of their student ID, like "samlee4821". Someone with no
+ * student ID (a mentor, a parent) gets 4 made-up digits, which they keep. Everywhere it is shown, the person's name is shown instead.
+ */
+export function makeUsername(name: string, studentId: string, existing = ""): string {
+  const base = name.toLowerCase().replace(/[^a-z0-9]/g, "") || "member";
+  const digits = /^\d{4,}$/.test(studentId)
+    ? studentId.slice(-4)
+    : existing.startsWith(base) && /^\d{4}$/.test(existing.slice(base.length)) ? existing.slice(base.length) : String(1000 + Math.floor(Math.random() * 9000));
+  return base + digits;
+}
+
+/** The username a person already has, when it still fits their name (no roster look-up needed). */
+const keeps = (name: string, existing: string) => {
+  const base = name.toLowerCase().replace(/[^a-z0-9]/g, "") || "member";
+  return existing.startsWith(base) && /^\d{4}$/.test(existing.slice(base.length));
+};
+
+/** Works out one member's username, looking their student ID up on the roster only when it has to. */
+export async function usernameFor(ctx: Ctx, memberId: string, name: string, existing: string, force = false): Promise<string> {
+  if (!force && keeps(name, existing)) return existing;
+  const row = (await ctx.data.query(COLLECTION_ROSTER, { memberId }, 1))[0];
+  return makeUsername(name, String(row?.studentId ?? ""), existing);
+}
+
 /** Keeps one ops_people row per member. Saves only when something changed. */
-async function rememberPerson(ctx: Ctx, memberId: string, name: string, subteams: string[], username?: string): Promise<void> {
+async function rememberPerson(ctx: Ctx, memberId: string, name: string, subteams: string[], _username?: string): Promise<void> {
   const existing = (await ctx.data.query(COLLECTION_PEOPLE, { memberId }, 1))[0];
+  const username = await usernameFor(ctx, memberId, String(existing?.customName || name), String(existing?.username ?? ""));
   const next = personRow(existing, memberId, name, subteams, username);
   if (existing && JSON.stringify(existing) === JSON.stringify(next)) return;
   await ctx.data.save(COLLECTION_PEOPLE, next);
-}
-
-/** The short name people type after "@": the member's profile slug, or their nickname without spaces. */
-export function memberUsername(member: WixMember): string {
-  const profile = member.profile ?? {};
-  return String(profile.slug || profile.nickname || "").replace(/\s+/g, "").toLowerCase();
 }
 
 /** The most members one sync reads (5 requests of 100). The team is far smaller. */
@@ -171,6 +191,7 @@ export async function syncPeople(ctx: Ctx) {
     if (batch.length < 100) break;
   }
   const byId = new Map((await ctx.data.query(COLLECTION_PEOPLE, {})).map((p) => [p.memberId as string, p]));
+  const studentIds = new Map((await ctx.data.query(COLLECTION_ROSTER, {})).filter((r) => r.memberId).map((r) => [String(r.memberId), String(r.studentId ?? "")]));
   const changed: Doc[] = [];
   let added = 0;
   for (const m of members) {
@@ -178,7 +199,8 @@ export async function syncPeople(ctx: Ctx) {
     const name = [contact.firstName, contact.lastName].filter(Boolean).join(" ").trim() || m.profile?.nickname || "Team member";
     const existing = byId.get(m.id);
     if (!existing) added++;
-    const next = personRow(existing, m.id, name, existing?.subteams ?? [], memberUsername(m));
+    const shownName = String(existing?.customName || name);
+    const next = personRow(existing, m.id, name, existing?.subteams ?? [], makeUsername(shownName, studentIds.get(m.id) ?? "", String(existing?.username ?? "")));
     if (!existing || JSON.stringify(existing) !== JSON.stringify(next)) changed.push(next);
     byId.delete(m.id);
   }
