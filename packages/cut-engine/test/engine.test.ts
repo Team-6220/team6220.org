@@ -80,3 +80,22 @@ describe("tube and shaft (1D)", () => {
     expect(plan.bars).toEqual([]);
   });
 });
+
+describe("keeping a part's direction", () => {
+  it("places a part that is as wide as the piece is tall sideways only when rotation is allowed", async () => {
+    const { planSheets, rect } = await import("../src/index");
+    const stock = { id: "s", copy: 0, points: rect(0, 0, 12, 24) };
+    const part = { key: "a", name: "Long", w: 20, h: 10 };
+    expect(planSheets([stock], [part]).placed).toHaveLength(1);
+    expect(planSheets([stock], [{ ...part, rotate: false }]).unplaced).toHaveLength(1);
+  });
+});
+
+describe("DXF size", () => {
+  it("finds the box around lines, polylines and circles", async () => {
+    const { dxfSize } = await import("../src/index");
+    const dxf = ["0", "SECTION", "2", "ENTITIES", "0", "LINE", "10", "0", "20", "0", "11", "8", "21", "0", "0", "CIRCLE", "10", "4", "20", "3", "40", "2", "0", "LWPOLYLINE", "10", "0", "20", "0", "10", "8", "20", "5", "0", "ENDSEC", "0", "EOF"].join("\n");
+    expect(dxfSize(dxf)).toEqual({ w: 8, h: 5, count: 3 });
+    expect(dxfSize("0\nEOF")).toBeNull();
+  });
+});

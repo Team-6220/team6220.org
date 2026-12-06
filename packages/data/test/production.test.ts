@@ -208,7 +208,7 @@ describe("part files in Drive (ops-api)", () => {
     expect((await b.send("mentor", "uploadPartFile", { name: "a.stl", data: "AAAA" })).ok).toBe(false);
     expect((await b.send("member", "uploadPartFile", { name: "notes.exe", data: "AAAA" })).message).toMatch(/STL, STEP/);
     const up = await b.send("member", "uploadPartFile", { name: "gear box.stl", mime: "model/stl", data: "AAAA" });
-    expect(up.file).toEqual({ name: "gear box.stl", url: expect.stringMatching(/^drive:drive-/) });
+    expect(up.file).toEqual({ name: "gear box.stl", url: expect.stringMatching(/^drive:pfile-/) });
     const [part] = (await b.send("lead", "requestParts", { parts: [request({ method: "print", files: [up.file] })] })).parts as Part[];
     expect((await b.send("mentor", "getPartFile", { partId: part._id, url: up.file.url })).ok).toBe(true);
     expect((await b.send("member", "getPartFile", { partId: part._id, url: "drive:someone-elses-file" })).ok).toBe(false);

@@ -19,14 +19,3 @@ file in the folder or hand one back. Files are only ever opened by Operations an
 5. In Wix (the site's Secrets Manager) add `BIZ_FILES_URL` (that address) and `BIZ_FILES_SECRET` (the same value as `FILES_SECRET`).
 
 Until step 5 is done, the upload boxes say uploads aren't set up yet, and everything else works.
-
-## Production's files (STL, STEP, toolpaths)
-
-The Production app uses the same script, but keeps its files in a **separate Drive folder**, not inside the Business one:
-
-1. Make another folder in Drive (on the same account), for example "6220 Production files", and copy its ID.
-2. Script Properties: add `PRODUCTION_FOLDER_ID` with that ID.
-3. Paste the new `Code.gs` and deploy a new version (Deploy > Manage deployments > edit > New version). Run `authorize` first if Google asks.
-
-Each person's uploads go in a folder with their name. Without `PRODUCTION_FOLDER_ID`, Production uploads are refused with a message
-(pasting a link still works). "Check the helper" in Business shows whether the folder works.

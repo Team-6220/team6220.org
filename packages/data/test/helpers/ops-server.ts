@@ -77,10 +77,13 @@ export function makeOps(members: Record<string, Member>) {
     ["DISCORD_CLIENT_SECRET", "client-secret"],
     ["BIZ_FILES_URL", "https://script.example/exec"],
     ["BIZ_FILES_SECRET", "files-secret-0123456789"],
+    ["PRODUCTION_FILES_URL", "https://production-script.example/exec"],
+    ["PRODUCTION_FILES_SECRET", "production-secret-0123456789"],
   ]);
   const cache = new Map<string, string>();
   /** The fake Apps Script: files put in Drive, and the emails sent. */
   const driveFiles: Record<string, unknown>[] = [];
+  const productionFiles: Record<string, unknown>[] = [];
   let helperVersion = 4;
   const mail = { sent: [] as { to: string; subject: string; text: string; html: string; replyTo: string; images: Record<string, string>; cc?: string; attachmentIds?: string[] }[] };
   const tbaEvents: TbaEvent[] = [
@@ -216,6 +219,13 @@ export function makeOps(members: Record<string, Member>) {
       const q = decodeURIComponent(url.split("q=")[1] ?? "");
       if (q.includes("nowhere")) return json(200, []);
       return json(200, q.includes("far") ? [{ lat: "34.1", lon: "-118.3" }] : [{ lat: "33.8", lon: "-118.0" }]);
+    }
+    // ----- the team's Apps Script for Production files (made-up) -----
+    if (url === "https://production-script.example/exec") {
+      const call = JSON.parse(String(init.body ?? "{}"));
+      if (call.secret !== "production-secret-0123456789") return json(200, { ok: false });
+      if (call.action === "put") { productionFiles.push(call); return json(200, { ok: true, id: `pfile-${productionFiles.length}` }); }
+      if (call.action === "get") return json(200, { ok: true, mime: "model/stl", data: "AAAA" });
     }
     // ----- the team's Apps Script for Business files and sponsor emails (made-up) -----
     if (url === "https://script.example/exec") {

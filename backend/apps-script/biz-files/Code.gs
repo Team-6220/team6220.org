@@ -8,7 +8,6 @@
  * Script Properties (Project Settings > Script Properties):
  *   FILES_SECRET     required. The same value as the Wix secret BIZ_FILES_SECRET (20 or more random characters). SECRET.
  *   ROOT_FOLDER_ID   required. The ID of the Drive folder to keep everything in (the long part of its address).
- *   PRODUCTION_FOLDER_ID   for Production's STL and STEP files: the ID of a separate Drive folder (not inside the Business one). Without it, Production uploads are refused.
  *
  * It also sends the sponsor emails Operations clicks Send on, one at a time, from whichever account owns this script (business@team6220.org),
  * with replies going to operations@. Nothing is sent unless a request carries the secret.
@@ -60,10 +59,6 @@ function check_(call) {
     out.folder = "Drive folder: " + DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty("ROOT_FOLDER_ID")).getName();
   } catch (err) { out.folder = "Drive folder: NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
   try {
-    const productionId = PropertiesService.getScriptProperties().getProperty("PRODUCTION_FOLDER_ID");
-    out.production = productionId ? "Production files folder: " + DriveApp.getFolderById(productionId).getName() : "Production files folder: not set (add PRODUCTION_FOLDER_ID in Script Properties)";
-  } catch (err) { out.production = "Production files folder: NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
-  try {
     out.mail = "Email: can send " + MailApp.getRemainingDailyQuota() + " more today";
   } catch (err) { out.mail = "Email: NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
   try {
@@ -80,19 +75,10 @@ function check_(call) {
   return out;
 }
 
-/** { action: "put", season (or area: "production"), student, name, mime, data (base64) } -> { ok, id } */
+/** { action: "put", season, student, name, mime, data (base64) } -> { ok, id } */
 function put_(call) {
   const root = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty("ROOT_FOLDER_ID"));
-  // Production's STL and STEP files go in their own Drive folder (PRODUCTION_FOLDER_ID), not the Business one.
-  let top;
-  if (call.area === "production") {
-    const productionId = PropertiesService.getScriptProperties().getProperty("PRODUCTION_FOLDER_ID");
-    if (!productionId) throw new Error("PRODUCTION_FOLDER_ID is not set in Script Properties");
-    top = DriveApp.getFolderById(productionId);
-  } else {
-    top = child_(root, "1-2-3-100 " + String(call.season || ""));
-  }
-  const folder = child_(top, String(call.student || "Unknown"));
+  const folder = child_(child_(root, "1-2-3-100 " + String(call.season || "")), String(call.student || "Unknown"));
   const blob = Utilities.newBlob(Utilities.base64Decode(call.data), call.mime || "application/octet-stream", call.name || "file");
   const file = folder.createFile(blob);
   return { ok: true, id: file.getId() };
@@ -101,9 +87,8 @@ function put_(call) {
 /** { action: "get", id } -> { ok, mime, data (base64) } (only files inside the root folder) */
 function get_(call) {
   const file = DriveApp.getFileById(call.id);
-  const props = PropertiesService.getScriptProperties();
-  // Business files, or Production's files (their own folder): nothing else in the Drive can be read through here.
-  if (!isInside_(file, props.getProperty("ROOT_FOLDER_ID")) && !(props.getProperty("PRODUCTION_FOLDER_ID") && isInside_(file, props.getProperty("PRODUCTION_FOLDER_ID")))) return { ok: false };
+  const rootId = PropertiesService.getScriptProperties().getProperty("ROOT_FOLDER_ID");
+  if (!isInside_(file, rootId)) return { ok: false };
   return { ok: true, mime: file.getMimeType(), data: Utilities.base64Encode(file.getBlob().getBytes()) };
 }
 
