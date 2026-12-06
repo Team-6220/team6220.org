@@ -684,6 +684,23 @@ test.describe("icarus ?demo= modes (mock build)", () => {
     expect(collected.errors).toEqual([]);
   });
 
+  test("on a phone the Gantt only looks, like the design: task numbers in a narrow column, subteam names across the chart, nothing to drag, a tap opens the task", async ({ page, collected }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("apps/icarus?demo=lead");
+    await settle(page);
+    await expect(page.locator(".gnt .glw").first()).toHaveCSS("width", "64px");
+    await expect(page.getByLabel("Show people")).toHaveCount(0);
+    // only the number is shown, and a subteam's name is let out across the chart columns
+    await expect(page.locator(".gr .glw a").first()).toHaveText(/^t[\d.]+$/);
+    await expect(page.locator(".gnt .glw", { hasText: /^General$/i }).first()).toHaveCSS("overflow", "visible");
+    // a bar doesn't take over touch scrolling, and tapping it opens the task (where it is edited)
+    const bar = page.locator("[data-k=t]").first();
+    await expect(bar).toHaveCSS("touch-action", "auto");
+    await bar.dispatchEvent("click");
+    await expect(page).toHaveURL(/apps\/icarus\/task/);
+    expect(collected.errors).toEqual([]);
+  });
+
   test("Weeks squeezes the chart to one column a week, labelled with each Sunday", async ({ page, collected }) => {
     await page.setViewportSize({ width: 1400, height: 900 });
     await page.goto("apps/icarus?demo=lead");

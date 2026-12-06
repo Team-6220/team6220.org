@@ -13,6 +13,9 @@ import { Message, shortDate, taskHref, type IcarusScreenData } from "./shared";
 const DAY = 22;
 const WEEK_W = 44;
 const NAME_W = 250;
+/** On a phone the left column is just the task number, as in the design's phone Gantt. */
+const PHONE_LABEL_W = 64;
+const PHONE_QUERY = "(max-width: 700px)";
 const PEOPLE_W = 130;
 const ROW = 30; // a task row
 const MILESTONE_ROW = 28;
@@ -44,8 +47,17 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
   const [unit, setUnit] = useState<TimeUnit>("days");
   // Weeks view squeezes seven days into one 44 px column (the header then shows only each Sunday's date).
   const dayW = unit === "weeks" ? WEEK_W / 7 : DAY;
-  // On a phone the people column would leave no room for the bars, so it starts hidden there.
-  const [showPeople, setShowPeople] = useState(() => window.innerWidth >= 700);
+  // A phone only looks (the design's phone Gantt): no dragging, resizing, adding or right-click menus, and the left column is
+  // just the task number. A tap opens the task, where everything is edited.
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE_QUERY).matches);
+  useEffect(() => {
+    const query = window.matchMedia(PHONE_QUERY);
+    const change = () => setPhone(query.matches);
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  const [showPeopleChoice, setShowPeople] = useState(true);
+  const showPeople = showPeopleChoice && !phone;
   const [showTimeTill, setShowTimeTill] = useState(false);
   const [showTimeLeft, setShowTimeLeft] = useState(true);
   const [showSubtasks, setShowSubtasks] = useState(true);
@@ -113,14 +125,14 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
   const days = chart.days;
   const last = days.length - 1;
   const trackW = days.length * dayW;
-  const labelW = showPeople ? NAME_W + PEOPLE_W : NAME_W;
+  const labelW = phone ? PHONE_LABEL_W : showPeople ? NAME_W + PEOPLE_W : NAME_W;
   const nextEvent = chart.events.find((e) => e.date >= today);
   const eventName = nextEvent?.name ?? "event";
   const startOf = (id: string, own: { s: number; e: number }) => override.get(id) ?? own;
   const taskCount = chart.groups.reduce((n, g) => n + countTasks(g.items) + g.projects.reduce((m, p) => m + countTasks(p.items), 0), 0);
   const extraProjects = new Set(chart.groups.flatMap((g) => g.projects.map((p) => p.project._id))).size;
   const untilNext = nextEvent ? icarus.daysBetween(today, nextEvent.date) : null;
-  const canAdd = me.roles.team;
+  const canAdd = me.roles.team && !phone;
 
   // ----- changing things -----
 
@@ -138,7 +150,7 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
    * task. On an empty spot of a heading row: drag out the days, and on letting go the new task asks for its name.
    */
   function pointerDown(event: React.PointerEvent<HTMLDivElement>) {
-    if (event.button !== 0) return; // a right click opens the menu instead
+    if (phone || event.button !== 0) return; // a right click opens the menu instead; a phone only taps (below)
     const target = event.target as HTMLElement;
     const bar = target.closest<HTMLElement>("[data-k=t],[data-k=p]");
     if (!bar) {
@@ -248,7 +260,17 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
   }
 
   /** Right click: on a task, mark it done or delete it (Delete only for those who may); on empty space, a Lead adds a milestone. */
+  /** A phone: tapping a bar opens its task or project. */
+  function tap(event: React.MouseEvent<HTMLDivElement>) {
+    const bar = (event.target as HTMLElement).closest<HTMLElement>("[data-k=t],[data-k=p]");
+    if (!bar) return;
+    const id = bar.dataset.id!;
+    const task = data.data.tasks.find((t) => t._id === id);
+    location.assign(bar.dataset.k === "p" ? `/apps/icarus/projects?p=${encodeURIComponent(id)}` : task ? taskHref(task) : "/apps/icarus/all");
+  }
+
   function contextMenu(event: React.MouseEvent<HTMLDivElement>) {
+    if (phone) return;
     const target = event.target as HTMLElement;
     const bar = target.closest<HTMLElement>("[data-k=t],[data-k=p]");
     const at = { x: Math.min(event.clientX, window.innerWidth - 200), y: Math.min(event.clientY, window.innerHeight - 140) };
@@ -328,7 +350,7 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
     if (item.kind === "milestone") {
       return (
         <div key={key} style={{ display: "flex", height: MILESTONE_ROW, alignItems: "center" }}>
-          {labelCell({ paddingLeft: 10 + base, fontSize: 13, color: "#fff", whiteSpace: "nowrap" }, <><span style={{ color: "#ffa300" }}>◆</span> {item.name}</>)}
+          {labelCell({ paddingLeft: 10 + base, fontSize: 13, color: "#fff", whiteSpace: "nowrap" }, <><span style={{ color: "#ffa300" }}>◆</span>{phone ? "" : ` ${item.name}`}</>)}
           <div data-k="lane" data-track="" data-group={group} style={{ position: "relative", width: trackW, height: MILESTONE_ROW, flex: "none", zIndex: 2, boxShadow: line }}>
             {item.marks.map((m, i) => (
               <Fragment key={m.date}>
@@ -348,17 +370,17 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
     const left = base + (depth === 0 ? 0 : 18 + (depth - 1) * 14);
     return (
       <div key={key} className={depth > 0 ? "gr gsub" : "gr"} style={{ display: showSubtasks || depth === 0 ? "flex" : "none", height: ROW, alignItems: "center" }}>
-        {labelCell({ display: "grid", gridTemplateColumns: showPeople ? `${NAME_W}px ${PEOPLE_W}px` : `${NAME_W}px 0`, paddingLeft: 10, fontSize: 13 },
+        {labelCell({ display: "grid", gridTemplateColumns: phone ? `${PHONE_LABEL_W}px 0` : showPeople ? `${NAME_W}px ${PEOPLE_W}px` : `${NAME_W}px 0`, paddingLeft: phone ? 0 : 10, fontSize: 13 },
           <>
-            {depth > 0 && (
+            {depth > 0 && !phone && (
               <>
                 <i style={{ position: "absolute", background: "#5a5a66", left: 14 + base + (depth - 1) * 14, top: 3, width: 1, ...(item.last ? { height: "calc(50% - 3px)" } : { bottom: 3 }) }} />
                 <i style={{ position: "absolute", background: "#5a5a66", left: 14 + base + (depth - 1) * 14, top: "50%", width: 10, height: 1 }} />
               </>
             )}
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", paddingLeft: left }}>
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", paddingLeft: phone ? 4 : left }}>
               <a href={taskHref(task)} style={{ color: "#fff", textDecoration: "none" }}>
-                <span style={{ color }}>{icarus.taskLabel(task)}</span> {task.title}
+                <span style={{ color }}>{icarus.taskLabel(task)}</span>{phone ? "" : ` ${task.title}`}
               </a>
             </span>
             <span className="gown" style={{ color: "#c5c6cd", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", visibility: showPeople ? "visible" : "hidden" }}>{data.names(task.ownerIds)}</span>
@@ -374,7 +396,7 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
               data-e={range.e}
               data-lt={task.status === "done" ? "" : icarus.timeLeft(dateOf(range.e), today)}
               title={`${shortDate(dateOf(range.s))} to ${shortDate(dateOf(range.e))}${mayMove ? "" : " (only the owners and Leads can move this)"}`}
-              style={{ touchAction: "none", cursor: "pointer", color: "#fff", fontSize: 10, lineHeight: "14px", overflow: "hidden", whiteSpace: "nowrap", textIndent: 4, position: "absolute", top: 8, height: 14, borderRadius: 3, background: STATUS_COLORS[task.status], ...barStyle(range.s, range.e) }}
+              style={{ touchAction: phone ? "auto" : "none", cursor: "pointer", color: "#fff", fontSize: 10, lineHeight: "14px", overflow: "hidden", whiteSpace: "nowrap", textIndent: 4, position: "absolute", top: 8, height: 14, borderRadius: 3, background: STATUS_COLORS[task.status], ...barStyle(range.s, range.e) }}
             >
               {dragging ? `${shortDate(dateOf(range.s))} – ${shortDate(dateOf(range.e))}` : ""}
             </span>
@@ -395,8 +417,8 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
         <div style={{ display: "flex", height: PROJECT_ROW, alignItems: "center" }}>
           {labelCell({ paddingLeft: 10, fontWeight: 700, color: p.color, whiteSpace: "nowrap" },
             <>
-              <span style={{ fontSize: 10, letterSpacing: "0.08em", padding: "1px 5px", marginRight: 6, borderRadius: 3, background: p.color, color: "#000" }}>PROJECT</span>
-              <a href={`/apps/icarus/projects?p=${encodeURIComponent(p.project._id)}`} style={{ color: p.color, textDecoration: "none" }}><span>p{p.project.number}</span> {p.project.name}</a>
+              {!phone && <span style={{ fontSize: 10, letterSpacing: "0.08em", padding: "1px 5px", marginRight: 6, borderRadius: 3, background: p.color, color: "#000" }}>PROJECT</span>}
+              <a href={`/apps/icarus/projects?p=${encodeURIComponent(p.project._id)}`} style={{ color: p.color, textDecoration: "none" }}><span>p{p.project.number}</span>{phone ? "" : ` ${p.project.name}`}</a>
             </>,
           )}
           <div data-k="row" data-track="" data-group={group} data-pid={p.project._id} title={canAdd ? "Drag across empty days to add a task" : undefined} style={{ position: "relative", width: trackW, height: PROJECT_ROW, flex: "none", cursor: canAdd ? "cell" : "default" }}>
@@ -408,7 +430,7 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
               data-e={range.e}
               data-lt={icarus.timeLeft(dateOf(range.e), today)}
               title={`${label}${mayMove ? "" : " (Leads can move projects)"}`}
-              style={{ touchAction: "none", cursor: "pointer", position: "absolute", top: 0, height: PROJECT_ROW, boxSizing: "border-box", borderRadius: "5px 5px 0 0", background: tint(p.color, 0.4), color: "#fff", fontSize: 10, lineHeight: `${PROJECT_ROW}px`, overflow: "hidden", whiteSpace: "nowrap", textIndent: 8, ...barStyle(range.s, range.e) }}
+              style={{ touchAction: phone ? "auto" : "none", cursor: "pointer", position: "absolute", top: 0, height: PROJECT_ROW, boxSizing: "border-box", borderRadius: "5px 5px 0 0", background: tint(p.color, 0.4), color: "#fff", fontSize: 10, lineHeight: `${PROJECT_ROW}px`, overflow: "hidden", whiteSpace: "nowrap", textIndent: 8, ...barStyle(range.s, range.e) }}
             />
           </div>
         </div>
@@ -461,7 +483,7 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
         <div className="gnt-options">
           <span className="gnt-dates">Dates are shown as month, day.</span>
           <span className="gnt-toggles">
-            <Toggle label="Show people" checked={showPeople} onChange={setShowPeople} />
+            {!phone && <Toggle label="Show people" checked={showPeopleChoice} onChange={setShowPeople} />}
             <Toggle label={`Show time till ${eventName}`} checked={showTimeTill} onChange={setShowTimeTill} />
             <Toggle label="Show time left" checked={showTimeLeft} onChange={setShowTimeLeft} />
             <Toggle label="Show subtasks" checked={showSubtasks} onChange={setShowSubtasks} />
@@ -471,7 +493,7 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
           </span>
         </div>
 
-        <div ref={scroller} className="gnt-scroll" onPointerDown={pointerDown} onPointerMove={hover} onContextMenu={contextMenu}
+        <div ref={scroller} className="gnt-scroll" onPointerDown={pointerDown} onPointerMove={hover} onContextMenu={contextMenu} onClick={phone ? tap : undefined}
           // Keep the new task's name box focused when the click that made it finishes.
           onMouseDown={(e) => { if ((e.target as HTMLElement).closest("[data-k=row]")) e.preventDefault(); }}>
           <div className="glc" style={{ position: "relative", width: labelW + trackW }}>
@@ -487,7 +509,7 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
                 </div>
               )}
               <div style={{ display: "flex", background: "#121216", borderBottom: "1px solid #33333f" }}>
-                {labelCell({ display: "grid", gridTemplateColumns: showPeople ? `${NAME_W}px ${PEOPLE_W}px` : `${NAME_W}px 0`, alignItems: "end", padding: "0 0 8px 10px", fontSize: 11, letterSpacing: "0.14em", color: "#c5c6cd" }, <><span>TASK</span><span style={{ visibility: showPeople ? "visible" : "hidden" }}>PEOPLE</span></>)}
+                {labelCell({ display: "grid", gridTemplateColumns: phone ? `${PHONE_LABEL_W}px 0` : showPeople ? `${NAME_W}px ${PEOPLE_W}px` : `${NAME_W}px 0`, alignItems: "end", padding: "0 0 8px 10px", fontSize: 11, letterSpacing: "0.14em", color: "#c5c6cd" }, <><span>TASK</span><span style={{ visibility: showPeople ? "visible" : "hidden" }}>PEOPLE</span></>)}
                 <div style={{ ...headerTrack, height: 78 }}>
                   {chart.events.map((e) => (
                     <Fragment key={e.date + e.name}>
