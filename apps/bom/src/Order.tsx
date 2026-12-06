@@ -95,10 +95,10 @@ export function Order({ data, orderId, bomName }: { data: BomData; orderId: stri
           <Tabs<Mode> items={[{ id: "edit", label: "Edit" }, { id: "review", label: "Review" }, { id: "order", label: "Order" }]} value={mode} onChange={setMode} />
           {finalized ? (
             <span className="bo-final">✓ Finalized {finalizer?.at ? shortDate(finalizer.at) : ""}{finalizer?.name ? ` by ${finalizer.name}` : ""} · mentors were notified to sign
-              {canReopen && <button type="button" className="bo-linkbtn" onClick={() => void data.act(async () => void (await bom.reopenOrder(orderId)))}>Reopen</button>}
+              {canReopen && <button type="button" className="bo-linkbtn" onClick={() => void data.act(async () => void (await bom.reopenOrder(orderId)), () => data.setOrders((all) => all.map((o) => (o._id === orderId ? { ...o, finalizedAt: "", finalizedBy: null } : o))))}>Reopen</button>}
             </span>
           ) : (
-            me.roles.team && <Btn kind="primary" disabled={!orderLines.length} onClick={() => window.confirm(`Finalize ${name}? Mentors and boosters are told it is ready to approve.`) && void data.act(async () => { await bom.finalizeOrder(orderId); setMode(me.roles.approver ? "review" : "edit"); })}>Finalize order</Btn>
+            me.roles.team && <Btn kind="primary" disabled={!orderLines.length} onClick={() => window.confirm(`Finalize ${name}? Mentors and boosters are told it is ready to approve.`) && void data.act(async () => void (await bom.finalizeOrder(orderId)), () => { data.setOrders((all) => all.map((o) => (o._id === orderId ? { ...o, finalizedAt: new Date().toISOString(), finalizedBy: { memberId: me.id, name: me.name, at: new Date().toISOString() } } : o))); setMode(me.roles.approver ? "review" : "edit"); })}>Finalize order</Btn>
           )}
         </div>
         <p className="bo-hint">{HINTS[mode]}</p>
@@ -112,7 +112,11 @@ export function Order({ data, orderId, bomName }: { data: BomData; orderId: stri
                 <span className="k-btn k-btn--small">Move to…</span>
                 <select value="" aria-label="Move the picked rows to another order" onChange={(e) => {
                   const target = otherOrders.find((o) => o._id === e.target.value);
-                  if (target) void data.act(async () => { await bom.moveLines(chosen.map((l) => l._id), target._id); selection.clear(); return `Moved ${chosen.length} to ${bom.orderName(target, projects)}.`; });
+                  if (target) {
+                    const ids = chosen.map((l) => l._id);
+                    void data.act(async () => { await bom.moveLines(ids.map(data.resolveId), target._id); return `Moved ${ids.length} to ${bom.orderName(target, projects)}.`; },
+                      () => { data.setLines((all) => all.filter((l) => !ids.includes(l._id))); selection.clear(); });
+                  }
                 }}>
                   <option value="">Move to…</option>
                   {otherOrders.map((o) => <option key={o._id} value={o._id}>{bom.orderName(o, projects)}</option>)}
@@ -120,7 +124,11 @@ export function Order({ data, orderId, bomName }: { data: BomData; orderId: stri
               </label>
             )}
             <Btn small kind="danger" disabled={chosen.some((l) => l.signatures.length > 0)} title={chosen.some((l) => l.signatures.length > 0) ? "Rows that are approved can't be removed" : undefined}
-              onClick={() => window.confirm(`Remove ${chosen.length} ${chosen.length === 1 ? "row" : "rows"}?`) && void data.act(async () => { for (const l of chosen) await bom.removeLine(l._id); selection.clear(); })}>Remove</Btn>
+              onClick={() => {
+                if (!window.confirm(`Remove ${chosen.length} ${chosen.length === 1 ? "row" : "rows"}?`)) return;
+                const ids = chosen.map((l) => l._id);
+                void data.act(async () => { for (const id of ids) await bom.removeLine(data.resolveId(id)); }, () => { data.setLines((all) => all.filter((l) => !ids.includes(l._id))); selection.clear(); });
+              }}>Remove</Btn>
             <Btn small onClick={selection.clear}>Clear</Btn>
           </div>
         )}
@@ -128,7 +136,11 @@ export function Order({ data, orderId, bomName }: { data: BomData; orderId: stri
           <div className="bo-pickbar">
             <strong>{chosen.length ? `${chosen.length} ${chosen.length === 1 ? "line" : "lines"} picked · ${bom.formatMoney(bom.totalCost(chosen))}` : finalized ? "Tick lines (shift-click or drag down the boxes), then approve them together." : "Approving starts once the order is finalized."}</strong>
             <Btn small disabled={!signable.size} onClick={() => selection.add([...signable])}>Pick all I can approve ({signable.size})</Btn>
-            {chosen.length > 0 && <Btn small kind="primary" onClick={() => void data.act(async () => { const r = await bom.signLines(chosen.map((l) => l._id)); selection.clear(); return `Approved ${r.signed.length} for ${bom.formatMoney(r.total)}.${r.skipped.length ? ` ${r.skipped.length} skipped: ${r.skipped[0].reason}` : ""}`; })}>Approve picked</Btn>}
+            {chosen.length > 0 && <Btn small kind="primary" onClick={() => {
+              const ids = chosen.map((l) => l._id);
+              void data.act(async () => { const r = await bom.signLines(ids.map(data.resolveId)); return `Approved ${r.signed.length} for ${bom.formatMoney(r.total)}.${r.skipped.length ? ` ${r.skipped.length} skipped: ${r.skipped[0].reason}` : ""}`; },
+                () => { data.setLines((all) => all.map((l) => (ids.includes(l._id) ? { ...l, signatures: [...l.signatures, { memberId: me.id, name: me.name, at: new Date().toISOString() }] } : l))); selection.clear(); });
+            }}>Approve picked</Btn>}
             {chosen.length > 0 && <Btn small onClick={selection.clear}>Clear</Btn>}
           </div>
         )}

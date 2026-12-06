@@ -15,7 +15,7 @@
 import { getRecord, money, text, wholeNumber, type Actor, type Ctx } from "./context";
 import { apiError, withId, type Doc } from "./env";
 import * as notify from "./notify";
-import { byLineOrder, isFinalized, nameKey } from "../../bom/rules";
+import { isFinalized, nameKey, numberLines } from "../../bom/rules";
 import { rolesFor } from "../roles";
 import { BADGES } from "../../config";
 
@@ -225,15 +225,11 @@ export async function addLines(ctx: Ctx, body: Doc) {
  */
 async function placeLines(ctx: Ctx, sectionId: string, ids: string[], afterLineId: string): Promise<Doc[]> {
   const all = await ctx.data.query(COLLECTION_LINES, { sectionId });
-  const moving = new Set(ids);
-  const others = byLineOrder(all.filter((l) => !moving.has(String(l._id))));
-  const added = ids.map((id) => all.find((l) => l._id === id)).filter((l): l is Doc => !!l);
-  // "^" puts them first, a line's id puts them after it, and anything else ("") puts them last.
-  const at = afterLineId && afterLineId !== "^" ? others.findIndex((l) => l._id === afterLineId) : -1;
-  const ordered = afterLineId === "^" ? [...added, ...others] : at === -1 ? [...others, ...added] : [...others.slice(0, at + 1), ...added, ...others.slice(at + 1)];
-  const numbered = ordered.map((l, i) => ({ ...l, sortOrder: i + 1 }));
-  const saved = await ctx.data.saveMany(COLLECTION_LINES, numbered.filter((l, i) => ordered[i].sortOrder !== i + 1));
-  return ids.map((id) => saved.find((l) => l._id === id) ?? all.find((l) => l._id === id)).filter((l): l is Doc => !!l);
+  const numbered = numberLines(all.map((l) => ({ ...l, _id: String(l._id) })), ids, afterLineId);
+  const byId = new Map(all.map((l) => [String(l._id), l]));
+  const changed = numbered.filter((l) => byId.get(String(l._id))?.sortOrder !== l.sortOrder);
+  const saved = await ctx.data.saveMany(COLLECTION_LINES, changed);
+  return ids.map((id) => saved.find((l) => l._id === id) ?? numbered.find((l) => l._id === id)).filter((l): l is Doc => !!l);
 }
 
 /** { lineId, afterLineId } -> { line }. Drags a line to a new place in its vendor box: after another line, "^" for the top, "" for the bottom. */

@@ -28,15 +28,42 @@ export interface RowContext {
   receive: (line: BomLine) => void;
 }
 
-/** Saves a changed (or new) line from the values in the boxes. Returns the saved line's id. */
-async function saveLine(ctx: RowContext, section: BomSection, fields: { _id?: string; name: string; link: string; vendorPartNumber?: string; unitCost: number; quantity: number; comments: string; afterLineId?: string }) {
-  let id = "";
-  await ctx.data.act(async () => {
-    const result = await bom.saveLine({ ...fields, vendorPartNumber: fields.vendorPartNumber ?? "", link: bom.fullLink(fields.link), sectionId: section._id });
-    id = result.line._id;
-    return result.signaturesCleared ? "Saved. The signatures were removed, so it needs approving again." : undefined;
-  });
-  return id;
+type LineFields = { name: string; link: string; unitCost: number; quantity: number; comments: string };
+
+/** Saves a changed line from the values in the boxes. The page shows the change first; the server catches up in the background. */
+function saveEdit(ctx: RowContext, line: BomLine, section: BomSection, fields: LineFields) {
+  const { data } = ctx;
+  const link = bom.fullLink(fields.link);
+  const buying = fields.name !== line.name || link !== line.link || fields.unitCost !== line.unitCost || fields.quantity !== line.quantity;
+  void data.act(
+    async () => {
+      const result = await bom.saveLine({ ...fields, link, vendorPartNumber: line.vendorPartNumber, _id: data.resolveId(line._id), sectionId: section._id });
+      return result.signaturesCleared ? "Saved. The signatures were removed, so it needs approving again." : undefined;
+    },
+    // Changing what is bought takes the approvals away, here as on the server.
+    () => data.setLines((all) => all.map((l) => (l._id === line._id ? { ...l, ...fields, link, signatures: buying ? [] : l.signatures } : l))),
+  );
+}
+
+/** Adds a new line after another (or at the end). It appears at once under a made-up id; returns that id. */
+function saveNew(ctx: RowContext, section: BomSection, fields: LineFields, afterLineId: string): string {
+  const { data } = ctx;
+  const fake = `new-${Math.random().toString(36).slice(2, 10)}`;
+  const link = bom.fullLink(fields.link);
+  const me = data.me;
+  const stamp = { memberId: me.id, name: me.name, at: new Date().toISOString() };
+  const temp: BomLine = { _id: fake, sectionId: section._id, vendorPartNumber: "", requestedBy: stamp, signatures: [], orderedAt: "", receivedQty: 0, receivedAt: "", receivedBy: null, inventoryItemId: "", ...fields, link };
+  void data.act(
+    async () => {
+      const result = await bom.saveLine({ ...fields, link, vendorPartNumber: "", sectionId: section._id, afterLineId: data.resolveId(afterLineId) });
+      data.learnId(fake, result.line._id);
+    },
+    () => data.setLines((all) => {
+      const box = all.filter((l) => l.sectionId === section._id);
+      return [...all.filter((l) => l.sectionId !== section._id), ...bom.numberLines([...box, temp], [fake], afterLineId)];
+    }),
+  );
+  return fake;
 }
 
 /** The row being dragged by its ⋮⋮, so the vendor box knows where it may be dropped (the same box only). */
@@ -54,7 +81,7 @@ export function LineRow({ line, section, row, ctx, onAddBelow, onMove, canUp, ca
   const [noting, setNoting] = useState(false);
   const { mode, data } = ctx;
   const frozen = !!line.orderedAt; // an ordered line can't be changed
-  const editable = mode === "edit" && !frozen;
+  const editable = mode === "edit" && !frozen && !line._id.startsWith("new-");
   const state = bom.lineState(line);
   const at = { box: section._id, row };
 
@@ -63,7 +90,7 @@ export function LineRow({ line, section, row, ctx, onAddBelow, onMove, canUp, ca
     const next = { name, link, unitCost, quantity, note, ...over };
     if (!next.name.trim()) { setName(line.name); return; } // a line keeps its name
     if (next.name === line.name && bom.fullLink(next.link) === line.link && next.unitCost === line.unitCost && next.quantity === line.quantity && next.note === line.comments) return;
-    void saveLine(ctx, section, { _id: line._id, name: next.name.trim(), link: next.link, unitCost: next.unitCost, quantity: next.quantity, comments: next.note });
+    saveEdit(ctx, line, section, { name: next.name.trim(), link: next.link, unitCost: next.unitCost, quantity: next.quantity, comments: next.note });
   };
   const picked = ctx.selected.has(line._id);
   const canApprove = ctx.signable.has(line._id);
@@ -133,7 +160,11 @@ export function LineRow({ line, section, row, ctx, onAddBelow, onMove, canUp, ca
         <div className="bo-c-chk">
           <label className={`bo-tick${orderReady && data.me.roles.approver ? "" : " is-off"}`} title={orderReady ? "" : "Needs the order total, Approval to Order and two approvals first"}>
             <input type="checkbox" checked={!!line.orderedAt} disabled={!data.me.roles.approver || !orderReady || line.receivedQty > 0}
-              onChange={(e) => void data.act(async () => void (await bom.setOrdered([line._id], e.target.checked)))} />
+              onChange={(e) => {
+                const ordered = e.target.checked;
+                void data.act(async () => void (await bom.setOrdered([data.resolveId(line._id)], ordered)),
+                  () => data.setLines((all) => all.map((l) => (l._id === line._id ? { ...l, orderedAt: ordered ? new Date().toISOString() : "" } : l))));
+              }} />
             Ordered
           </label>
           <label className={`bo-tick${line.orderedAt && left > 0 ? "" : " is-off"}`}>
@@ -152,7 +183,8 @@ export function LineRow({ line, section, row, ctx, onAddBelow, onMove, canUp, ca
       )}
       {mode === "review" && (
         <div className="bo-c-act">
-          {canApprove && <button type="button" className="k-btn k-btn--small k-btn--primary" onClick={() => void data.act(async () => { const r = await bom.signLines([line._id]); return r.skipped.length ? r.skipped[0].reason : undefined; })}>Approve</button>}
+          {canApprove && <button type="button" className="k-btn k-btn--small k-btn--primary" onClick={() => void data.act(async () => { const r = await bom.signLines([data.resolveId(line._id)]); return r.skipped.length ? r.skipped[0].reason : undefined; },
+                () => data.setLines((all) => all.map((l) => (l._id === line._id ? { ...l, signatures: [...l.signatures, { memberId: data.me.id, name: data.me.name, at: new Date().toISOString() }] } : l))))}>Approve</button>}
         </div>
       )}
       {mode === "edit" && (
@@ -171,14 +203,15 @@ export function LineRow({ line, section, row, ctx, onAddBelow, onMove, canUp, ca
                     Move to…
                     <select value="" onChange={(e) => {
                       const target = ctx.otherOrders.find((o) => o._id === e.target.value);
-                      if (target) void data.act(async () => { await bom.moveLines([line._id], target._id); return `Moved ${line.name} to ${bom.orderName(target, data.projects)}.`; });
+                      if (target) void data.act(async () => { await bom.moveLines([data.resolveId(line._id)], target._id); return `Moved ${line.name} to ${bom.orderName(target, data.projects)}.`; },
+                        () => data.setLines((all) => all.filter((l) => l._id !== line._id)));
                     }}>
                       <option value="">Choose an order</option>
                       {ctx.otherOrders.map((o) => <option key={o._id} value={o._id}>{bom.orderName(o, data.projects)}</option>)}
                     </select>
                   </label>
                 )}
-                {state === "draft" && <button type="button" role="menuitem" className="is-danger" onClick={() => void data.act(() => bom.removeLine(line._id))}>Remove item</button>}
+                {state === "draft" && <button type="button" role="menuitem" className="is-danger" onClick={() => void data.act(() => bom.removeLine(data.resolveId(line._id)), () => data.setLines((all) => all.filter((l) => l._id !== line._id)))}>Remove item</button>}
               </div>
             </details>
           )}
@@ -199,26 +232,25 @@ export function DraftRow({ section, row, afterLineId, ctx, onDone }: { section: 
   const [saving, setSaving] = useState(false);
   const at = { box: section._id, row };
 
-  const finish = async (more: boolean) => {
+  const finish = (more: boolean) => {
     if (saving) return;
     if (!name.trim()) { onDone("", false); return; }
     setSaving(true);
-    const id = await saveLine(ctx, section, { name: name.trim(), link, unitCost, quantity, comments: "", afterLineId });
-    onDone(id, more);
+    onDone(saveNew(ctx, section, { name: name.trim(), link, unitCost, quantity, comments: "" }, afterLineId), more);
   };
   /** Leaving the row (not just moving between its boxes) saves it. */
-  const leave = (e: React.FocusEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) void finish(false); };
+  const leave = (e: React.FocusEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) finish(false); };
 
   return (
     <div className="bo-row bo-row--edit bo-row--draft" onBlur={leave}>
       <span className="bo-handle" aria-hidden="true">+</span>
       <div className="bo-c-name">
         <NameInput value={name} onChange={setName} onCommit={() => undefined} suggestions={ctx.suggestions} at={{ ...at, col: "name" }} label="New item name" autoFocus across="link"
-          onPick={(s) => { setName(s.name); setLink((l) => l || s.link); setUnitCost((c) => c || s.unitCost); }} addBelow={() => void finish(true)} />
+          onPick={(s) => { setName(s.name); setLink((l) => l || s.link); setUnitCost((c) => c || s.unitCost); }} addBelow={() => finish(true)} />
         <LinkInput value={link} onChange={setLink} onCommit={() => undefined} at={{ ...at, col: "link" }} label="Link for the new item" across="each" />
       </div>
       <div className="bo-c-each"><span className="bo-lab">Each</span><NumberInput money value={unitCost} onCommit={setUnitCost} at={{ ...at, col: "each" }} label="Cost of one" across="qty" /></div>
-      <div className="bo-c-qty"><span className="bo-lab">Qty</span><NumberInput value={quantity} onCommit={setQuantity} at={{ ...at, col: "qty" }} label="Quantity" addBelow={() => void finish(true)} /></div>
+      <div className="bo-c-qty"><span className="bo-lab">Qty</span><NumberInput value={quantity} onCommit={setQuantity} at={{ ...at, col: "qty" }} label="Quantity" addBelow={() => finish(true)} /></div>
       <div className="bo-c-cost"><span className="bo-lab">Total</span><strong>{bom.formatMoney(bom.lineCost({ unitCost, quantity }))}</strong></div>
       <div className="bo-c-act" />
     </div>

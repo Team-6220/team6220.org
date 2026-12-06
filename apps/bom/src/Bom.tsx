@@ -7,7 +7,7 @@
 //   spending   what is asked for and what was paid
 // This file loads who is looking, the BOMs, orders, vendors and preferences, fills the shared menu (the BOM picker, the
 // list of orders, the counts) and draws the screen. Each screen is its own file.
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { auth, bom, ops, OpsError, type Bom as BomRecord, type BomLine, type BomOrder, type BomPlaceholder, type BomPreference, type BomSection, type BomVendor, type Me, type Project } from "@team6220/data";
 import { Btn, Note, PageHeader, Screen, frame } from "@team6220/ui";
 import { Arriving } from "./Arriving";
@@ -33,9 +33,25 @@ export interface BomData {
   sections: BomSection[];
   lines: BomLine[];
   reload: () => Promise<void>;
-  /** Runs a change, shows its error (or the words it returns), and reloads either way. */
-  act: (change: () => Promise<string | void>) => Promise<void>;
+  /**
+   * Sends a change to the server in the background, one at a time and in order. `apply` shows the change on the page
+   * straight away; when the last change is saved the page is quietly refreshed from the server, and if one fails the
+   * page goes back to what the server has and says why. The dot at the top shows saving / saved / couldn't save.
+   */
+  act: (change: () => Promise<string | void>, apply?: () => void) => Promise<void>;
+  /** The same, but the vendor list, preferences and projects are refreshed too (for the Vendor preferences screen). */
+  actAll: (change: () => Promise<string | void>) => Promise<void>;
   say: (text: string, tone?: "ok" | "bad") => void;
+  setOrders: Dispatch<SetStateAction<BomOrder[]>>;
+  setSections: Dispatch<SetStateAction<BomSection[]>>;
+  setLines: Dispatch<SetStateAction<BomLine[]>>;
+  setPlaceholders: Dispatch<SetStateAction<BomPlaceholder[]>>;
+  /** A row added a moment ago has a made-up id until the server answers; this turns it into the real one once it is known. */
+  resolveId: (id: string) => string;
+  /** One key that stays the same for a row while its made-up id becomes the real one, so typing in it isn't interrupted. */
+  keyOf: (id: string) => string;
+  /** Remember which real id a made-up one became. */
+  learnId: (madeUp: string, real: string) => void;
 }
 
 const BOM_KEY = "team6220.bom.bom";
@@ -88,22 +104,73 @@ function Loaded({ me, screen }: { me: Me; screen: BomScreen }) {
   const [message, setMessage] = useState<{ text: string; tone: "ok" | "bad" } | null>(null);
   const say = useCallback((text: string, tone: "ok" | "bad" = "ok") => setMessage(text ? { text, tone } : null), []);
 
-  /** Everything again: the BOMs, the chosen one's orders, boxes and lines, and the lists that go with them. */
-  const reload = useCallback(async () => {
-    const [allBoms, allVendors, allPreferences, allProjects] = await Promise.all([bom.listBoms(), bom.listVendors(), bom.listPreferences(), ops.listProjects()]);
+  /** The BOM on screen again (its orders, boxes, lines and placeholders); with `everything`, the lists around it too. */
+  const load = useCallback(async (everything: boolean) => {
+    const [allBoms, extras] = await Promise.all([
+      bom.listBoms(),
+      everything ? Promise.all([bom.listVendors(), bom.listPreferences(), ops.listProjects()]) : Promise.resolve(null),
+    ]);
     const wanted = allBoms.find((b) => b._id === bomId) ?? allBoms.find((b) => b._id === remembered()) ?? allBoms.find((b) => b.status === "open") ?? allBoms[0];
-    const loaded = wanted ? await bom.loadBom(wanted._id) : { orders: [], sections: [], lines: [] };
-    const waiting = wanted ? await bom.listPlaceholders(wanted._id) : [];
+    const [loaded, waiting] = wanted ? await Promise.all([bom.loadBom(wanted._id), bom.listPlaceholders(wanted._id)]) : [{ orders: [], sections: [], lines: [] }, []];
     setBoms(allBoms);
-    setVendors(allVendors);
-    setPreferences(allPreferences);
-    setProjects(allProjects);
+    if (extras) {
+      setVendors(extras[0]);
+      setPreferences(extras[1]);
+      setProjects(extras[2]);
+    }
     setBomId(wanted?._id ?? "");
     setOrders(loaded.orders);
     setSections(loaded.sections);
     setLines(loaded.lines);
     setPlaceholders(waiting);
   }, [bomId]);
+  const reload = useCallback(() => load(true), [load]);
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
+  // Changes go to the server one at a time, in order, in the background. The page shows them first.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const outstanding = useRef(0);
+  const [busy, setBusy] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const madeUp = useRef(new Map<string, string>());
+  const realToMadeUp = useRef(new Map<string, string>());
+  const resolveId = useCallback((id: string) => madeUp.current.get(id) ?? id, []);
+  const keyOf = useCallback((id: string) => realToMadeUp.current.get(id) ?? id, []);
+  const learnId = useCallback((fake: string, real: string) => { madeUp.current.set(fake, real); realToMadeUp.current.set(real, fake); }, []);
+
+  const send = useCallback((change: () => Promise<string | void>, apply: (() => void) | undefined, everything: boolean) => {
+    apply?.();
+    outstanding.current += 1;
+    setBusy(outstanding.current);
+    const run = async () => {
+      let ok = true;
+      try {
+        const text = await change();
+        say(text || "");
+        setFailed(false);
+      } catch (err) {
+        ok = false;
+        say(err instanceof OpsError || err instanceof Error ? err.message : "That didn't work. Try again.", "bad");
+        setFailed(true);
+      }
+      outstanding.current -= 1;
+      setBusy(outstanding.current);
+      // Once the last one is saved (or one failed) the page quietly takes what the server has.
+      if (!ok || outstanding.current === 0) await loadRef.current(everything).catch(() => undefined);
+    };
+    queue.current = queue.current.then(run);
+    return queue.current;
+  }, [say]);
+  const act = useCallback((change: () => Promise<string | void>, apply?: () => void) => send(change, apply, false), [send]);
+  const actAll = useCallback((change: () => Promise<string | void>) => send(change, undefined, true), [send]);
+
+  // Leaving while something is still being saved asks first.
+  useEffect(() => {
+    const ask = (e: BeforeUnloadEvent) => { if (outstanding.current > 0) { e.preventDefault(); e.returnValue = ""; } };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, []);
 
   useEffect(() => {
     reload().then(async () => {
@@ -123,16 +190,6 @@ function Loaded({ me, screen }: { me: Me; screen: BomScreen }) {
       setReady(true);
     }, (err) => setError(err instanceof Error ? err.message : "We couldn't load the BOM."));
   }, []); // once; later loads come from act()
-
-  const act = useCallback(async (change: () => Promise<string | void>) => {
-    try {
-      const text = await change();
-      say(text || "");
-    } catch (err) {
-      say(err instanceof OpsError || err instanceof Error ? err.message : "That didn't work. Try again.", "bad");
-    }
-    await reload().catch(() => undefined);
-  }, [reload, say]);
 
   const chooseBom = useCallback((id: string) => {
     remember(id);
@@ -173,10 +230,15 @@ function Loaded({ me, screen }: { me: Me; screen: BomScreen }) {
   if (error) return <Screen><PageHeader title="BOM" /><Note tone="bad">{error}</Note></Screen>;
   if (!ready) return <Screen><p className="k-hint" role="status">Loading…</p></Screen>;
 
-  const data: BomData = { me, boms, bomId, orders, projects, vendors, preferences, placeholders, sections, lines, reload, act, say };
+  const data: BomData = { me, boms, bomId, orders, projects, vendors, preferences, placeholders, sections, lines, reload, act, actAll, say, setOrders, setSections, setLines, setPlaceholders, resolveId, keyOf, learnId };
   const notice = ops.demoNotice();
   return (
     <>
+      <div className={`bo-sync ${failed ? "is-bad" : busy ? "is-busy" : "is-ok"}`} role="status" aria-live="polite">
+        <span className="bo-dot" aria-hidden="true" />
+        {failed ? "Couldn't save the last change" : busy ? "Saving…" : "All changes saved"}
+        {failed && <button type="button" className="bo-linkbtn" onClick={() => void load(true).then(() => setFailed(false))}>Reload</button>}
+      </div>
       {notice && <div className="bo-demo"><Note tone="blue">{notice}</Note></div>}
       {message && <div className="bo-message"><Note tone={message.tone === "bad" ? "bad" : "ok"}>{message.text}</Note></div>}
       {pageFor(screen, data, orderId, chosen)}
