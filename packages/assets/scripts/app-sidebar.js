@@ -94,10 +94,13 @@
   function isExternal(url) { return /^https?:\/\//.test(url) && !/^https:\/\/(www\.)?team6220\.org\/apps/.test(url); }
 
   // ---------------------------------------------------------------- the page API
-  var hooks = { navigate: null, search: [], actions: {}, context: null, counts: {} };
+  var hooks = { navigate: null, search: [], actions: {}, context: null, counts: {}, extra: {} };
   var api = (window.team6220Frame = window.team6220Frame || {});
   api.setContext = function (c) { hooks.context = c || null; render(); };
   api.setCount = function (view, text) { hooks.counts[view] = text == null ? "" : String(text); render(); };
+  // An app adds items to one of its menu sections while it runs, for example BOM's list of orders:
+  // [{ name, icon, view, query: "?o=ID", on: true|false }]. The page the item opens is the app's address + "/" + view + query.
+  api.setItems = function (section, list) { hooks.extra[section] = list || []; render(); };
   api.onNavigate = function (fn) { hooks.navigate = fn; };
   api.addSearch = function (fn) { hooks.search.push(fn); };
   api.on = function (action, fn) { hooks.actions[action] = fn; };
@@ -137,8 +140,11 @@
     var rest = cleanPath(location.pathname).slice(cleanPath(app.href).length).replace(/^\//, "");
     return rest.split("/")[0];
   }
+  function sectionItems(s) { return s.items.concat(hooks.extra[s.label] || []); }
+  function itemHref(app, it) { return viewHref(app, it.view) + (it.query || ""); }
+  function itemOn(it, view) { return it.on !== undefined ? !!it.on : it.view === view; }
   function items(app) {
-    return (app.sections || []).reduce(function (all, s) { return all.concat(s.items); }, []);
+    return (app.sections || []).reduce(function (all, s) { return all.concat(sectionItems(s)); }, []);
   }
   function visibleApps() {
     var hid = prefs.hidden || [];
@@ -177,20 +183,20 @@
   }
 
   // ---------------------------------------------------------------- navigation
-  function go(app, view, ev) {
+  function go(app, view, ev, query) {
     if (ev && (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button === 1)) return; // new tab: let the link do it
     if (app === currentApp() && hooks.navigate) {
       if (ev) ev.preventDefault();
       if (hooks.navigate(view) === true) {
-        history.pushState(null, "", viewHref(app, view));
+        history.pushState(null, "", viewHref(app, view) + (query || ""));
         closeAll();
         return;
       }
     }
     if (ev) ev.preventDefault();
-    location.assign(viewHref(app, view));
+    location.assign(viewHref(app, view) + (query || ""));
   }
-  function goItem(item, ev) { go(currentApp(), item.view, ev); }
+  function goItem(item, ev) { go(currentApp(), item.view, ev, item.query); }
   function closeAll() {
     state.pinsOpen = state.menuOpen = state.searchOpen = false;
     state.ctx = state.sheet = null;
@@ -325,9 +331,9 @@
     var body = el("div", { class: "tf-panel-body" });
     (app.sections || []).forEach(function (s) {
       if (s.label) body.appendChild(el("p", { class: "tf-label" }, [s.label]));
-      s.items.forEach(function (it) {
-        var on = it.view === view;
-        var a = el("a", { class: "tf-item" + (on ? " is-on" : ""), href: viewHref(app, it.view), "aria-current": on ? "page" : null,
+      sectionItems(s).forEach(function (it) {
+        var on = itemOn(it, view);
+        var a = el("a", { class: "tf-item" + (on ? " is-on" : ""), href: itemHref(app, it), "aria-current": on ? "page" : null,
           onClick: function (e) { goItem(it, e); },
           onContextmenu: function (e) { e.preventDefault(); state.ctx = it.view; render(); } }, [
           ic(it.icon), el("span", { class: "tf-item-name" }, [it.name]),
@@ -527,7 +533,7 @@
     return header;
   }
   function phoneBar(app) {
-    var all = items(app);
+    var all = (app.sections || []).reduce(function (list, s) { return list.concat(s.items); }, []); // not the dynamic ones (BOM's orders): too many for a bar
     if (!all.length) return null;
     var view = currentView(app);
     var many = all.length > 5;
@@ -547,8 +553,8 @@
       var view = currentView(app);
       (app.sections || []).forEach(function (s) {
         if (s.label) box.appendChild(el("p", { class: "tf-label" }, [s.label]));
-        s.items.forEach(function (it) {
-          box.appendChild(el("a", { class: "tf-item" + (it.view === view ? " is-on" : ""), href: viewHref(app, it.view), onClick: function (e) { goItem(it, e); } },
+        sectionItems(s).forEach(function (it) {
+          box.appendChild(el("a", { class: "tf-item" + (itemOn(it, view) ? " is-on" : ""), href: itemHref(app, it), onClick: function (e) { goItem(it, e); } },
             [ic(it.icon), el("span", { class: "tf-item-name" }, [it.name]), hooks.counts[it.view] ? el("span", { class: "tf-count" }, [hooks.counts[it.view]]) : null]));
         });
       });

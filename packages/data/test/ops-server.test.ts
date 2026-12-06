@@ -32,7 +32,8 @@ describe("each request stays inside Wix's 20 calls", () => {
     const bom = (await s.post({ action: "saveBom", token: lead, bom: { name: "2027" } })).bom;
     const order = await s.post({ action: "createOrder", token: lead, order: { bomId: bom._id } });
     expect(s.calls.length).toBeLessThanOrEqual(CALLS_PER_REQUEST);
-    const sectionId = order.sections[0]._id;
+    const sectionId = (await s.post({ action: "addSection", token: member, orderId: order.order._id, vendor: "Amazon" })).section._id;
+    await s.post({ action: "finalizeOrder", token: member, orderId: order.order._id });
     const lines = Array.from({ length: count }, (_, i) => ({ name: `Part ${i}`, unitCost: 2.5, quantity: 2 }));
     const ids: string[] = [];
     for (let at = 0; at < count; at += 100) {
@@ -48,7 +49,8 @@ describe("each request stays inside Wix's 20 calls", () => {
     const answer = await s.post({ action: "signLines", token: mentor, lineIds: ids });
     expect(answer).toMatchObject({ ok: true, total: 1000 });
     expect(answer.signed).toHaveLength(200);
-    expect(s.calls.length).toBeLessThanOrEqual(4);
+    // The lines, their boxes and orders (to check the order is finalized), then the saves and the notification.
+    expect(s.calls.length).toBeLessThanOrEqual(6);
   });
 
   it("signs a line listed twice only once", async () => {
@@ -64,11 +66,12 @@ describe("each request stays inside Wix's 20 calls", () => {
     await s.post({ action: "signLines", token: mentor, lineIds: ids });
     await s.post({ action: "signLines", token: booster, lineIds: ids });
     await s.post({ action: "approveSection", token: mentor, sectionId });
-    const ordered = await s.post({ action: "markOrdered", token: mentor, sectionId, orderDate: "2027-01-12", finalTotal: 1100 });
-    expect(ordered).toMatchObject({ ok: true, notReady: 0 });
-    expect(ordered.ordered).toHaveLength(200);
-    // 6 for the order, plus 2 for the notification (the people, then the inbox rows), sent as one for the requester.
-    expect(s.calls.length).toBeLessThanOrEqual(8);
+    await s.post({ action: "setTotal", token: mentor, sectionId, finalTotal: 1100, orderDate: "2027-01-12" });
+    const ordered = await s.post({ action: "setOrdered", token: mentor, lineIds: ids, ordered: true });
+    expect(ordered.ok).toBe(true);
+    expect(ordered.lines).toHaveLength(200);
+    // The lines and boxes, saved in batches, plus 2 for the notification (the people, then the inbox rows), sent as one for the requester.
+    expect(s.calls.length).toBeLessThanOrEqual(12);
     const received = await s.post({ action: "receiveLines", token: member, items: ids.map((lineId) => ({ lineId, quantity: 2 })) });
     expect(received.lines).toHaveLength(200);
     expect(s.calls.length).toBeLessThanOrEqual(8);
@@ -80,7 +83,8 @@ describe("each request stays inside Wix's 20 calls", () => {
     await s.post({ action: "signLines", token: mentor, lineIds: ids });
     await s.post({ action: "signLines", token: booster, lineIds: ids });
     await s.post({ action: "approveSection", token: mentor, sectionId });
-    await s.post({ action: "markOrdered", token: mentor, sectionId, orderDate: "2027-01-12", finalTotal: 12 });
+    await s.post({ action: "setTotal", token: mentor, sectionId, finalTotal: 12, orderDate: "2027-01-12" });
+    await s.post({ action: "setOrdered", token: mentor, lineIds: ids, ordered: true });
     s.rows("inventory_parts").push({ _id: "PT-1", quantity: 10, version: 3 });
     const answer = await s.post({ action: "receiveLines", apiKey: APOLLO_KEY, items: ids.map((lineId) => ({ lineId, quantity: 2, inventoryItemId: "PT-1", addToInventory: true })) });
     expect(answer.ok).toBe(true);

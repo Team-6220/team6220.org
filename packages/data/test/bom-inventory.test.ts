@@ -71,8 +71,8 @@ describe("what the dashboard and project pages ask the BOM", () => {
     const [first] = await bom.listBoms();
     const [project] = await ops.listProjects();
     const order = await bom.createOrder({ bomId: first._id, projectId: project._id });
-    const detail = (await bom.getOrder(order._id))!;
-    await bom.saveLine({ sectionId: detail.sections[0].section._id, name: "Bearing", link: "", vendorPartNumber: "", unitCost: 2.5, quantity: 4, comments: "" });
+    const box = await bom.addSection(order._id, "Amazon");
+    await bom.saveLine({ sectionId: box._id, name: "Bearing", link: "", vendorPartNumber: "", unitCost: 2.5, quantity: 4, comments: "" });
     expect((await bom.spendingByProject()).get(project._id)).toEqual({ requested: 10, paid: 0 });
   });
 });

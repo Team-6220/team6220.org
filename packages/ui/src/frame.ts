@@ -44,6 +44,8 @@ interface FrameApi {
   openSearch(): void;
   setContext(c: FrameContext | null): void;
   setCount(view: string, text: string | number | null): void;
+  /** Adds items to one of the app's menu sections while the app runs (BOM's list of orders). `query` is added to the address, `on` says which one is open. */
+  setItems(section: string, items: { name: string; icon: string; view: string; query?: string; on?: boolean }[]): void;
   onNavigate(fn: (view: string) => boolean): void;
   addSearch(fn: (q: string) => { group: string; label: string; meta?: string; href: string }[]): void;
   on(action: string, fn: (e: KeyboardEvent) => boolean | void): void;

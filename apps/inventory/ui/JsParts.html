@@ -19,6 +19,12 @@ function emptyPartsFilter() {
   return { q: '', categoryIds: [], tagIds: [], tagMode: 'any', locationIds: [], supplierIds: [], lowStock: false, needsCheck: false };
 }
 
+/** team6220.org: "Add to BOM" is new. A link that asks the BOM for more of a part: it waits there as a placeholder until someone picks its vendor. */
+function bomLink(name, quantity, cls) {
+  return el('a', { class: cls, href: '/apps/bom?add=' + encodeURIComponent(name) + '&qty=' + quantity, target: '_blank', rel: 'noopener',
+    title: 'Ask for ' + quantity + ' more on the BOM. It waits there until someone picks the vendor.', text: 'Add to BOM' });
+}
+
 function isLowStock(key, rec) {
   return rec.lowStockThreshold !== null && rec.lowStockThreshold !== undefined && rec.lowStockThreshold !== '' &&
     App.qty.display(key, rec) <= rec.lowStockThreshold;
@@ -470,10 +476,14 @@ const PartsView = {
       const list = el('div', { class: 'low-list' });
       items.slice(0, 6).forEach(function (p) {
         const q = App.qty.display('parts', p);
-        list.appendChild(el('button', { class: 'low-item', type: 'button', onClick: function () { self.openEditor(App.get('parts', p.id)); } },
-          el('span', { class: 'low-name', text: p.name }),
-          el('span', { class: 'low-qty num' + (q === 0 ? ' zero' : ''), text: fmtQty(q) + ' / ' + p.lowStockThreshold }),
-          el('span', { class: 'low-loc', text: App.locationLabel(p.locationId) || 'No location' })));
+        // Enough to get back up to twice the warning level.
+        const want = Math.max(1, 2 * p.lowStockThreshold - q);
+        list.appendChild(el('div', { class: 'low-card' },
+          el('button', { class: 'low-item', type: 'button', onClick: function () { self.openEditor(App.get('parts', p.id)); } },
+            el('span', { class: 'low-name', text: p.name }),
+            el('span', { class: 'low-qty num' + (q === 0 ? ' zero' : ''), text: fmtQty(q) + ' / ' + p.lowStockThreshold }),
+            el('span', { class: 'low-loc', text: App.locationLabel(p.locationId) || 'No location' })),
+          bomLink(p.name, want, 'low-bom')));
       });
       panel.appendChild(list);
       panel.appendChild(el('div', { class: 'low-foot' }, el('button', { class: 'link-btn', type: 'button',
@@ -677,6 +687,7 @@ const PartsView = {
     const save = el('button', { class: 'btn primary', type: 'button', text: isNew ? 'Add part' : 'Save changes' });
     const foot = [];
     if (!isNew) foot.push(el('button', { class: 'btn danger', type: 'button', onClick: function () { self.archive(rec, m); } }, icon('archive'), el('span', { class: 'label', text: 'Archive' })));
+    if (!isNew) foot.push(bomLink(rec.name, 1, 'btn ghost'));
     foot.push(el('div', { class: 'spacer' }),
       el('button', { class: 'btn ghost', type: 'button', text: 'Cancel', onClick: function () { m.close(); } }),
       save);

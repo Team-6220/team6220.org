@@ -381,3 +381,83 @@ test.describe("inventory ?demo= modes (mock build)", () => {
     expect(collected.errors).toEqual([]);
   });
 });
+
+test.describe("bom ?demo= modes (mock build)", () => {
+  test("a lead sends a placeholder to its preferred vendor, and types a new item with a suggestion taken by Tab", async ({ page, collected }) => {
+    await page.goto("apps/bom/order?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Order 1" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Placeholders/ })).toBeVisible();
+    await expect(page.getByText("✓ Preferred vendor for electrical connectors")).toBeVisible();
+    await page.getByRole("button", { name: "Approve", exact: true }).first().click();
+    await expect(page.getByText("Sent Anderson connectors, 10 pack to Amazon.")).toBeVisible();
+
+    await page.getByRole("button", { name: "Add an item to McMaster-Carr" }).click();
+    const name = page.getByRole("textbox", { name: "New item name" });
+    await name.fill("safety wo");
+    await expect(page.getByRole("option", { name: /Safety work gloves, 12 pairs/ })).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(name).toHaveValue("Safety work gloves, 12 pairs");
+    // Tab took the suggestion and went on to the next box, like a spreadsheet.
+    await expect(page.getByRole("textbox", { name: "Link for the new item" })).toBeFocused();
+    // Inside the box the whole link shows; once you leave it, it shows without https://www.
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("textbox", { name: "Link for the new item" })).toHaveValue("amazon.com/dp/EXAMPLE1");
+    for (let i = 0; i < 3; i++) await page.keyboard.press("Enter");
+    await expect(page.getByRole("textbox", { name: "Item name" }).filter({ hasText: "" })).not.toHaveCount(0);
+    await expect(page.locator(".bo-box").nth(2).locator(".bo-row")).toHaveCount(4); // two old rows, the new one, and the next empty one
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("clicking a row's empty space picks it, the line between rows adds an item there, and ⋮⋮ drags a row", async ({ page, collected }) => {
+    await page.goto("apps/bom/order?demo=lead");
+    await settle(page);
+    const rev = page.locator(".bo-box").nth(1);
+    const names = () => rev.locator(".bo-row .bo-in[aria-label='Item name']").evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+    // Empty space (the Cost column) picks the row; the bar appears.
+    await rev.locator(".bo-row").first().locator(".bo-c-cost").click();
+    await expect(page.getByText(/^1 row picked/)).toBeVisible();
+    // The thin line under the first row adds an item right there.
+    await rev.getByRole("button", { name: "Add an item here" }).nth(1).click();
+    await page.getByRole("textbox", { name: "New item name" }).fill("Between rows");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("Enter"); // name, link, cost, then the quantity saves it
+    await expect.poll(names).toEqual(["NEO Vortex brushless motor", "Between rows", "SPARK Flex motor controller", "MAXSpline shaft, 12 in"]);
+    // Dragging the last row's handle onto the first row's top edge moves it to the top.
+    const handle = rev.locator(".bo-row").last().locator(".bo-drag");
+    const first = rev.locator(".bo-row").first();
+    const box = await first.boundingBox();
+    await handle.dragTo(first, { targetPosition: { x: 40, y: Math.max(2, (box?.height ?? 40) / 4) } });
+    await expect.poll(names).toEqual(["MAXSpline shaft, 12 in", "NEO Vortex brushless motor", "Between rows", "SPARK Flex motor controller"]);
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("a mentor approves in Review, and the lists show what waits for them and what is on its way", async ({ page, collected }) => {
+    await page.goto("apps/bom/sign?demo=mentor");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Needs my signature" })).toBeVisible();
+    await page.getByRole("button", { name: /^Sign selected/ }).isDisabled();
+    await page.goto("apps/bom/arriving?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Waiting to arrive" })).toBeVisible();
+    await page.getByRole("button", { name: "Received" }).first().click();
+    await expect(page.getByRole("dialog", { name: /Received/ })).toBeVisible();
+    await page.getByRole("combobox").selectOption("none");
+    await page.getByRole("dialog").getByRole("button", { name: "Received" }).click();
+    await expect(page.getByText(/Not tracked in Inventory/)).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("leads keep the vendor list and preferences", async ({ page, collected }) => {
+    await page.goto("apps/bom/prefs?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Vendor preferences" })).toBeVisible();
+    const names = page.locator(".bo-vlist input[aria-label='Vendor name']");
+    await expect(names).toHaveCount(7);
+    await expect(names.last()).toHaveValue("CTR Electronics");
+    await page.getByLabel("New vendor name").fill("Mouser");
+    await page.getByRole("button", { name: "Add vendor" }).click();
+    await expect(names).toHaveCount(8);
+    await expect(names.last()).toHaveValue("Mouser");
+    expect(collected.errors).toEqual([]);
+  });
+});

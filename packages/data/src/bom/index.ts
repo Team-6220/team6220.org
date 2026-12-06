@@ -11,13 +11,21 @@ import "./mock"; // registers the demo data and demo rules (only used in demo mo
 import * as stock from "../inventory/stock";
 import { callOps, store } from "../ops";
 import type { Me } from "../ops/types";
-import { bySortOrder, cantSign, totalCost } from "./rules";
+import { bySortOrder, byLineOrder, cantSign, itemSuggestions, totalCost, vendorHistory, type ItemSuggestion } from "./rules";
 import type { ImportedOrder } from "./import";
-import type { Bom, Line, LineInput, Order, OrderDetail, Section, SignResult } from "./types";
+import type { Bom, Line, LineInput, Order, OrderDetail, Placeholder, Preference, Section, SignResult, Vendor } from "./types";
 
 /** Every BOM, newest season first. */
 export async function listBoms(): Promise<Bom[]> {
   return (await store().list<Bom>("bom_boms")).sort((a, b) => b.season.localeCompare(a.season) || a.name.localeCompare(b.name));
+}
+
+/** Everything in one BOM at once (its orders, their vendor boxes and lines), for the lists that run across orders. */
+export async function loadBom(bomId: string): Promise<{ orders: Order[]; sections: Section[]; lines: Line[] }> {
+  const [allOrders, allSections, allLines] = await Promise.all([store().list<Order>("bom_orders"), store().list<Section>("bom_sections"), store().list<Line>("bom_lines")]);
+  const orders = allOrders.filter((o) => o.bomId === bomId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const sections = allSections.filter((s) => orders.some((o) => o._id === s.orderId)).sort(bySortOrder);
+  return { orders, sections, lines: byLineOrder(allLines.filter((l) => sections.some((s) => s._id === l.sectionId))) };
 }
 
 /** The orders of one BOM, oldest first. */
@@ -40,7 +48,7 @@ export async function getOrder(orderId: string): Promise<OrderDetail | null> {
     sections: sections
       .filter((s) => s.orderId === orderId)
       .sort(bySortOrder)
-      .map((section) => ({ section, lines: lines.filter((l) => l.sectionId === section._id) })),
+      .map((section) => ({ section, lines: byLineOrder(lines.filter((l) => l.sectionId === section._id)) })),
   };
 }
 
@@ -56,22 +64,115 @@ export async function createOrder(order: { bomId: string; projectId?: string; cu
   return (await callOps<{ order: Order }>("createOrder", { order })).order;
 }
 
-/** Team members. */
-export async function addSection(orderId: string, vendor: string): Promise<Section> {
+/** Team members. Leave the vendor out for "other": an Untitled vendor box to rename on the page. */
+export async function addSection(orderId: string, vendor?: string): Promise<Section> {
   return (await callOps<{ section: Section }>("addSection", { orderId, vendor })).section;
+}
+
+/** Team members. Names a vendor box; not once something in it is ordered. */
+export async function renameSection(sectionId: string, vendor: string): Promise<Section> {
+  return (await callOps<{ section: Section }>("renameSection", { sectionId, vendor })).section;
+}
+
+/** Team members. Takes away an empty vendor box. */
+export async function removeSection(sectionId: string): Promise<void> {
+  await callOps("removeSection", { sectionId });
+}
+
+/** Team members. The people who built the order say it is ready for Mentors and Boosters to sign. */
+export async function finalizeOrder(orderId: string): Promise<Order> {
+  return (await callOps<{ order: Order }>("finalizeOrder", { orderId })).order;
+}
+
+/** The person who finalized it, or a lead. Back to editing, as long as nothing is ordered. */
+export async function reopenOrder(orderId: string): Promise<Order> {
+  return (await callOps<{ order: Order }>("reopenOrder", { orderId })).order;
+}
+
+/** Team members. Drags a row to a new place in its vendor box: after another row, "^" for the top, "" for the bottom. */
+export async function reorderLine(lineId: string, afterLineId: string): Promise<Line> {
+  return (await callOps<{ line: Line }>("reorderLine", { lineId, afterLineId })).line;
+}
+
+/** Team members. Moves lines that aren't ordered to another order (into its box for the same vendor). */
+export async function moveLines(lineIds: string[], orderId: string): Promise<Line[]> {
+  return (await callOps<{ lines: Line[] }>("moveLines", { lineIds, orderId })).lines;
 }
 
 /**
  * Team members. Adds a line, or changes one that isn't ordered yet. Changing the item, link, cost or quantity
  * of a signed line removes its signatures; `signaturesCleared` says when that happened.
  */
-export async function saveLine(line: LineInput): Promise<{ line: Line; signaturesCleared: boolean }> {
+export async function saveLine(line: LineInput & { afterLineId?: string }): Promise<{ line: Line; signaturesCleared: boolean }> {
   return callOps("saveLine", { line });
 }
 
 /** Team members. Adds many new lines to one vendor section at once (pasted rows). All or nothing. */
-export async function addLines(sectionId: string, lines: Omit<LineInput, "sectionId" | "_id">[]): Promise<Line[]> {
-  return (await callOps<{ lines: Line[] }>("addLines", { sectionId, lines })).lines;
+export async function addLines(sectionId: string, lines: Omit<LineInput, "sectionId" | "_id">[], afterLineId = ""): Promise<Line[]> {
+  return (await callOps<{ lines: Line[] }>("addLines", { sectionId, lines, afterLineId })).lines;
+}
+
+// ----- placeholders, vendors and preferences -----
+
+/** What was asked for and isn't sent to a vendor yet, oldest first. */
+export async function listPlaceholders(bomId: string): Promise<Placeholder[]> {
+  return (await store().list<Placeholder>("bom_placeholders")).filter((p) => p.bomId === bomId).sort((a, b) => String(a._createdDate ?? "").localeCompare(String(b._createdDate ?? "")));
+}
+
+export type PlaceholderInput = { name: string; quantity?: number; link?: string; unitCost?: number; note?: string; itemType?: string; source?: Placeholder["source"]; sourceNote?: string; bomId?: string };
+
+/** Team members, and Apollo. Asking for something already waiting adds to its quantity (`merged`). */
+export async function addPlaceholder(input: PlaceholderInput): Promise<{ placeholder: Placeholder; merged: boolean }> {
+  return callOps("addPlaceholder", input);
+}
+
+/** Team members. Fixes the details before approving. */
+export async function savePlaceholder(placeholder: Pick<Placeholder, "_id" | "name" | "link" | "quantity" | "unitCost" | "note" | "itemType">): Promise<Placeholder> {
+  return (await callOps<{ placeholder: Placeholder }>("savePlaceholder", { placeholder })).placeholder;
+}
+
+export async function removePlaceholder(placeholderId: string): Promise<void> {
+  await callOps("removePlaceholder", { placeholderId });
+}
+
+/** Team members. Sends it to a vendor's box in an order as a new line. */
+export async function approvePlaceholder(placeholderId: string, orderId: string, vendor: string): Promise<{ line: Line; section: Section }> {
+  return callOps("approvePlaceholder", { placeholderId, orderId, vendor });
+}
+
+/** The suppliers, in the order they were added. */
+export async function listVendors(): Promise<Vendor[]> {
+  return (await store().list<Vendor>("bom_vendors")).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+}
+
+/** Leads. */
+export async function saveVendor(vendor: { _id?: string; name: string; icon?: string }): Promise<Vendor> {
+  return (await callOps<{ vendor: Vendor }>("saveVendor", { vendor })).vendor;
+}
+
+export async function removeVendor(vendorId: string): Promise<void> {
+  await callOps("removeVendor", { vendorId });
+}
+
+/** Where things usually go: item types first, then specific items. */
+export async function listPreferences(): Promise<Preference[]> {
+  return (await store().list<Preference>("bom_preferences")).sort((a, b) => a.key.localeCompare(b.key));
+}
+
+/** Leads. */
+export async function savePreference(preference: { _id?: string; kind: Preference["kind"]; key: string; vendor: string }): Promise<Preference> {
+  return (await callOps<{ preference: Preference }>("savePreference", { preference })).preference;
+}
+
+export async function removePreference(preferenceId: string): Promise<void> {
+  await callOps("removePreference", { preferenceId });
+}
+
+/** Everything ever bought, for suggestions while typing an item name and for "Suggested from old orders". */
+export async function itemHistory(): Promise<{ suggestions: ItemSuggestion[]; vendors: { name: string; vendor: string; times: number }[] }> {
+  const [lines, sections] = await Promise.all([store().list<Line>("bom_lines"), store().list<Section>("bom_sections")]);
+  const vendorOf = (sectionId: string) => sections.find((s) => s._id === sectionId)?.vendor ?? "";
+  return { suggestions: itemSuggestions(lines, vendorOf), vendors: vendorHistory(lines, vendorOf) };
 }
 
 /** Team members, and only for a line nobody has signed. */
@@ -94,14 +195,14 @@ export async function approveSection(sectionId: string): Promise<Section> {
   return (await callOps<{ section: Section }>("approveSection", { sectionId })).section;
 }
 
-/** Mentors and Boosters. Marks the fully signed lines of a section as ordered and records what was paid. */
-export async function markOrdered(args: {
-  sectionId: string;
-  orderDate: string;
-  finalTotal: number;
-  expectedArrival?: string;
-}): Promise<{ section: Section; ordered: Line[]; notReady: number }> {
-  return callOps("markOrdered", args);
+/** Mentors and Boosters. The store's order total for a vendor box, with tax and shipping. Lines can be ticked Ordered after this. */
+export async function setTotal(args: { sectionId: string; finalTotal: number; orderDate?: string; expectedArrival?: string }): Promise<Section> {
+  return (await callOps<{ section: Section }>("setTotal", args)).section;
+}
+
+/** Mentors and Boosters. Ticks lines as ordered, or unticks them if nothing arrived yet. */
+export async function setOrdered(lineIds: string[], ordered: boolean): Promise<Line[]> {
+  return (await callOps<{ lines: Line[] }>("setOrdered", { lineIds, ordered })).lines;
 }
 
 /** Team members. Records that ordered items arrived; part of a line can be received. */
