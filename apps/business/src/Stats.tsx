@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { business } from "@team6220/data";
 import { Note, PageHeader, Screen } from "@team6220/ui";
-import { ExportMenu, SeasonPicker, savedSeason, money } from "./shared";
+import { ExportMenu, SeasonSelect, savedSeason, money } from "./shared";
 
 const BLUE = "#4054e4";
 const GOLD = "var(--color-gold)";
@@ -34,8 +34,7 @@ export function Stats() {
 
   return (
     <Screen>
-      <PageHeader title="Team stats" sub="Sponsorship, grants and fundraising for the season chosen at the top of the sidebar" actions={<ExportMenu filename={`business-stats-${stats.season}.csv`} rows={exportRows} />} />
-      <SeasonPicker seasons={data.seasons} value={stats.season} onChange={(s) => void load(s)} />
+      <PageHeader title="Team stats" sub="Sponsorship, grants and fundraising for a season" actions={<><SeasonSelect seasons={data.seasons} value={stats.season} onChange={(s) => void load(s)} /><ExportMenu filename={`business-stats-${stats.season}.csv`} rows={exportRows} /></>} />
       <div className="biz-tiles">
         <Tile label="Money raised" value={money(raised)} note={`sponsors ${money(stats.raised.sponsors)} · grants ${money(stats.raised.grants)}`} />
         <Tile label="Sponsor pitches" value={String(pitches)} note={percent(stats.pitches.accepted, pitches)} />

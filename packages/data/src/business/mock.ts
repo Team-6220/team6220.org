@@ -4,7 +4,7 @@ import { mockActions, seedMock, type MockDb } from "../ops/mock";
 import { rolesFor } from "../ops/roles";
 import { OpsError, type ApiRequest } from "../ops/types";
 import { today } from "../calendar/dates";
-import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, importGrants, importSponsors, priorGrantTitles, priorNames, publicGrant, publicSponsor, sameName, seasonLabel, statsFor } from "./plan";
+import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, importGrantRows, importGrants, importSponsorRows, importSponsors, priorGrantTitles, priorNames, publicGrant, publicSponsor, sameName, seasonLabel, statsFor } from "./plan";
 import type { Grant, Sponsor } from "./types";
 
 const plan = <T>(step: () => T): T => {
@@ -127,6 +127,26 @@ mockActions({
       return { added: rows.length };
     },
   },
+  bizImportSponsorsCsv: {
+    who: "business",
+    run: (request, _a, db) => {
+      const here = seasonLabel(today());
+      const { rows, skipped } = importSponsorRows(Array.isArray(request.rows) ? (request.rows as Record<string, unknown>[]) : [], sponsors(db).filter((s) => s.season === here), sponsors(db), here);
+      for (const r of rows) db.save<Sponsor>(COLLECTION_SPONSORS, { ...r, createdAt: new Date().toISOString() } as Sponsor);
+      return { added: rows.length, skipped };
+    },
+  },
+  bizImportGrantsCsv: {
+    who: "business",
+    run: (request, _a, db) => {
+      const here = seasonLabel(today());
+      const { rows, skipped } = importGrantRows(Array.isArray(request.rows) ? (request.rows as Record<string, unknown>[]) : [], grants(db).filter((g) => g.season === here), grants(db), here);
+      for (const r of rows) db.save<Grant>(COLLECTION_GRANTS, { ...r, createdAt: new Date().toISOString() } as Grant);
+      return { added: rows.length, skipped };
+    },
+  },
+  bizDeleteSponsor: { who: "business", run: (request, _a, db) => { db.remove(COLLECTION_SPONSORS, String(request.id)); return {}; } },
+  bizDeleteGrant: { who: "business", run: (request, _a, db) => { db.remove(COLLECTION_GRANTS, String(request.id)); return {}; } },
   bizGrantToSponsor: {
     who: "business",
     run: (request, _a, db) => {
@@ -135,7 +155,7 @@ mockActions({
       const name = grant.organization || grant.title;
       const here = seasonLabel(today());
       if (sponsors(db).some((s) => s.season === here && sameName(s.company, name))) throw new OpsError("bad-request", `${name} is already on the Sponsor tracker.`);
-      const clean = plan(() => cleanSponsor({ company: name, status: "5. Received monetary", support: "Sponsorship (money)", amount: grant.amount, notes: `Received through ${grant.title}` }, null, here));
+      const clean = plan(() => cleanSponsor({ company: name, status: "5. Received monetary", support: "Sponsorship (money)", kind: grant.kind, amount: grant.amount, notes: `Received through ${grant.title}` }, null, here));
       const sponsor = db.save<Sponsor>(COLLECTION_SPONSORS, { ...clean, prior: priorNames(sponsors(db), here).some((p) => sameName(p, name)), createdAt: new Date().toISOString() } as Sponsor);
       db.save<Grant>(COLLECTION_GRANTS, { ...grant, sponsored: true });
       return { sponsor };

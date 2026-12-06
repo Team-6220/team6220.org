@@ -187,3 +187,38 @@ export function statsFor(season: string, sponsors: Sponsor[], grants: Grant[], e
     progress: extra.progress ?? { done: 0, waiting: 0, inProgress: 0, notStarted: 0 },
   };
 }
+
+// ----- importing rows from a CSV file -----
+
+/** Rows from a CSV file for the Sponsor tracker: a company already here (or listed twice) is skipped, and so is a row that can't be used. */
+export function importSponsorRows(lines: Record<string, unknown>[], here: Sponsor[], everything: Sponsor[], season: string): { rows: NewRow<Sponsor>[]; skipped: string[] } {
+  const prior = priorNames(everything, season);
+  const rows: NewRow<Sponsor>[] = [];
+  const skipped: string[] = [];
+  lines.slice(0, 500).forEach((line, i) => {
+    try {
+      const row = cleanSponsor(line, null, season);
+      if (here.some((h) => sameName(h.company, row.company)) || rows.some((o) => sameName(o.company, row.company))) return void skipped.push(`${row.company} (already on the tracker)`);
+      rows.push({ ...row, prior: prior.some((p) => sameName(p, row.company)) });
+    } catch (e) {
+      skipped.push(`Line ${i + 2}: ${e instanceof Error ? e.message : "can't be read"}`);
+    }
+  });
+  return { rows, skipped };
+}
+
+export function importGrantRows(lines: Record<string, unknown>[], here: Grant[], everything: Grant[], season: string): { rows: NewRow<Grant>[]; skipped: string[] } {
+  const prior = priorGrantTitles(everything, season);
+  const rows: NewRow<Grant>[] = [];
+  const skipped: string[] = [];
+  lines.slice(0, 500).forEach((line, i) => {
+    try {
+      const row = cleanGrant(line, null, season);
+      if (here.some((h) => sameName(h.title, row.title)) || rows.some((o) => sameName(o.title, row.title))) return void skipped.push(`${row.title} (already on the tracker)`);
+      rows.push({ ...row, prior: prior.some((p) => sameName(p, row.title)) });
+    } catch (e) {
+      skipped.push(`Line ${i + 2}: ${e instanceof Error ? e.message : "can't be read"}`);
+    }
+  });
+  return { rows, skipped };
+}

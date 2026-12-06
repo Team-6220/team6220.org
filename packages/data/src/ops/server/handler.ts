@@ -119,6 +119,10 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   bizAddGrant: { who: "team", run: business.bizAddGrant },
   bizSaveGrant: { who: "business", run: business.bizSaveGrant },
   bizImportGrants: { who: "business", run: business.bizImportGrants },
+  bizImportSponsorsCsv: { who: "business", run: business.bizImportSponsorsCsv },
+  bizImportGrantsCsv: { who: "business", run: business.bizImportGrantsCsv },
+  bizDeleteSponsor: { who: "business", run: business.bizDeleteSponsor },
+  bizDeleteGrant: { who: "business", run: business.bizDeleteGrant },
   bizGrantToSponsor: { who: "business", run: business.bizGrantToSponsor },
   bizStats: { who: "team", run: business.bizStats },
   // 1-2-3-100 (fundraising.ts)

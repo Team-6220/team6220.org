@@ -3,8 +3,8 @@
 // mentors and boosters also see contacts, amounts and notes, and click any text to change it.
 import { useEffect, useMemo, useState } from "react";
 import { business, type Me, type Sponsor, type SponsorPublic } from "@team6220/data";
-import { Btn, DataTable, Field, Fields, Icon, Note, PageHeader, Screen, StatusChip, Tabs, Toggle, type Column } from "@team6220/ui";
-import { EditChoice, EditMoney, EditText, ExportMenu, Fold, PeopleList, PrivateNote, SPONSOR_OPTIONS, SeasonPicker, savedSeason, Stages } from "./shared";
+import { Btn, DataTable, Field, Fields, Icon, Note, PageHeader, Screen, Section, StatusChip, Tabs, Toggle, type Column } from "@team6220/ui";
+import { EditChoice, EditMoney, EditText, ExportMenu, ImportMenu, PeopleList, PrivateNote, SPONSOR_OPTIONS, SeasonSelect, savedSeason, Stages } from "./shared";
 
 type Row = Sponsor | SponsorPublic;
 const isFull = (r: Row): r is Sponsor => "contact" in r;
@@ -28,12 +28,16 @@ export function SponsorTracker({ me }: { me: Me }) {
   const [add, setAdd] = useState({ company: "", contact: "" });
   const [importFrom, setImportFrom] = useState("");
   const [note, setNote] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
 
   const load = (s?: string) => business.sponsors(s).then((l) => { setList(l); setSeason(l.season); }, (e) => setError(e instanceof Error ? e.message : "We couldn't load the tracker."));
   useEffect(() => void load(savedSeason()), []);
 
   const rows = list?.rows ?? [];
   const shown = stage === "all" ? rows : rows.filter((r) => business.stageOf(r.status) === Number(stage));
+  const editRow = rows.find((r) => r._id === editing);
   const counts = useMemo(() => [0, 1, 2, 3, 4, 5].map((n) => rows.filter((r) => business.stageOf(r.status) === n).length), [rows]);
 
   const change = async (row: Row, fields: Partial<Sponsor>) => {
@@ -80,40 +84,57 @@ export function SponsorTracker({ me }: { me: Me }) {
   ];
 
   const exportRows = () => [
-    ["Company", "Student contact", ...(canEdit ? ["Contact"] : []), "Status", ...(canEdit ? ["Type of support", "Amount or details", "Notes", "Tier"] : [])],
-    ...shown.map((r) => [r.company, r.studentContact, ...(isFull(r) ? [r.contact] : []), r.status, ...(isFull(r) ? [r.support, r.amount, r.notes, r.tier] : [])]),
+    ["Company", "Student contact", ...(canEdit ? ["Contact"] : []), "Status", ...(canEdit ? ["Type of support", "Amount or details", "Notes", "Tier", "Type of funder"] : [])],
+    ...shown.map((r) => [r.company, r.studentContact, ...(isFull(r) ? [r.contact] : []), r.status, ...(isFull(r) ? [r.support, r.amount, r.notes, r.tier, r.kind] : [])]),
   ];
 
   if (error && !list) return <Screen><PageHeader title="Sponsor tracker" /><Note tone="bad">{error}</Note></Screen>;
   if (!list) return <Screen><p className="k-hint" role="status">Loading…</p></Screen>;
   const previous = list.seasons.filter((s) => s !== list.season);
 
+  const csv = (text: string) => {
+    setError(""); setNote("");
+    business.importSponsorsCsv(business.rowsFromCsv("sponsor", text)).then(
+      (r) => { setNote(`Added ${r.added} ${r.added === 1 ? "company" : "companies"}.${r.skipped.length ? ` Skipped ${r.skipped.length}: ${r.skipped.slice(0, 5).join("; ")}${r.skipped.length > 5 ? "…" : ""}` : ""}`); return load(season); },
+      (e) => setError(e instanceof Error ? e.message : "That file didn't import."),
+    );
+  };
+
   return (
     <Screen>
-      <PageHeader title="Sponsor tracker" sub="Season shown is the one chosen at the top of the sidebar" actions={<ExportMenu filename={`sponsor-tracker-${list.season}.csv`} rows={exportRows} />} />
-      <SeasonPicker seasons={list.seasons} value={list.season} onChange={(s) => void load(s)} />
+      <PageHeader title="Sponsor tracker" sub="Every company we are asking for support, and how far along it is." actions={
+        <>
+          <SeasonSelect seasons={list.seasons} value={list.season} onChange={(s) => void load(s)} />
+          <Btn onClick={() => setAddOpen(!addOpen)}>+ Add a company</Btn>
+          {canEdit && <ImportMenu onPrevious={previous.length ? () => setImportOpen(true) : undefined} onCsv={csv} />}
+          <ExportMenu filename={`sponsor-tracker-${list.season}.csv`} rows={exportRows} />
+        </>
+      } />
       {error && <Note tone="bad">{error}</Note>}
-      <Fold icon="plus" title="Add a company">
-        <p className="k-hint">Anyone can add a company and who to contact. The rest is filled in as it moves along.</p>
-        <Fields cols={2}>
-          <Field label="Company name"><input className="k-input" value={add.company} onChange={(e) => setAdd({ ...add, company: e.target.value })} /></Field>
-          <Field label="Contact name, email and phone"><input className="k-input" value={add.contact} onChange={(e) => setAdd({ ...add, contact: e.target.value })} /></Field>
-        </Fields>
-        <div><Btn kind="primary" onClick={() => void addCompany()}>Add to the tracker</Btn></div>
-      </Fold>
-      {canEdit && previous.length > 0 && (
-        <Fold icon="download" title="Import companies from a previous season">
+      {addOpen && (
+        <div className="k-box k-form">
+          <p className="k-hint">Anyone can add a company and who to contact. The rest is filled in as it moves along.</p>
+          <Fields cols={2}>
+            <Field label="Company name"><input className="k-input" value={add.company} onChange={(e) => setAdd({ ...add, company: e.target.value })} /></Field>
+            <Field label="Contact name, email and phone"><input className="k-input" value={add.contact} onChange={(e) => setAdd({ ...add, contact: e.target.value })} /></Field>
+          </Fields>
+          <div className="biz-row"><Btn kind="primary" onClick={() => void addCompany()}>Add to the tracker</Btn><Btn onClick={() => setAddOpen(false)}>Close</Btn></div>
+        </div>
+      )}
+      {canEdit && importOpen && (
+        <div className="k-box k-form">
           <div className="biz-row">
-            <Field label="Season">
+            <Field label="Import companies from a previous season">
               <select className="k-input" value={importFrom} onChange={(e) => setImportFrom(e.target.value)}>
                 <option value="">Pick a season…</option>
                 {previous.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </Field>
-            <Btn disabled={!importFrom} onClick={() => void business.importSponsors(importFrom).then((n) => { setNote(n ? `Added ${n} ${n === 1 ? "company" : "companies"}.` : "Everything from that season is already here."); return load(season); }, (e) => setError(e instanceof Error ? e.message : "That didn't import."))}>Import</Btn>
+            <Btn kind="primary" disabled={!importFrom} onClick={() => void business.importSponsors(importFrom).then((n) => { setNote(n ? `Added ${n} ${n === 1 ? "company" : "companies"}.` : "Everything from that season is already here."); setImportOpen(false); return load(season); }, (e) => setError(e instanceof Error ? e.message : "That didn't import."))}>Import</Btn>
+            <Btn onClick={() => setImportOpen(false)}>Close</Btn>
           </div>
           <p className="k-hint">Brings over each company, its contact and its notes. It does not bring statuses. A company that was accepted in any earlier season is marked Prior sponsor automatically.</p>
-        </Fold>
+        </div>
       )}
       {note && <p className="k-hint" role="status">{note}</p>}
       <Toggle label="Wrap text (show everything that is cut off)" checked={wrap} onChange={setWrap} />
@@ -123,10 +144,41 @@ export function SponsorTracker({ me }: { me: Me }) {
         {canEdit ? ` You are seeing them because you are ${whyYouSee(me)}. Click any text to change it.` : ""}
       </PrivateNote>
       <div className={`biz-table${wrap ? " biz-wrap" : ""}`}>
-        <DataTable columns={columns} rows={shown} rowKey={(r) => r._id} statusKey="status" empty={rows.length ? "Nothing at this stage." : "No companies yet this season. Add one above."} />
+        <DataTable columns={columns} rows={shown} rowKey={(r) => r._id} statusKey="status" actionsWidth="44px" actions={canEdit ? (r) => <Btn icon="edit" title={`Edit ${r.company}`} onClick={() => setEditing(r._id)} /> : undefined} empty={rows.length ? "Nothing at this stage." : "No companies yet this season. Add one above."} />
       </div>
+      {canEdit && editRow && isFull(editRow) && (
+        <EditSponsor key={editRow._id} sponsor={editRow}
+          onSave={async (fields) => { await change(editRow, fields); setEditing(null); }}
+          onDelete={async () => { await business.deleteSponsor(editRow._id).then(() => { setEditing(null); return load(season); }, (e) => setError(e instanceof Error ? e.message : "That didn't delete.")); }}
+          onClose={() => setEditing(null)} />
+      )}
       <Stages stages={business.SPONSOR_STAGES} notes={STAGE_NOTES} footer="A student's pitch writes here after Operations approves it. Reply buttons on the pitch page move the company along." />
       <PeopleList id="biz-people" />
     </Screen>
+  );
+}
+
+/** "Editing: <company>": what doesn't fit in a row (the type of funder), and taking the company off the tracker. */
+function EditSponsor({ sponsor, onSave, onDelete, onClose }: { sponsor: Sponsor; onSave: (fields: Partial<Sponsor>) => Promise<void>; onDelete: () => Promise<void>; onClose: () => void }) {
+  const [form, setForm] = useState({ company: sponsor.company, studentContact: sponsor.studentContact, contact: sponsor.contact, kind: sponsor.kind ?? "" });
+  const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
+  return (
+    <Section title="Edit">
+      <div className="k-box k-form">
+        <div className="biz-edit-head"><strong>Editing: {sponsor.company}</strong><span className="biz-row"><Btn kind="primary" small onClick={() => void onSave(form as Partial<Sponsor>)}>Save</Btn><Btn small onClick={onClose}>Close</Btn></span></div>
+        <Fields cols={2}>
+          <Field label="Company"><input className="k-input" value={form.company} onChange={set("company")} /></Field>
+          <Field label="Type of funder" hint="Local companies get Local in their pitch email subject. Stats counts by type.">
+            <select className="k-input" value={form.kind} onChange={set("kind")}>
+              <option value=""></option>
+              {business.GRANT_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
+            </select>
+          </Field>
+          <Field label="Student contact"><input className="k-input" value={form.studentContact} onChange={set("studentContact")} /></Field>
+          <Field label="Contact name, email and phone"><input className="k-input" value={form.contact} onChange={set("contact")} /></Field>
+        </Fields>
+        <div><Btn onClick={() => { if (window.confirm(`Take ${sponsor.company} off the Sponsor tracker? This can't be undone.`)) void onDelete(); }}>Delete this company</Btn></div>
+      </div>
+    </Section>
   );
 }

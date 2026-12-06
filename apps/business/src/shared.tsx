@@ -1,7 +1,7 @@
 // Small things every Business screen uses: the colour of each status, links between pages, text you edit in place.
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { business, ops, type Person } from "@team6220/data";
-import { Chips, Icon, Note, Section, frame, type StatusOption, type Tone } from "@team6220/ui";
+import { Icon, Note, Section, type StatusOption, type Tone } from "@team6220/ui";
 
 export const businessHref = (view: string) => `/apps/business/${view}`;
 
@@ -17,23 +17,40 @@ export function savedSeason(): string | undefined {
   try { return localStorage.getItem(SEASON_KEY) || undefined; } catch { return undefined; }
 }
 
-/**
- * The season picker: at the top of the left menu, as in the design (the frame draws it). On a phone, where there is
- * no left menu, it is a row of buttons on the page instead.
- */
-export function SeasonPicker({ seasons, value, onChange }: { seasons: string[]; value: string; onChange: (season: string) => void }) {
+/** The season picked on a tracker, a box at the top of that screen. The choice is kept in this browser so it follows you between screens. */
+export function SeasonSelect({ seasons, value, onChange }: { seasons: string[]; value: string; onChange: (season: string) => void }) {
   const pick = (season: string) => {
     try { localStorage.setItem(SEASON_KEY, season); } catch { /* the choice still applies on this screen */ }
     onChange(season);
   };
-  useEffect(() => {
-    const api = frame();
-    api.setContext?.({ label: `Season ${value}`, options: seasons.map((s) => ({ label: s, current: s === value })), onPick: pick });
-    return () => api.setContext?.(null);
-  }, [seasons.join("|"), value]);
-  const phone = typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches;
-  if (!phone || seasons.length < 2) return null;
-  return <Chips items={seasons.map((s) => ({ id: s, label: s }))} value={value} onChange={pick} />;
+  return (
+    <select className="k-input biz-season" aria-label="Season" value={value} onChange={(e) => pick(e.target.value)}>
+      {seasons.map((s) => <option key={s} value={s}>Season {s}</option>)}
+    </select>
+  );
+}
+
+/** "Import ▾": bring companies or grants over from an earlier season, or from a CSV file the person picks. */
+export function ImportMenu({ onPrevious, onCsv }: { onPrevious?: () => void; onCsv: (text: string) => void }) {
+  const menu = useRef<HTMLDetailsElement>(null);
+  const close = () => menu.current?.removeAttribute("open");
+  return (
+    <details className="biz-export" ref={menu}>
+      <summary className="k-btn k-btn--quiet">Import ▾</summary>
+      <div className="k-menu" role="menu">
+        {onPrevious && <button type="button" role="menuitem" onClick={() => { close(); onPrevious(); }}>From a previous season</button>}
+        <label className="biz-menu-file" role="menuitem">
+          From a CSV file
+          <input type="file" accept=".csv,text/csv" hidden onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            close();
+            if (file) void file.text().then(onCsv);
+          }} />
+        </label>
+      </div>
+    </details>
+  );
 }
 
 /** Text you click to change. It saves when you leave the box (or press Enter in a one-line box) and only if it changed. */

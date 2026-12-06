@@ -29,6 +29,14 @@ export const importSponsors = async (from: string) => (await callOps<{ added: nu
 export const grants = (season?: string): Promise<GrantList> => callOps("bizGrants", { season });
 export const addGrant = async (grant: Partial<Grant>) => (await callOps<{ grant: Grant | GrantPublic }>("bizAddGrant", { grant })).grant;
 export const saveGrant = async (grant: Partial<Grant> & { _id: string }) => (await callOps<{ grant: Grant }>("bizSaveGrant", { grant })).grant;
+/** Companies and grants from a CSV file the browser read. */
+export { rowsFromCsv } from "./csv";
+export { qaOf } from "./plan";
+export type { QA } from "./types";
+export const importSponsorsCsv = (rows: Record<string, string>[]) => callOps<{ added: number; skipped: string[] }>("bizImportSponsorsCsv", { rows });
+export const importGrantsCsv = (rows: Record<string, string>[]) => callOps<{ added: number; skipped: string[] }>("bizImportGrantsCsv", { rows });
+export const deleteSponsor = (id: string) => callOps("bizDeleteSponsor", { id });
+export const deleteGrant = (id: string) => callOps("bizDeleteGrant", { id });
 export const importGrants = async (from: string) => (await callOps<{ added: number }>("bizImportGrants", { from })).added;
 /** A received grant's giver becomes a row on the Sponsor tracker, with the note "Received through <grant>". */
 export const grantToSponsor = async (grantId: string) => (await callOps<{ sponsor: Sponsor }>("bizGrantToSponsor", { grantId })).sponsor;
