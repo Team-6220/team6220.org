@@ -511,4 +511,22 @@ test.describe("production ?demo= modes (mock build)", () => {
     await expect(page.getByText("Claimed").first()).toBeVisible();
     expect(collected.errors).toEqual([]);
   });
+
+  test("the Cut optimizer lays out parts, in inches or millimetres, and fits tube cuts", async ({ page, collected }) => {
+    await page.goto("apps/production/optimizer?demo=lead");
+    await settle(page);
+    await page.getByRole("textbox", { name: "Name 1" }).fill("Plate");
+    await page.getByRole("textbox", { name: "Length (in) 1" }).last().fill("10");
+    await page.getByRole("textbox", { name: "Width (in) 1" }).last().fill("6");
+    await page.getByRole("button", { name: "Nest parts" }).click();
+    await expect(page.getByRole("heading", { name: /1 parts on 1 sheet/ })).toBeVisible();
+    await page.getByLabel("Units").selectOption("mm");
+    await expect(page.getByText("Add stock, import DXF parts, then press \"Nest parts\".")).toBeVisible();
+    await page.getByRole("tab", { name: "1D Bars" }).click();
+    await page.getByRole("textbox", { name: /Name 1/ }).fill("Upright");
+    await page.getByRole("textbox", { name: /Length \(mm\) 1/ }).last().fill("500");
+    await page.getByRole("button", { name: "Optimize cuts" }).click();
+    await expect(page.getByRole("heading", { name: /1 bar used/ })).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
 });

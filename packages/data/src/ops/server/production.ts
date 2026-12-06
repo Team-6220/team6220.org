@@ -245,21 +245,21 @@ export async function clearCutPlan(ctx: Ctx, body: Doc) {
   return {};
 }
 
-/** The Production files helper (its own Apps Script): its address and secret are Wix secrets PRODUCTION_FILES_URL and PRODUCTION_FILES_SECRET. */
+/** The team's Files helper (an Apps Script on the programming account; Production's files are its `production` area): its address and secret are Wix secrets TEAM_FILES_URL and TEAM_FILES_SECRET. */
 async function drive(ctx: Ctx, call: Record<string, unknown>): Promise<Record<string, any>> {
-  const [url, secret] = await Promise.all([ctx.env.secret("PRODUCTION_FILES_URL"), ctx.env.secret("PRODUCTION_FILES_SECRET")]);
-  if (!url || !secret) throw apiError("bad-request", "File uploads aren't set up yet: ask a web admin to finish the Production files helper (PRODUCTION_FILES_URL and PRODUCTION_FILES_SECRET). Pasting a link works meanwhile.");
+  const [url, secret] = await Promise.all([ctx.env.secret("TEAM_FILES_URL"), ctx.env.secret("TEAM_FILES_SECRET")]);
+  if (!url || !secret) throw apiError("bad-request", "File uploads aren't set up yet: ask a web admin to finish the Files helper (TEAM_FILES_URL and TEAM_FILES_SECRET). Pasting a link works meanwhile.");
   const response = await ctx.env.fetch(url, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ secret, ...call }) });
   const answer = (await response.json().catch(() => null)) as Record<string, any> | null;
   if (!response.ok || !answer || answer.ok === false) {
     const said = typeof answer?.error === "string" ? answer.error : !response.ok ? `it answered ${response.status}` : "it sent back something unexpected";
-    throw apiError("bad-request", `The file didn't go through (${said}). Try again in a minute, or ask a web admin to check the Production files helper.`);
+    throw apiError("bad-request", `The file didn't go through (${said}). Try again in a minute, or ask a web admin to check the Files helper.`);
   }
   return answer;
 }
 
 // ----- files (STL for prints, STEP for the Shapeoko, toolpaths, drawings) -----
-// They live in the team's Google Drive, in their own Production folder, kept by their own Apps Script (backend/apps-script/production-files). The
+// They live in the team's Google Drive, in their own Production folder, kept by the team Files helper (backend/apps-script/files), area "production". The
 // website never keeps them: the browser sends one here, the Drive helper stores it, and the part keeps its ID
 // ("drive:<id>"). Opening one comes back through getPartFile, so nothing in Drive needs to be public.
 
@@ -275,7 +275,7 @@ export async function uploadPartFile(ctx: Ctx, body: Doc) {
   if (!data || size > MAX_FILE_BYTES) throw apiError("bad-request", "Pick a file up to 25 MB.");
   const name = String(body.name ?? "file").replace(/[^\w .()-]/g, "_").slice(0, 100);
   if (!FILE_TYPES.test(name)) throw apiError("bad-request", "Pick an STL, STEP, DXF, PDF, toolpath or picture file.");
-  const stored = await drive(ctx, { action: "put", student: ctx.actor.name, name, mime: String(body.mime ?? "application/octet-stream"), data });
+  const stored = await drive(ctx, { action: "put", area: "production", student: ctx.actor.name, name, mime: String(body.mime ?? "application/octet-stream"), data });
   return { file: { name, url: `drive:${String(stored.id)}` } };
 }
 
@@ -284,6 +284,6 @@ export async function getPartFile(ctx: Ctx, body: Doc) {
   const part = await getRecord(ctx, COLLECTION_PARTS, body.partId, "part");
   const file = ((part.files as { name: string; url: string }[]) ?? []).find((f) => f.url === body.url && f.url.startsWith("drive:"));
   if (!file) throw apiError("bad-request", "That file isn't on this part.");
-  const got = await drive(ctx, { action: "get", id: file.url.slice("drive:".length) });
+  const got = await drive(ctx, { action: "get", area: "production", id: file.url.slice("drive:".length) });
   return { name: file.name, mime: String(got.mime ?? "application/octet-stream"), data: String(got.data ?? "") };
 }

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { cutting, production, type CutPlan, type Part } from "@team6220/data";
 import { formatInches, type CutMethod } from "@team6220/cut-engine";
 import { PieceDrawing } from "./PieceDrawing";
+import { Btn } from "@team6220/ui";
 import { Message, type ProductionData } from "./shared";
 
 type Loaded = Awaited<ReturnType<typeof cutting.load>>;
@@ -139,21 +140,21 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
           Adds {method === "handmade" ? '1/4"' : thickness >= 0.25 ? '3/4"' : '1"'} of extra stock around each part ({method === "handmade" ? "handmade" : "Shapeoko"} rule).
         </p>
         <div className="prod__fields">
-          <label className="t-field">
+          <label className="k-field">
             Material
-            <select value={materialId} onChange={(e) => setMaterialId(e.target.value)}>
+            <select className="k-input" value={materialId} onChange={(e) => setMaterialId(e.target.value)}>
               {data.materials.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </label>
-          <label className="t-field">
+          <label className="k-field">
             Thickness
-            <select value={thickness} onChange={(e) => setThickness(Number(e.target.value))}>
+            <select className="k-input" value={thickness} onChange={(e) => setThickness(Number(e.target.value))}>
               {material?.thicknesses.map((t) => <option key={t} value={t}>{formatInches(t)}</option>)}
             </select>
           </label>
-          <label className="t-field">
+          <label className="k-field">
             Cut by
-            <select value={method} onChange={(e) => setMethod(e.target.value as CutMethod)}>
+            <select className="k-input" value={method} onChange={(e) => setMethod(e.target.value as CutMethod)}>
               <option value="shapeoko">Shapeoko (CNC)</option>
               <option value="handmade">Hand (bandsaw, chop saw)</option>
             </select>
@@ -193,22 +194,23 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
               <tr key={i}>
                 {(["name", "length", "width", "quantity"] as const).map((field) => (
                   <td key={field}>
-                    <input aria-label={`${field} ${i + 1}`} value={row[field]} inputMode={field === "name" ? undefined : "decimal"}
+                    <input className="k-input" aria-label={`${field} ${i + 1}`} value={row[field]} inputMode={field === "name" ? undefined : "decimal"}
                       onChange={(e) => setTyped(typed.map((r, j) => (j === i ? { ...r, [field]: e.target.value } : r)))} />
                   </td>
                 ))}
                 <td>
-                  <button type="button" className="t-button t-button--quiet" aria-label="Remove row" onClick={() => setTyped(typed.length > 1 ? typed.filter((_, j) => j !== i) : [{ ...EMPTY_ROW }])}>×</button>
+                  <button type="button" className="k-btn k-btn--quiet k-btn--small" aria-label="Remove row" onClick={() => setTyped(typed.length > 1 ? typed.filter((_, j) => j !== i) : [{ ...EMPTY_ROW }])}>×</button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>}
         <div className="prod__buttons">
-          {app.canDesign && <button type="button" className="t-button t-button--quiet" onClick={() => setTyped([...typed, { ...EMPTY_ROW }])}>Add a row</button>}
-          <button type="button" className="t-button" disabled={!toPlan.length || !thickness} onClick={() => setPlan(cutting.plan(data, { ...choice, parts: toPlan }))}>
+          {app.canDesign && <Btn onClick={() => setTyped([...typed, { ...EMPTY_ROW }])}>Add a row</Btn>}
+          <Btn kind="primary" disabled={!toPlan.length || !thickness} onClick={() => setPlan(cutting.plan(data, { ...choice, parts: toPlan }))}>
             Plan {toPlan.length || ""} part{toPlan.length === 1 ? "" : "s"}
-          </button>
+          
+          </Btn>
         </div>
       </section>
 
@@ -242,11 +244,10 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
               ))}
             </tbody>
           </table>
+          <p className="t-hint">When you finish a part cut from this stock in the Tracker, Production updates Inventory to what is left (Confirm cut) and flags the leftovers to measure at the next audit.</p>
           <div className="prod__buttons prod__no-print">
-            <button type="button" className="t-button" disabled={!plan.placed.length || !app.canMake} onClick={() => reserve(plan)}>
-              Reserve these spots
-            </button>
-            <button type="button" className="t-button t-button--quiet" onClick={() => window.print()}>Print the cut list</button>
+            <Btn kind="primary" disabled={!plan.placed.length || !app.canMake} onClick={() => void reserve(plan)}>Reserve these spots</Btn>
+            <Btn onClick={() => window.print()}>Print the cut list</Btn>
           </div>
         </section>
       )}

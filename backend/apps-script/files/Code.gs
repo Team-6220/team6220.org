@@ -1,22 +1,28 @@
 /**
- * 6220 Production Files
+ * 6220 Files
  *
- * Keeps the files for Production parts (STL files for prints, STEP files for the Shapeoko, toolpaths, drawings) in one Google Drive folder, so
- * they don't use the website's storage and are never public. The website's server (/api/ops) is the only caller: it checks who the member
- * is, then asks this script to put a file in the folder or to hand one back. Plan: https://github.com/Team-6220/team6220.org/wiki/Operations-Production
- * This is a different script from the Business Files one, with its own folder and its own secret.
+ * The team's general file store, on the programming account. It keeps files in Google Drive so they don't use the website's storage and are never
+ * public. The website's server (/api/ops) is the only caller: it checks who the member is, then asks this script to put a file in a folder or hand
+ * one back. Each kind of file is an "area" with its own Drive folder, so adding one (media for the gallery, later) is a Script Property and a
+ * word in the server, not a new script. Business files stay in their own script (they send email as the business account).
  *
- * Script Properties (Project Settings > Script Properties):
- *   FILES_SECRET     required. The same value as the Wix secret PRODUCTION_FILES_SECRET (20 or more random characters). SECRET.
- *   ROOT_FOLDER_ID   required. The ID of the Drive folder to keep the files in (the long part of its address).
+ * Areas and their Script Properties (Project Settings > Script Properties):
+ *   production   FOLDER_PRODUCTION   Production's STL, STEP and toolpath files.
+ *   (media       FOLDER_MEDIA        later: the media gallery.)
+ * and, for everything:
+ *   FILES_SECRET   required. The same value as the Wix secret TEAM_FILES_SECRET (20 or more random characters). SECRET.
+ * Each Folder property holds the ID of a Drive folder (the long part of its address).
  *
- * Deploy as a web app: Execute as "Me", Who has access "Anyone". The address it gives goes in the Wix secret PRODUCTION_FILES_URL.
+ * Deploy as a web app: Execute as "Me", Who has access "Anyone". The address it gives goes in the Wix secret TEAM_FILES_URL.
  * Every request must carry the secret; without it this script answers { ok: false } and does nothing.
  */
 
+/** The areas this script keeps files for: name -> the Script Property holding its folder's ID. */
+const AREAS = { production: "FOLDER_PRODUCTION" };
+
 /** Opening the web address in a browser: a plain note that the script is there (it does nothing without the secret). */
 function doGet() {
-  return ContentService.createTextOutput("The 6220 Production Files helper is running.");
+  return ContentService.createTextOutput("The 6220 Files helper is running.");
 }
 
 /** Run this once from the editor (pick "authorize" and press Run, then allow what it asks for). Then deploy a new version. */
@@ -42,27 +48,35 @@ function doPost(e) {
   }
 }
 
-/** { action: "check" } -> { ok, folder } : what works, in words. */
-function check_() {
-  const out = { ok: true };
-  try {
-    out.folder = "Drive folder: " + DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty("ROOT_FOLDER_ID")).getName();
-  } catch (err) { out.folder = "Drive folder: NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
-  return out;
+/** The Drive folder of an area, or an error that says which Script Property is missing. */
+function root_(area) {
+  const property = AREAS[String(area)];
+  if (!property) throw new Error("unknown area");
+  const id = PropertiesService.getScriptProperties().getProperty(property);
+  if (!id) throw new Error(property + " is not set in Script Properties");
+  return DriveApp.getFolderById(id);
 }
 
-/** { action: "put", student, name, mime, data (base64) } -> { ok, id }. One folder for each person who uploads. */
+/** { action: "check" } -> { ok, areas: { name: "what works" } }. */
+function check_() {
+  const areas = {};
+  Object.keys(AREAS).forEach(function (area) {
+    try { areas[area] = "Drive folder: " + root_(area).getName(); } catch (err) { areas[area] = "NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
+  });
+  return { ok: true, areas: areas };
+}
+
+/** { action: "put", area, student, name, mime, data (base64) } -> { ok, id }. One folder for each person who uploads. */
 function put_(call) {
-  const root = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty("ROOT_FOLDER_ID"));
-  const folder = child_(root, String(call.student || "Unknown"));
+  const folder = child_(root_(call.area), String(call.student || "Unknown"));
   const blob = Utilities.newBlob(Utilities.base64Decode(call.data), call.mime || "application/octet-stream", call.name || "file");
   return { ok: true, id: folder.createFile(blob).getId() };
 }
 
-/** { action: "get", id } -> { ok, mime, data (base64) } (only files inside the root folder) */
+/** { action: "get", area, id } -> { ok, mime, data (base64) } (only files inside that area's folder) */
 function get_(call) {
   const file = DriveApp.getFileById(call.id);
-  if (!isInside_(file, PropertiesService.getScriptProperties().getProperty("ROOT_FOLDER_ID"))) return { ok: false };
+  if (!isInside_(file, root_(call.area).getId())) return { ok: false };
   return { ok: true, mime: file.getMimeType(), data: Utilities.base64Encode(file.getBlob().getBytes()) };
 }
 
