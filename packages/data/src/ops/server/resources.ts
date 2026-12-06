@@ -2,7 +2,7 @@
 // What is in them (EIN, contacts, the real email text) is kept in Wix, never in the code: the code only has plain starter text.
 //   bizTemplates / bizTemplateSave          the email templates (everyone reads; Operations and leads change them)
 //   bizBank / bizBankSave / bizBankRemove   the Answer bank (everyone on the team reads; leads change it)
-import { ATTACHED_IMAGES, LOGO_URL, emailHtml } from "../../business/emailHtml";
+import { ATTACHED_IMAGES, HELPER_VERSION, LOGO_URL, emailHtml } from "../../business/emailHtml";
 import { COLLECTION_PACKETS } from "../../business/benefits";
 import { COLLECTION_ANSWERS, COLLECTION_EMAILS, COLLECTION_TEMPLATES, OPERATIONS_ADDRESS, cleanAnswer, cleanTemplate, composeEmail, dayLabel, emailQueue, emailable, monthName, sampleValues, templatesWithStarters } from "../../business/fundraising";
 import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, qaOf, seasonLabel } from "../../business/plan";
@@ -114,8 +114,10 @@ export async function bizSendEmail(ctx: Ctx, body: Doc) {
 }
 
 /** A batch of emails for the script to send in one call: each with plain text and the shared HTML, the logo, and replies to operations@. Returns the addresses that failed. */
-async function sendBatch(ctx: Ctx, messages: { to: string; subject: string; paragraphs: string[] }[]): Promise<string[]> {
+async function sendBatch(ctx: Ctx, messages: { to: string; subject: string; paragraphs: string[]; pitch?: boolean }[], attachmentIds?: string[]): Promise<string[]> {
+  if (!messages.length) return [];
   const answer = await drive(ctx, {
+    attachmentIds,
     action: "mail",
     messages: messages.map((m) => ({ to: m.to, subject: m.subject, text: m.paragraphs.join("\n\n"), html: emailHtml(m.paragraphs, ATTACHED_IMAGES) })),
     images: { logo: LOGO_URL },
@@ -132,7 +134,7 @@ export async function bizHelperCheck(ctx: Ctx) {
   const version = Number(answer.version ?? 0);
   return {
     lines: [
-      `Helper script: version ${version || "unknown (an old copy)"}${version >= 3 ? "" : ", NEEDS the newest code"}`,
+      `Helper script: version ${version || "unknown (an old copy)"}${version >= HELPER_VERSION ? "" : ", NEEDS the newest code"}`,
       answer.folder, answer.mail, answer.web,
       typeof answer.packet === "string" ? answer.packet : "Sponsorship packet: none uploaded yet",
     ].filter((l): l is string => typeof l === "string"),
@@ -148,9 +150,16 @@ export async function bizTestEmails(ctx: Ctx, body: Doc) {
   const values = sampleValues(ctx.actor.name, month);
   const messages = templatesWithStarters(rows).map((template) => {
     const email = composeEmail(template, { ...values, sponsor: values.sponsor });
-    return { to, subject: `[TEST ${template.name}] ${email.subject}`, paragraphs: email.paragraphs };
+    return { to, subject: `[TEST ${template.name}] ${email.subject}`, paragraphs: email.paragraphs, pitch: template.kind === "pitch" };
   });
-  const failed = await sendBatch(ctx, messages);
+  // The three pitch emails go with the packet, like the real ones; the rest are plain.
+  const packets = (await ctx.data.query(COLLECTION_PACKETS, {}, 100)) as unknown as { file: { id: string }; uploadedAt: string }[];
+  const packet = [...packets].reverse().sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))[0];
+  const withPacket = packet ? messages.filter((m) => m.pitch) : [];
+  const failed = [
+    ...(await sendBatch(ctx, withPacket, packet && [packet.file.id])),
+    ...(await sendBatch(ctx, messages.filter((m) => !withPacket.includes(m)))),
+  ];
   const sent = messages.length - failed.length;
   ctx.log({ kind: "biz", id: "emails" }, "tested", `${sent} templates`);
   return { sent };

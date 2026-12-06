@@ -136,6 +136,13 @@ describe("sponsor emails and uploads", () => {
 });
 
 describe("test sends", () => {
+  it("attaches the packet to the three pitch tests and to nothing else", async () => {
+    const s = team();
+    await s.post({ action: "bizPacketUpload", token: ops, name: "Packet.pdf", mime: "application/pdf", data: Buffer.from("%PDF-1.4").toString("base64") });
+    expect((await s.post({ action: "bizTestEmails", token: ops, to: "me@example.com" })).sent).toBe(6);
+    expect(s.mail.sent.map((m) => [m.subject.split("]")[0], m.attachmentIds?.length ?? 0])).toEqual([["[TEST Main", 1], ["[TEST Follow-up 1", 1], ["[TEST Follow-up 2", 1], ["[TEST Invitation", 0], ["[TEST Thank you", 0], ["[TEST Team update", 0]]);
+  });
+
   it("sends one test of every template to the address given, with the logo inside, and only Operations and leads may", async () => {
     const s = team();
     expect((await s.post({ action: "bizTestEmails", token: ada, to: "me@example.com" })).error).toBe("forbidden");
@@ -243,6 +250,6 @@ describe("the helper check", () => {
     const s = team();
     expect((await s.post({ action: "bizHelperCheck", token: ada })).error).toBe("forbidden");
     const answer = await s.post({ action: "bizHelperCheck", token: ops });
-    expect(answer.lines).toEqual(["Helper script: version 3", "Drive folder: Test", "Email: can send 100 more today", "Website pictures: working", "Sponsorship packet: none uploaded yet"]);
+    expect(answer.lines).toEqual(["Helper script: version 4", "Drive folder: Test", "Email: can send 100 more today", "Website pictures: working", "Sponsorship packet: none uploaded yet"]);
   });
 });

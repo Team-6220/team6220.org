@@ -138,7 +138,7 @@ describe("an out-of-date helper", () => {
     await s.post({ action: "bizItemSend", token: ada, kind: "pitch", id, step: "plan" });
     await s.post({ action: "bizDecide", token: ops, kind: "pitch", id, step: "plan", decision: "approve" });
     await s.post({ action: "bizPacketUpload", token: ops, name: "Packet.pdf", mime: "application/pdf", data: Buffer.from("%PDF-1.4").toString("base64") });
-    s.helperVersion(2);
+    s.helperVersion(3);
     expect((await s.post({ action: "bizPitchSend", token: ada, id })).message).toContain("out of date");
     expect(s.mail.sent).toHaveLength(0);
   });

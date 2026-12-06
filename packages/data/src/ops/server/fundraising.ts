@@ -12,7 +12,7 @@
 //   bizDistance                                  how far a restaurant is from the school
 import { BADGES, SUBTEAM_BADGE_PREFIX } from "../../config";
 import { COLLECTION_PACKETS } from "../../business/benefits";
-import { ATTACHED_IMAGES, LOGO_URL, emailHtml } from "../../business/emailHtml";
+import { ATTACHED_IMAGES, HELPER_VERSION, LOGO_URL, emailHtml } from "../../business/emailHtml";
 import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, sameName, seasonLabel } from "../../business/plan";
 import {
   COLLECTION_CHOICES, COLLECTION_MERCH, COLLECTION_PITCHES, COLLECTION_RESTAURANT, COLLECTION_SETTINGS, COLLECTION_STUDENT_GRANTS, FAR_MILES, MERCH_GOAL, REPLY_STATUS, SCHOOL,
@@ -325,7 +325,7 @@ export async function bizPitchSend(ctx: Ctx, body: Doc) {
   if (!packet) throw apiError("bad-request", "There is no sponsorship packet yet. Ask Operations to upload it on the Sponsorship packet screen.");
   // An older copy of the helper script would send the email without the packet, so find that out before sending anything.
   const helper = await drive(ctx, { action: "check" });
-  if (Number(helper.version ?? 0) < 3) throw apiError("bad-request", "The email helper is out of date, so the packet can't be attached yet. Ask a web admin to paste the newest helper code and deploy a new version.");
+  if (Number(helper.version ?? 0) < HELPER_VERSION) throw apiError("bad-request", "The email helper is out of date, so the packet can't be attached yet. Ask a web admin to paste the newest helper code and deploy a new version.");
   const name = followUp ? `Follow-up ${followUp}` : "Main";
   const template = templatesWithStarters(templateRows as unknown as EmailTemplate[]).find((t) => t.kind === "pitch" && t.name === name);
   if (!template) throw apiError("bad-request", "That email template is missing.");

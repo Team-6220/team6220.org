@@ -80,7 +80,7 @@ export function makeOps(members: Record<string, Member>) {
   const cache = new Map<string, string>();
   /** The fake Apps Script: files put in Drive, and the emails sent. */
   const driveFiles: Record<string, unknown>[] = [];
-  let helperVersion = 3;
+  let helperVersion = 4;
   const mail = { sent: [] as { to: string; subject: string; text: string; html: string; replyTo: string; images: Record<string, string>; cc?: string; attachmentIds?: string[] }[] };
   const tbaEvents: TbaEvent[] = [
     { key: "2027casd", name: "San Diego Regional", event_code: "casd", city: "Del Mar", state_prov: "CA", start_date: "2027-03-04", end_date: "2027-03-07", year: 2027 },

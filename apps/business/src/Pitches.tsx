@@ -84,7 +84,7 @@ export function Pitches({ me }: { me: Me }) {
         <Field label="Why this company fits us">
           <textarea className="k-input" rows={5} value={form.why} onChange={set("why")} disabled={!planOpen} />
         </Field>
-        <p className="biz-words"><b className={words >= minWords ? "is-ok" : ""}>{words} words</b> of at least {minWords} needed (leads can change this in the settings). Ideas: how local they are, which of our <a className="k-link" href="/about#pillars" target="_blank" rel="noreferrer">pillars</a> they share, what we love about their work.</p>
+        <p className="biz-words"><b className={words >= minWords ? "is-ok" : ""}>{words} words</b> of at least {minWords} needed. Ideas: how local they are, which of our <a className="k-link" href="/about#pillars" target="_blank" rel="noreferrer">pillars</a> they share, what we love about their work.</p>
         {planOpen && <div><Btn kind="primary" disabled={busy} onClick={() => void act(async () => { const p = await save(); await business.itemSend("pitch", p._id, "plan"); })}>{ops ? "Save and move to step 2" : "Send plan to Operations"}</Btn></div>}
       </Step>
 
