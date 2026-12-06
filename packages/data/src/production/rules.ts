@@ -28,7 +28,7 @@ export const MATERIALS: Record<Method, string[]> = {
 };
 export const THICKNESSES = ["1/16 in", "1/8 in", "3/16 in", "1/4 in"];
 export const HEX_SIZES = ["1/2 in hex", "3/8 in hex"];
-export const ACCURACIES = ["±1/32 in", "±0.005 in"];
+export const ACCURACIES = ["±1/2 in", "±1/4 in", "±1/8 in", "±1/16 in", "±1/32 in"];
 
 /** "PR-0123" */
 export function partLabel(part: Pick<Part, "number">): string {

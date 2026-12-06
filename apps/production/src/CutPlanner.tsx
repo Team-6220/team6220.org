@@ -1,10 +1,10 @@
 // Manufacturing > Cut planner: works out which Inventory stock each part is cut from, and reserves those spots.
 // The geometry is @team6220/cut-engine; the stock and the reservations are Inventory's (cutting in @team6220/data).
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { cutting, production, type CutPlan, type Part } from "@team6220/data";
 import { formatInches, type CutMethod } from "@team6220/cut-engine";
 import { PieceDrawing } from "./PieceDrawing";
-import { Btn } from "@team6220/ui";
+import { Btn, DataTable } from "@team6220/ui";
 import { Message, type ProductionData } from "./shared";
 
 type Loaded = Awaited<ReturnType<typeof cutting.load>>;
@@ -185,26 +185,20 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
 
         {app.canDesign && <><h3>Parts typed here</h3>
         <p className="t-hint">These become Production requests when you reserve the spots.</p></>}
-        {app.canDesign && <table className="t-table prod__rows">
-          <thead>
-            <tr><th>Name</th><th>Length (in)</th><th>Width (in)</th><th>Qty</th><th aria-label="Remove" /></tr>
-          </thead>
-          <tbody>
+        {app.canDesign && (
+          <div className="prod__typed" role="group" aria-label="Parts typed here">
+            <span>Name</span><span>Length (in)</span><span>Width (in)</span><span>Qty</span><span />
             {typed.map((row, i) => (
-              <tr key={i}>
+              <Fragment key={i}>
                 {(["name", "length", "width", "quantity"] as const).map((field) => (
-                  <td key={field}>
-                    <input className="k-input" aria-label={`${field} ${i + 1}`} value={row[field]} inputMode={field === "name" ? undefined : "decimal"}
-                      onChange={(e) => setTyped(typed.map((r, j) => (j === i ? { ...r, [field]: e.target.value } : r)))} />
-                  </td>
+                  <input key={field} className="k-input" aria-label={`${field} ${i + 1}`} value={row[field]} inputMode={field === "name" ? undefined : "decimal"}
+                    onChange={(e) => setTyped(typed.map((r, j) => (j === i ? { ...r, [field]: e.target.value } : r)))} />
                 ))}
-                <td>
-                  <button type="button" className="k-btn k-btn--quiet k-btn--small" aria-label="Remove row" onClick={() => setTyped(typed.length > 1 ? typed.filter((_, j) => j !== i) : [{ ...EMPTY_ROW }])}>×</button>
-                </td>
-              </tr>
+                <button type="button" className="k-btn k-btn--quiet k-btn--small" aria-label="Remove row" onClick={() => setTyped(typed.length > 1 ? typed.filter((_, j) => j !== i) : [{ ...EMPTY_ROW }])}>×</button>
+              </Fragment>
             ))}
-          </tbody>
-        </table>}
+          </div>
+        )}
         <div className="prod__buttons">
           {app.canDesign && <Btn onClick={() => setTyped([...typed, { ...EMPTY_ROW }])}>Add a row</Btn>}
           <Btn kind="primary" disabled={!toPlan.length || !thickness} onClick={() => setPlan(cutting.plan(data, { ...choice, parts: toPlan }))}>
@@ -231,19 +225,16 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
                 title={`${stock.piece.description || "Stock piece"}${stock.piece.quantity > 1 ? ` (sheet ${stock.copy + 1} of ${stock.piece.quantity})` : ""}`} />
             ))}
           </div>
-          <table className="t-table prod__cutlist">
-            <thead><tr><th>Part</th><th>Finished size</th><th>Cut stock to</th><th>From</th></tr></thead>
-            <tbody>
-              {plan.placed.map((p) => (
-                <tr key={p.part.key}>
-                  <td>{p.part.name}</td>
-                  <td>{formatInches(p.part.length)} × {formatInches(p.part.width)}</td>
-                  <td>{formatInches(p.part.w)} × {formatInches(p.part.h)}</td>
-                  <td>{p.stock.piece.description || "Stock piece"}{p.stock.piece.quantity > 1 ? `, sheet ${p.stock.copy + 1}` : ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataTable
+            rowKey={(p) => p.part.key}
+            rows={plan.placed}
+            columns={[
+              { key: "part", label: "Part", width: "minmax(0, 2fr)", render: (p) => p.part.name },
+              { key: "size", label: "Finished size", width: "minmax(0, 1.4fr)", render: (p) => `${formatInches(p.part.length)} × ${formatInches(p.part.width)}` },
+              { key: "cut", label: "Cut stock to", width: "minmax(0, 1.4fr)", render: (p) => `${formatInches(p.part.w)} × ${formatInches(p.part.h)}` },
+              { key: "from", label: "From", width: "minmax(0, 2fr)", render: (p) => `${p.stock.piece.description || "Stock piece"}${p.stock.piece.quantity > 1 ? `, sheet ${p.stock.copy + 1}` : ""}` },
+            ]}
+          />
           <p className="t-hint">When you finish a part cut from this stock in the Tracker, Production updates Inventory to what is left (Confirm cut) and flags the leftovers to measure at the next audit.</p>
           <div className="prod__buttons prod__no-print">
             <Btn kind="primary" disabled={!plan.placed.length || !app.canMake} onClick={() => void reserve(plan)}>Reserve these spots</Btn>

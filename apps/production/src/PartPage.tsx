@@ -61,11 +61,11 @@ export function PartPage({ data }: { data: ProductionData }) {
       <KeyValue items={rows} />
       {part.cutStock && (
         <Section title="Cut plan">
-          <Box><PieceBar part={part} /><p className="k-hint">{part.cutStock} · {part.cutJobIds.length} reserved {part.cutJobIds.length === 1 ? "spot" : "spots"}</p></Box>
+          <Box className="k-form"><PieceBar part={part} /><p className="k-hint">{part.cutStock} · {part.cutJobIds.length} reserved {part.cutJobIds.length === 1 ? "spot" : "spots"}</p></Box>
         </Section>
       )}
       <Section title="History and comments">
-        <Box>
+        <Box className="k-form">
           <ul className="prod__history">
             {history.map((e) => (
               <li key={e._id}><strong>{shortDate(e.at)}</strong> <span>{e.kind === "comment" ? `${e.name}: ${e.text}` : `${eventWord(e.kind)} · ${e.name}${e.text ? ` · ${e.text}` : ""}`}</span></li>

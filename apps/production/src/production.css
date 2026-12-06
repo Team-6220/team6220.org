@@ -266,3 +266,5 @@
 .prod__planner > section { min-width: 0; overflow-x: auto; }
 .prod__submit { margin-top: 14px; }
 .prod__file { display: grid; gap: 8px; }
+.prod__typed { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.7fr) 2.5rem; gap: 8px 10px; align-items: center; }
+.prod__typed > span { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-ink-muted, #c5c6cd); }

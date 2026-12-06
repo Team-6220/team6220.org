@@ -215,7 +215,7 @@ seedMock((db) => {
   };
 
   keep(add({ partName: "Elevator upright", quantity: 2, priority: "urgent", dueDate: soon(2), details: "Deburr the ends." }));
-  const hex = keep(rules.claim(add({ partName: '1.484" hex shaft', material: "Hex shaft", thickness: "1/2 in hex", length: 1.484, width: 0, accuracy: "±0.005 in" }), member), member);
+  const hex = keep(rules.claim(add({ partName: '1.484" hex shaft', material: "Hex shaft", thickness: "1/2 in hex", length: 1.484, width: 0, accuracy: "±1/32 in" }), member), member);
   keep(rules.finish(hex, member, "Shop → Red cart"), member);
   keep(rules.claim(add({ partName: "Cross tube", length: 21, priority: "low" }), member), member);
   keep(add({ partName: "Spacer", material: "PETG", thickness: "", length: 1, width: 1, quantity: 6, method: "print", subassembly: "Elevator", print: { printer: "Prusa MK4", filament: "PETG black", estMinutes: 60, estGrams: 22 } }));

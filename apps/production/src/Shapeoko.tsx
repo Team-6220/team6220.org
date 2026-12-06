@@ -38,7 +38,7 @@ export function Shapeoko({ data }: { data: ProductionData }) {
         }))}
       />
       {open && (
-        <Box>
+        <Box className="k-form">
           <h3 className="k-label">Set up {open.partName}</h3>
           <Fields cols={3}>
             <Field label="Stock size"><input className="k-input" placeholder="9 × 6 in" value={stock} onChange={(e) => setStock(e.target.value)} /></Field>

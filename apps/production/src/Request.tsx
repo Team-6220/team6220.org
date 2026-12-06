@@ -11,7 +11,7 @@ const METHODS: PartMethod[] = ["handmade", "shapeoko", "print"];
 const blank = (method: PartMethod, task: { taskId: string; projectId: string }): PartRequest => ({
   partName: "", projectId: task.projectId, taskId: task.taskId, subassembly: "", cadLink: "", files: [],
   material: production.MATERIALS[method][0], thickness: "", length: 0, width: 0, quantity: 1, method,
-  accuracy: production.ACCURACIES[0], priority: "normal", dueDate: "", details: "", print: { filament: production.MATERIALS.print[0] },
+  accuracy: "±1/16 in", priority: "normal", dueDate: "", details: "", print: { filament: production.MATERIALS.print[0] },
 });
 
 /** Tube and shaft are cut to a length; sheet and brackets are cut to a size. */
@@ -61,7 +61,7 @@ export function Request({ data }: { data: ProductionData }) {
     <Screen>
       <PageHeader title="Request a part" sub="Pick how it will be made first; the rest of the form follows" />
       <Message message={data.message} />
-      <Box>
+      <Box className="k-form">
         <Fields cols={2}>
           <Field label="Part name (same as in CAD)"><input className="k-input" value={draft.partName} onChange={(e) => set({ partName: e.target.value })} /></Field>
           <Field label="Subassembly" hint="Elevator, Intake… so the Tracker can group the parts.">
@@ -93,7 +93,7 @@ export function Request({ data }: { data: ProductionData }) {
         </Fields>
       </Box>
 
-      <Box>
+      <Box className="k-form">
         <fieldset className="prod__methods">
           <legend className="k-label">How will it be made?</legend>
           {METHODS.map((m) => (
@@ -161,7 +161,7 @@ export function Request({ data }: { data: ProductionData }) {
           <Field label="Notes" wide><textarea className="k-input" rows={3} value={draft.details} onChange={(e) => set({ details: e.target.value })} /></Field>
         </Fields>
         {method === "shapeoko" && <Note tone="blue">Shapeoko parts go to Shapeoko pending first. Manufacturing is notified to set the stock and toolpath; then the part shows as Open in the Tracker.</Note>}
-        <div className="prod__submit"><Btn kind="primary" onClick={() => void submit()} disabled={busy}>Request part</Btn></div>
+        <div><Btn kind="primary" onClick={() => void submit()} disabled={busy}>Request part</Btn></div>
       </Box>
     </Screen>
   );
