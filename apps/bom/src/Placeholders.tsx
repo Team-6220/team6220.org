@@ -23,7 +23,10 @@ function Placeholder({ p, data, orderId }: { p: BomPlaceholder; data: BomData; o
     const next = { name, link, note, unitCost, quantity, itemType, ...over };
     if (!next.name.trim()) return setName(p.name);
     if (next.name === p.name && bom.fullLink(next.link) === p.link && next.note === p.note && next.unitCost === p.unitCost && next.quantity === p.quantity && next.itemType === p.itemType) return;
-    void data.act(async () => void (await bom.savePlaceholder({ _id: p._id, name: next.name.trim(), link: bom.fullLink(next.link), note: next.note, unitCost: next.unitCost, quantity: next.quantity, itemType: next.itemType })));
+    void data.act(
+      async () => void (await bom.savePlaceholder({ _id: p._id, name: next.name.trim(), link: bom.fullLink(next.link), note: next.note, unitCost: next.unitCost, quantity: next.quantity, itemType: next.itemType })),
+      () => data.setPlaceholders((all) => all.map((x) => (x._id === p._id ? { ...x, name: next.name.trim(), link: bom.fullLink(next.link), note: next.note, unitCost: next.unitCost, quantity: next.quantity, itemType: next.itemType } : x))),
+    );
   };
   const approve = () => void data.act(async () => {
     // What is typed now, saved first so a change made just before pressing Approve isn't lost.
@@ -32,7 +35,7 @@ function Placeholder({ p, data, orderId }: { p: BomPlaceholder; data: BomData; o
     const vendor = choice === OTHER ? (await bom.addSection(orderId)).vendor : choice;
     await bom.approvePlaceholder(p._id, orderId, vendor);
     return `Sent ${name} to ${vendor}.`;
-  });
+  }, () => data.setPlaceholders((all) => all.filter((x) => x._id !== p._id)));
 
   return (
     <div className="bo-ph-row">
@@ -62,7 +65,7 @@ function Placeholder({ p, data, orderId }: { p: BomPlaceholder; data: BomData; o
       </div>
       <div className="bo-ph-go">
         <button type="button" className="k-btn k-btn--primary" disabled={!choice} onClick={approve}>Approve</button>
-        <button type="button" className="k-btn k-btn--icon k-btn--danger" aria-label={`Remove ${p.name}`} title="Remove" onClick={() => void data.act(() => bom.removePlaceholder(p._id))}>×</button>
+        <button type="button" className="k-btn k-btn--icon k-btn--danger" aria-label={`Remove ${p.name}`} title="Remove" onClick={() => void data.act(() => bom.removePlaceholder(p._id), () => data.setPlaceholders((all) => all.filter((x) => x._id !== p._id)))}>×</button>
       </div>
     </div>
   );

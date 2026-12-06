@@ -82,6 +82,18 @@ export function byLineOrder<T extends object>(lines: T[]): T[] {
   return lines.map((line, i) => ({ line, i })).sort((a, b) => place(a.line, a.i) - place(b.line, b.i) || a.i - b.i).map((x) => x.line);
 }
 
+/**
+ * A vendor box's lines with `ids` put after `afterLineId` ("^" = first, "" = last), every line numbered 1, 2, 3...
+ * The server, the demo backend and the page (to show a move at once) all use this, so they agree.
+ */
+export function numberLines<T extends { _id: string }>(boxLines: T[], ids: string[], afterLineId: string): (T & { sortOrder: number })[] {
+  const others = byLineOrder(boxLines.filter((l) => !ids.includes(l._id)));
+  const moving = ids.map((id) => boxLines.find((l) => l._id === id)).filter((l): l is T => !!l);
+  const at = afterLineId && afterLineId !== "^" ? others.findIndex((l) => l._id === afterLineId) : -1;
+  const ordered = afterLineId === "^" ? [...moving, ...others] : at === -1 ? [...others, ...moving] : [...others.slice(0, at + 1), ...moving, ...others.slice(at + 1)];
+  return ordered.map((l, i) => ({ ...l, sortOrder: i + 1 }));
+}
+
 /** Orders from before "finalize" existed have no value and count as finalized, so signing keeps working on them. */
 export const isFinalized = (order: Pick<Order, "finalizedAt">) => order.finalizedAt !== "";
 

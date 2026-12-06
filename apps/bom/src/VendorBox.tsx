@@ -67,8 +67,16 @@ export function VendorBox({ section, lines, ctx, orderName }: { section: BomSect
   const addBelow = (afterId: string) => setDraftAfter(afterId);
   // A row being dragged over another: drop it above or below.
   const [drop, setDrop] = useState<{ id: string; below: boolean } | null>(null);
+  // The new-item row sits under the line it was opened after; a made-up id and its real one are the same line.
+  const isDraftHere = (lineId: string) => draftAfter !== null && (draftAfter === lineId || data.resolveId(draftAfter) === lineId);
   const afterOf = (index: number) => (index < 0 ? "^" : lines[index]._id);
-  const moveTo = (lineId: string, afterId: string) => void data.act(async () => void (await bom.reorderLine(lineId, afterId)));
+  const moveTo = (lineId: string, afterId: string) => void data.act(
+    async () => void (await bom.reorderLine(data.resolveId(lineId), data.resolveId(afterId))),
+    () => data.setLines((all) => {
+      const box = all.filter((l) => l.sectionId === section._id);
+      return [...all.filter((l) => l.sectionId !== section._id), ...bom.numberLines(box, [lineId], afterId)];
+    }),
+  );
   const gap = (afterId: string, key: string) => mode === "edit" && team ? (
     <button key={key} type="button" className="bo-gap" aria-label="Add an item here" title="Click to add an item here" onClick={() => setDraftAfter(afterId)} />
   ) : null;
@@ -101,7 +109,10 @@ export function VendorBox({ section, lines, ctx, orderName }: { section: BomSect
           )}
           {mode === "review" && approver && signable.length > 0 && (
             <button type="button" className="k-btn k-btn--small k-btn--primary"
-              onClick={() => window.confirm(`Approve ${signable.length} ${signable.length === 1 ? "line" : "lines"} (${bom.formatMoney(bom.totalCost(signable))}) from ${section.vendor}?`) && void data.act(async () => { const r = await bom.signLines(signable.map((l) => l._id)); return `Approved ${r.signed.length} for ${bom.formatMoney(r.total)}.${r.skipped.length ? ` ${r.skipped.length} skipped: ${r.skipped[0].reason}` : ""}`; })}>
+              onClick={() => window.confirm(`Approve ${signable.length} ${signable.length === 1 ? "line" : "lines"} (${bom.formatMoney(bom.totalCost(signable))}) from ${section.vendor}?`) && void data.act(
+                async () => { const r = await bom.signLines(signable.map((l) => data.resolveId(l._id))); return `Approved ${r.signed.length} for ${bom.formatMoney(r.total)}.${r.skipped.length ? ` ${r.skipped.length} skipped: ${r.skipped[0].reason}` : ""}`; },
+                () => { const ids = new Set(signable.map((l) => l._id)); data.setLines((all) => all.map((l) => (ids.has(l._id) ? { ...l, signatures: [...l.signatures, { memberId: data.me.id, name: data.me.name, at: new Date().toISOString() }] } : l))); },
+              )}>
               Approve all
             </button>
           )}
@@ -134,7 +145,7 @@ export function VendorBox({ section, lines, ctx, orderName }: { section: BomSect
       {draftAfter === "^" && <DraftRow section={section} row={-1} afterLineId="^" ctx={ctx} onDone={(id, more) => setDraftAfter(more && id ? id : null)} />}
       {lines.length > 0 && gap("^", "gap-top")}
       {lines.map((line, i) => (
-        <div key={line._id}
+        <div key={data.keyOf(line._id)}
           className={drop?.id === line._id ? (drop.below ? "is-drop-below" : "is-drop-above") : undefined}
           onDragOver={(e) => {
             // Only a row of this same box can be dropped here.
@@ -154,8 +165,8 @@ export function VendorBox({ section, lines, ctx, orderName }: { section: BomSect
           }}>
           <LineRow line={line} section={section} row={i} ctx={ctx} onAddBelow={addBelow}
             canUp={i > 0} canDown={i < lines.length - 1} onMove={(dir) => moveTo(line._id, dir < 0 ? afterOf(i - 2) : lines[i + 1]._id)} />
-          {draftAfter === line._id && <DraftRow section={section} row={i + 1} afterLineId={line._id} ctx={ctx} onDone={(id, more) => setDraftAfter(more && id ? id : null)} />}
-          {draftAfter !== line._id && gap(line._id, `gap-${line._id}`)}
+          {isDraftHere(line._id) && <DraftRow section={section} row={i + 1} afterLineId={line._id} ctx={ctx} onDone={(id, more) => setDraftAfter(more && id ? id : null)} />}
+          {!isDraftHere(line._id) && gap(line._id, `gap-${line._id}`)}
         </div>
       ))}
       {draftAfter === "" && <DraftRow section={section} row={lines.length} afterLineId="" ctx={ctx} onDone={(id, more) => setDraftAfter(more && id ? id : null)} />}

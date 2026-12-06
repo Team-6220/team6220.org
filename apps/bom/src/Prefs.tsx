@@ -32,7 +32,7 @@ async function smallPicture(file: File): Promise<string> {
 function VendorRow({ vendor, data, editable }: { vendor: BomVendor; data: BomData; editable: boolean }) {
   const [name, setName] = useState(vendor.name);
   useEffect(() => setName(vendor.name), [vendor.name]);
-  const save = (change: { name?: string; icon?: string }) => data.act(async () => void (await bom.saveVendor({ _id: vendor._id, name: change.name ?? vendor.name, icon: change.icon ?? vendor.icon })));
+  const save = (change: { name?: string; icon?: string }) => data.actAll(async () => void (await bom.saveVendor({ _id: vendor._id, name: change.name ?? vendor.name, icon: change.icon ?? vendor.icon })));
   return (
     <div className="bo-vrow">
       <span className="bo-vicon">{vendor.icon ? <img src={vendor.icon} alt="" /> : <Icon name="box" />}</span>
@@ -51,7 +51,7 @@ function VendorRow({ vendor, data, editable }: { vendor: BomVendor; data: BomDat
             }} />
           </label>
           {vendor.icon && <button type="button" className="k-btn k-btn--small" onClick={() => void save({ icon: "" })}>Remove picture</button>}
-          <button type="button" className="k-btn k-btn--small k-btn--icon k-btn--danger" aria-label={`Remove ${vendor.name}`} title="Remove" onClick={() => window.confirm(`Take ${vendor.name} off the vendor list? Orders keep their boxes.`) && void data.act(async () => void (await bom.removeVendor(vendor._id)))}><Icon name="x" /></button>
+          <button type="button" className="k-btn k-btn--small k-btn--icon k-btn--danger" aria-label={`Remove ${vendor.name}`} title="Remove" onClick={() => window.confirm(`Take ${vendor.name} off the vendor list? Orders keep their boxes.`) && void data.actAll(async () => void (await bom.removeVendor(vendor._id)))}><Icon name="x" /></button>
         </span>
       )}
     </div>
@@ -68,11 +68,11 @@ function PreferenceTable({ title, rows, data, editable, kind }: { title: string;
           <div key={p._id} className="bo-trow bo-trow--pref">
             <span>{p.key}</span>
             {editable ? (
-              <select className="k-input" value={p.vendor} aria-label={`Preferred vendor for ${p.key}`} onChange={(e) => void data.act(async () => void (await bom.savePreference({ _id: p._id, kind: p.kind, key: p.key, vendor: e.target.value })))}>
+              <select className="k-input" value={p.vendor} aria-label={`Preferred vendor for ${p.key}`} onChange={(e) => void data.actAll(async () => void (await bom.savePreference({ _id: p._id, kind: p.kind, key: p.key, vendor: e.target.value })))}>
                 {data.vendors.map((v) => <option key={v._id} value={v.name}>{v.name}</option>)}
               </select>
             ) : <span>{p.vendor}</span>}
-            <span>{editable && <button type="button" className="k-btn k-btn--small k-btn--icon k-btn--danger" aria-label={`Remove ${p.key}`} title="Remove" onClick={() => void data.act(() => bom.removePreference(p._id))}><Icon name="x" /></button>}</span>
+            <span>{editable && <button type="button" className="k-btn k-btn--small k-btn--icon k-btn--danger" aria-label={`Remove ${p.key}`} title="Remove" onClick={() => void data.actAll(() => bom.removePreference(p._id))}><Icon name="x" /></button>}</span>
           </div>
         ))}
         {!rows.length && <div className="bo-trow"><span className="bo-muted">None yet.</span></div>}
@@ -103,7 +103,7 @@ export function Prefs({ data }: { data: BomData }) {
           {!data.vendors.length && <p className="bo-muted">No vendors yet.</p>}
         </div>
         {lead && (
-          <form className="bo-addrow" onSubmit={(e) => { e.preventDefault(); if (newVendor.trim()) void data.act(async () => { await bom.saveVendor({ name: newVendor.trim() }); setNewVendor(""); }); }}>
+          <form className="bo-addrow" onSubmit={(e) => { e.preventDefault(); if (newVendor.trim()) void data.actAll(async () => { await bom.saveVendor({ name: newVendor.trim() }); setNewVendor(""); }); }}>
             <input className="k-input" value={newVendor} onChange={(e) => setNewVendor(e.target.value)} placeholder="Add a vendor (a picture is optional)" aria-label="New vendor name" />
             <button type="submit" className="k-btn k-btn--primary" disabled={!newVendor.trim()}>Add vendor</button>
           </form>
@@ -115,7 +115,7 @@ export function Prefs({ data }: { data: BomData }) {
 
       {lead && (
         <Section title="Add a preference">
-          <form className="bo-addpref" onSubmit={(e) => { e.preventDefault(); if (key.trim() && vendor) void data.act(async () => { await bom.savePreference({ kind, key: key.trim(), vendor }); setKey(""); }); }}>
+          <form className="bo-addpref" onSubmit={(e) => { e.preventDefault(); if (key.trim() && vendor) void data.actAll(async () => { await bom.savePreference({ kind, key: key.trim(), vendor }); setKey(""); }); }}>
             <label className="k-field">Applies to
               <select className="k-input" value={kind} onChange={(e) => setKind(e.target.value as "type" | "item")}>
                 <option value="item">One specific item</option>

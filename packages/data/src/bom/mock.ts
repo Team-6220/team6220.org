@@ -3,7 +3,7 @@
 // same checks against both).
 import { mockActions, seedMock, type MockActor, type MockDb } from "../ops/mock";
 import { OpsError, type ApiRequest, type Draft } from "../ops/types";
-import { byLineOrder, cantSign, isFinalized, nameKey, SIGNATURES_NEEDED, STARTING_TYPES, STARTING_VENDORS } from "./rules";
+import { cantSign, isFinalized, nameKey, numberLines, SIGNATURES_NEEDED, STARTING_TYPES, STARTING_VENDORS } from "./rules";
 import { rolesFor } from "../ops/roles";
 import type { ImportedSection } from "./import";
 import type { Bom, Line, Order, Placeholder, Preference, Section, Stamp, Vendor } from "./types";
@@ -87,13 +87,9 @@ function saveLine(db: MockDb, actor: MockActor, input: Record<string, unknown>) 
 /** Puts lines into their vendor box after another line (or at the end) and numbers the whole box 1, 2, 3... again. Same as placeLines in ops/server/bom.ts. */
 function placeLines(db: MockDb, sectionId: string, ids: string[], afterLineId: string) {
   const all = db.rows<Line>("bom_lines").filter((l) => l.sectionId === sectionId);
-  const others = byLineOrder(all.filter((l) => !ids.includes(l._id)));
-  const added = ids.map((id) => all.find((l) => l._id === id)).filter((l): l is Line => !!l);
-  const at = afterLineId && afterLineId !== "^" ? others.findIndex((l) => l._id === afterLineId) : -1;
-  const ordered = afterLineId === "^" ? [...added, ...others] : at === -1 ? [...others, ...added] : [...others.slice(0, at + 1), ...added, ...others.slice(at + 1)];
-  ordered.forEach((l, i) => {
-    if (l.sortOrder !== i + 1) db.save<Line>("bom_lines", { ...l, sortOrder: i + 1 });
-  });
+  for (const l of numberLines(all, ids, afterLineId)) {
+    if (all.find((x) => x._id === l._id)?.sortOrder !== l.sortOrder) db.save<Line>("bom_lines", l);
+  }
   return ids.map((id) => db.rows<Line>("bom_lines").find((l) => l._id === id)!).filter(Boolean);
 }
 
