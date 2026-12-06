@@ -118,3 +118,29 @@ describe("copying and pasting rows", () => {
     expect(pasted.skipped).toEqual(['"Mystery": the cost or quantity isn\'t a number']);
   });
 });
+
+describe("links as shown on the page", () => {
+  it("hides https://www. and the closing slash, and puts https:// back on what is typed", async () => {
+    const { shortLink, fullLink } = await import("../src/bom/rules");
+    expect(shortLink("https://www.amazon.com/dp/B07GLOVES")).toBe("amazon.com/dp/B07GLOVES");
+    expect(shortLink("http://mcmaster.com/")).toBe("mcmaster.com");
+    expect(fullLink("amazon.com/dp/B07")).toBe("https://amazon.com/dp/B07");
+    expect(fullLink("https://www.amazon.com/dp/B07")).toBe("https://www.amazon.com/dp/B07");
+    expect(fullLink("  ")).toBe("");
+  });
+});
+
+describe("words in the store total cell", () => {
+  it("keeps 'Combined w/ Order 2' as a note on the vendor's first item", () => {
+    const rows = [
+      ["Item Name", "Link", "Item Cost", "Qty", "Cost", "Two Mentor Signature", "", "Ordered", "Received", "Store Subtotal", "Store Total", "Total", "Comments"],
+      ["McMaster-Carr", "", "", "", "", "", "", "", "", "", "", "", ""],
+      ["Screw", "", "$10.52", "1", "$10.52", "A", "B", "TRUE", "TRUE", "$46.14", "Combined w/ Order 2", "", "Zinc"],
+      ["Nut", "", "$1.00", "2", "$2.00", "A", "B", "TRUE", "TRUE", "Order Date:", "Approval to Order:", "", ""],
+    ];
+    const [box] = parseSheetRows(rows).sections;
+    expect(box.finalTotal).toBeNull();
+    expect(box.lines[0].comments).toBe("Zinc · Store total: Combined w/ Order 2");
+    expect(box.lines[1].comments).toBe("");
+  });
+});

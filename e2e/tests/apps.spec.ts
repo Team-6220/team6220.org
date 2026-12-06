@@ -381,3 +381,58 @@ test.describe("inventory ?demo= modes (mock build)", () => {
     expect(collected.errors).toEqual([]);
   });
 });
+
+test.describe("bom ?demo= modes (mock build)", () => {
+  test("a lead sends a placeholder to its preferred vendor, and types a new item with a suggestion taken by Tab", async ({ page, collected }) => {
+    await page.goto("apps/bom/order?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Order 1" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Placeholders/ })).toBeVisible();
+    await expect(page.getByText("✓ Preferred vendor for electrical connectors")).toBeVisible();
+    await page.getByRole("button", { name: "Approve", exact: true }).first().click();
+    await expect(page.getByText("Sent Anderson connectors, 10 pack to Amazon.")).toBeVisible();
+
+    await page.getByRole("button", { name: "Add an item to McMaster-Carr" }).click();
+    const name = page.getByRole("textbox", { name: "New item name" });
+    await name.fill("safety wo");
+    await expect(page.getByRole("option", { name: /Safety work gloves, 12 pairs/ })).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(name).toHaveValue("Safety work gloves, 12 pairs");
+    // The link shows without https://www.
+    await expect(page.getByRole("textbox", { name: "Link for the new item" })).toHaveValue("amazon.com/dp/EXAMPLE1");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("Enter");
+    await expect(page.getByRole("textbox", { name: "Item name" }).filter({ hasText: "" })).not.toHaveCount(0);
+    await expect(page.locator(".bo-box").nth(2).locator(".bo-row")).toHaveCount(4); // two old rows, the new one, and the next empty one
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("a mentor approves in Review, and the lists show what waits for them and what is on its way", async ({ page, collected }) => {
+    await page.goto("apps/bom/sign?demo=mentor");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Needs my signature" })).toBeVisible();
+    await page.getByRole("button", { name: /^Sign selected/ }).isDisabled();
+    await page.goto("apps/bom/arriving?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Waiting to arrive" })).toBeVisible();
+    await page.getByRole("button", { name: "Received" }).first().click();
+    await expect(page.getByRole("dialog", { name: /Received/ })).toBeVisible();
+    await page.getByRole("combobox").selectOption("none");
+    await page.getByRole("dialog").getByRole("button", { name: "Received" }).click();
+    await expect(page.getByText(/Not tracked in Inventory/)).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("leads keep the vendor list and preferences", async ({ page, collected }) => {
+    await page.goto("apps/bom/prefs?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Vendor preferences" })).toBeVisible();
+    const names = page.locator(".bo-vlist input[aria-label='Vendor name']");
+    await expect(names).toHaveCount(7);
+    await expect(names.last()).toHaveValue("CTR Electronics");
+    await page.getByLabel("New vendor name").fill("Mouser");
+    await page.getByRole("button", { name: "Add vendor" }).click();
+    await expect(names).toHaveCount(8);
+    await expect(names.last()).toHaveValue("Mouser");
+    expect(collected.errors).toEqual([]);
+  });
+});

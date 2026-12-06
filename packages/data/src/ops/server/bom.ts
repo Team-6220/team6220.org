@@ -17,6 +17,7 @@ import { apiError, withId, type Doc } from "./env";
 import * as notify from "./notify";
 import { byLineOrder, isFinalized, nameKey } from "../../bom/rules";
 import { rolesFor } from "../roles";
+import { BADGES } from "../../config";
 
 export const COLLECTION_BOMS = "bom_boms";
 export const COLLECTION_ORDERS = "bom_orders";
@@ -134,6 +135,8 @@ export async function finalizeOrder(ctx: Ctx, body: Doc) {
   if (isFinalized(order as { finalizedAt?: string })) throw apiError("conflict", "This order is already finalized.");
   const saved = await ctx.data.save(COLLECTION_ORDERS, { ...order, finalizedAt: ctx.env.now().toISOString(), finalizedBy: person(ctx) });
   ctx.log({ kind: "order", id: String(order._id) }, "finalized", String(order.customName || ""));
+  const signers = (await notify.membersWithBadge(ctx, [BADGES.mentor, BADGES.booster])).filter((id) => id !== ctx.actor.id);
+  await notify.sendAll(ctx, [{ kind: "bom.toSign", to: signers, title: `${order.customName || `Order ${order.sequence}`} is ready for your signature`, url: "/apps/bom/sign", dedupeKey: `bom.finalized:${order._id}:${saved.finalizedAt}` }]);
   return { order: saved };
 }
 

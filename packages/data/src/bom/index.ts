@@ -20,6 +20,14 @@ export async function listBoms(): Promise<Bom[]> {
   return (await store().list<Bom>("bom_boms")).sort((a, b) => b.season.localeCompare(a.season) || a.name.localeCompare(b.name));
 }
 
+/** Everything in one BOM at once (its orders, their vendor boxes and lines), for the lists that run across orders. */
+export async function loadBom(bomId: string): Promise<{ orders: Order[]; sections: Section[]; lines: Line[] }> {
+  const [allOrders, allSections, allLines] = await Promise.all([store().list<Order>("bom_orders"), store().list<Section>("bom_sections"), store().list<Line>("bom_lines")]);
+  const orders = allOrders.filter((o) => o.bomId === bomId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const sections = allSections.filter((s) => orders.some((o) => o._id === s.orderId)).sort(bySortOrder);
+  return { orders, sections, lines: byLineOrder(allLines.filter((l) => sections.some((s) => s._id === l.sectionId))) };
+}
+
 /** The orders of one BOM, oldest first. */
 export async function listOrders(bomId: string): Promise<Order[]> {
   const orders = await store().list<Order>("bom_orders");

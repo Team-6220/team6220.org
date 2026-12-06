@@ -371,23 +371,7 @@
     "sections": [
       {
         "label": "Orders",
-        "items": [
-          {
-            "name": "Order 1",
-            "icon": "list",
-            "view": "order"
-          },
-          {
-            "name": "Summer Bot 1",
-            "icon": "list",
-            "view": "order"
-          },
-          {
-            "name": "Mouser order",
-            "icon": "list",
-            "view": "order"
-          }
-        ]
+        "items": []
       },
       {
         "label": "For me",
@@ -424,7 +408,8 @@
           }
         ]
       }
-    ]
+    ],
+    "ready": true
   },
   {
     "id": "business",

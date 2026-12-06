@@ -136,3 +136,12 @@ export function vendorHistory(lines: Pick<Line, "sectionId" | "name">[], vendorO
     return { name: names.get(key)!, vendor, times };
   }).sort((a, b) => b.times - a.times || a.name.localeCompare(b.name));
 }
+
+/** A link as shown on the page: no "https://", no "www.", no closing "/". The full link is still what is kept and opened. */
+export const shortLink = (url: string) => url.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "");
+
+/** What a person typed into a link box, as a full link: "amazon.com/dp/B07" becomes "https://amazon.com/dp/B07". Empty stays empty. */
+export const fullLink = (typed: string) => {
+  const text = typed.trim();
+  return !text || /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`;
+};

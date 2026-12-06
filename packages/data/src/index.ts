@@ -15,7 +15,7 @@ export * as ops from "./ops";
 export { OpsError, type OpsErrorCode, type OpsViewer, type Me, type Roles, type Person, type Project, type HistoryEntry, type RecordLink, type RecordKind } from "./ops/types";
 // BOM app data (apps/bom).
 export * as bom from "./bom";
-export type { Bom, Order as BomOrder, Section as BomSection, Line as BomLine, LineInput as BomLineInput, LineState as BomLineState, OrderDetail as BomOrderDetail, Stamp } from "./bom/types";
+export type { Bom, Order as BomOrder, Section as BomSection, Line as BomLine, LineInput as BomLineInput, LineState as BomLineState, OrderDetail as BomOrderDetail, Placeholder as BomPlaceholder, Preference as BomPreference, Vendor as BomVendor, Stamp } from "./bom/types";
 // Icarus app data (apps/icarus): tasks, the Gantt chart, milestones, events, seasons, templates.
 export * as icarus from "./icarus";
 export type { Task, TaskStatus, TaskComment, MaterialNeed, Milestone, TeamEvent, Season, Template } from "./icarus/types";

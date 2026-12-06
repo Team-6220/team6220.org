@@ -58,10 +58,10 @@ async function load(): Promise<{ needs: Need[]; today: Today }> {
   ]);
   const needs: Need[] = [];
   if (me.roles.team && me.subteams.length === 0) needs.push({ id: "subteams", what: "Pick your subteams so the right meetings and tasks show up for you", app: "Account", status: "Pick", tone: "warn", href: "/apps/account" });
-  if (lines?.toSign) needs.push({ id: "sign", what: `${plural(lines.toSign, "BOM line is", "BOM lines are")} waiting for your signature`, app: "BOM", status: "Sign", tone: "warn", href: "/apps/bom" });
+  if (lines?.toSign) needs.push({ id: "sign", what: `${plural(lines.toSign, "BOM line is", "BOM lines are")} waiting for your signature`, app: "BOM", status: "Sign", tone: "warn", href: "/apps/bom/sign" });
   (tasks?.tasks ?? []).filter((t) => t.dueDate && t.dueDate < icarus.today()).forEach((t) =>
     needs.push({ id: "task-" + t._id, what: `${t.number} ${t.title} was due ${shortDate(t.dueDate!)}`, app: "Icarus", status: "Overdue", tone: "bad", href: "/apps/icarus" }));
-  if (me.roles.team && lines?.toReceive) needs.push({ id: "receive", what: `${plural(lines.toReceive, "ordered item hasn't", "ordered items haven't")} been received yet`, app: "BOM", status: "Receive", tone: "warn", href: "/apps/bom" });
+  if (me.roles.team && lines?.toReceive) needs.push({ id: "receive", what: `${plural(lines.toReceive, "ordered item hasn't", "ordered items haven't")} been received yet`, app: "BOM", status: "Receive", tone: "warn", href: "/apps/bom/arriving" });
   if (me.roles.team && parts?.pendingSetup) needs.push({ id: "setup", what: `${plural(parts.pendingSetup, "Shapeoko part is", "Shapeoko parts are")} waiting for setup`, app: "Production", status: "Set up", tone: "warn", href: "/apps/production" });
   needs.push(...(cal?.needs ?? []));
   if (forms) needs.push({ id: "rsvp", what: `${plural(forms, "RSVP form needs", "RSVP forms need")} your answer`, app: "RSVP", status: "Answer", tone: "warn", href: "/apps/rsvp" });
