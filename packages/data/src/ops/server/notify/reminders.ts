@@ -39,7 +39,7 @@ export function taskReminders(tasks: Doc[], today: string): Outgoing[] {
     .flatMap((t): Outgoing[] => {
       const when = t.dueDate === tomorrow ? "tomorrow" : t.dueDate < today ? "overdue" : "";
       if (!when) return [];
-      return [{ kind: "task.due", to: t.ownerIds, title: `t${t.number} ${t.title} is ${when === "tomorrow" ? "due tomorrow" : "overdue"}`, text: `Due ${t.dueDate}`, url: `/apps/icarus?task=${encodeURIComponent(String(t._id))}`, record: { kind: "task", id: String(t._id) }, dedupeKey: `task.due:${t._id}:${t.dueDate}:${when}` }];
+      return [{ kind: "task.due", to: t.ownerIds, title: `t${t.number} ${t.title} is ${when === "tomorrow" ? "due tomorrow" : "overdue"}`, text: `Due ${t.dueDate}`, url: `/apps/icarus/task?t=${encodeURIComponent(String(t._id))}`, record: { kind: "task", id: String(t._id) }, dedupeKey: `task.due:${t._id}:${t.dueDate}:${when}` }];
     });
 }
 

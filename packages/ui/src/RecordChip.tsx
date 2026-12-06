@@ -6,7 +6,7 @@ interface RecordChipProps {
   /** The short code people say out loud: "t42", "p10", "PR-0123". */
   code?: string;
   name: string;
-  /** Where clicking goes, for example "/apps/icarus?task=42". Leave out for a chip that isn't a link. */
+  /** Where clicking goes, for example "/apps/icarus/task?t=42". Leave out for a chip that isn't a link. */
   href?: string;
   status?: string;
   statusTone?: StatusTone;

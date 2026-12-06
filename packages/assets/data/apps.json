@@ -141,7 +141,7 @@
           {
             "name": "Gantt chart",
             "icon": "gantt",
-            "view": "gantt"
+            "view": ""
           },
           {
             "name": "Kanban board",
@@ -180,7 +180,8 @@
           }
         ]
       }
-    ]
+    ],
+    "ready": true
   },
   {
     "id": "attendance",

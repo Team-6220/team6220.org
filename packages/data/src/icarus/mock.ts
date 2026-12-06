@@ -95,6 +95,26 @@ mockActions({
       };
     },
   },
+  // Demo GitHub: links an issue number you give it, without calling GitHub.
+  linkGithubIssue: {
+    who: "team",
+    run: (request, _actor, db) => {
+      const task = existing(db, "icarus_tasks", request.taskId, "task") as Task;
+      if (task.githubIssue) throw new OpsError("conflict", "This task already has a GitHub issue.");
+      const project = db.rows<{ _id: string; githubRepo: string }>("ops_projects").find((p) => p._id === task.projectId);
+      if (!project || !/^Team-6220\/[A-Za-z0-9._-]+$/.test(project.githubRepo)) {
+        throw new OpsError("bad-request", "Put the task in a project that is connected to a GitHub repository first.");
+      }
+      const number = Math.floor(Number(request.number));
+      if (!(number >= 1)) throw new OpsError("bad-request", "Give the issue's number.");
+      const taken = db.rows<Task>("icarus_tasks").find((t) => t.githubIssue?.repo === project.githubRepo && t.githubIssue.number === number);
+      if (taken) throw new OpsError("conflict", `That issue is already linked to t${taken.number}.`);
+      const now = new Date().toISOString();
+      const saved: Task = { ...task, updatedAt: now, githubIssue: { repo: project.githubRepo, number, url: `https://github.com/${project.githubRepo}/issues/${number}`, updatedAt: now, syncedAt: now, closed: false } };
+      db.save("icarus_tasks", saved);
+      return { task: saved };
+    },
+  },
   // Demo GitHub: links a made-up issue number and never calls GitHub.
   createGithubIssue: {
     who: "team",
@@ -206,4 +226,37 @@ seedMock((db) => {
   for (const m of plan.milestones) {
     db.save<Milestone>("icarus_milestones", { name: m.name, date: m.date, subteams: m.subteams, seasonId: season._id, eventId: "" });
   }
+
+  // Super Pit is a project in two subteams, with a task in each, so the chart shows a project box under both.
+  const pit = db.rows<{ _id: string; name: string }>("ops_projects").find((p) => p.name === "Super Pit");
+  if (pit) {
+    Object.assign(pit, { subteams: ["Design", "Operations"], startDate: addDays(now, 2), endDate: addDays(now, 20) });
+    const pitTask = (title: string, subteam: string, owner: string, from: number, to: number) =>
+      db.save<Task>("icarus_tasks", {
+        number: String(db.takeNumber("task")), parentId: "", title, description: "", projectId: pit._id, subteams: [subteam], ownerIds: [owner],
+        status: "not-started", startDate: addDays(now, from), dueDate: addDays(now, to), notes: "", seasonId: season._id, blockedBy: [],
+        related: [], needs: [], labels: ["pit"], createdBy: "demo-lead",
+      });
+    pitTask("Pit layout", "Design", "p-hedy", 2, 9);
+    pitTask("Pit banners", "Operations", "p-katherine", 11, 16);
+  }
+  // Some history and a comment, so the Log has days to show.
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3600 * 1000).toISOString();
+  const history = (key: string, actor: [string, string], action: string, hours: number) => {
+    const t = db.rows<Task>("icarus_tasks").find((row) => row._id === ids.get(key))!;
+    db.save("ops_history", { recordKind: "task", recordId: t._id, actorId: actor[0], actorName: actor[1], actorIsAgent: false, action, summary: `t${t.number} ${t.title}`, at: hoursAgo(hours) });
+    return t;
+  };
+  history("cad-drive", ["p-hedy", "Hedy Lamarr"], "started", 24 * 9);
+  history("cad-drive", ["p-hedy", "Hedy Lamarr"], "marked done", 3);
+  history("cad", ["p-hedy", "Hedy Lamarr"], "edited description", 5);
+  history("swerve", ["demo-member", "Demo Member"], "reopened", 6);
+  history("wire", ["p-nikola", "Nikola Tesla"], "started", 30);
+  history("pit", ["p-katherine", "Katherine Johnson"], "edited title", 33);
+  history("awards", ["demo-lead", "Demo Lead"], "cancelled", 40);
+  history("auto", ["p-ada", "Ada Lovelace"], "edited", 60);
+  const cad = db.rows<Task>("icarus_tasks").find((row) => row._id === ids.get("cad"))!;
+  db.save("icarus_comments", { taskId: cad._id, authorId: "p-nikola", authorName: "Nikola Tesla", body: "Pit layout t14 is in p3, and this task (t3) is part of the season.", at: hoursAgo(4) });
+  // A couple of tags, so the Board's "group by label" and the Tasks table have something to show.
+  for (const [key, labels] of [["cad", ["cad", "high priority"]], ["swerve", ["code"]]] as const) db.rows<Task>("icarus_tasks").find((t) => t._id === ids.get(key))!.labels = [...labels];
 });
