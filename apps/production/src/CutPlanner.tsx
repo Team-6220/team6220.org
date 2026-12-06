@@ -17,6 +17,10 @@ interface TypedPart {
   quantity: string;
 }
 
+/** Offered even when Inventory has none, so a plan can say what to buy. */
+const STANDARD_MATERIALS = ["6061 Aluminum", "Polycarbonate"];
+const STANDARD_THICKNESSES = [0.0625, 0.125, 0.25];
+
 const EMPTY_ROW: TypedPart = { name: "", length: "", width: "", quantity: "1" };
 
 /** "1/4\"", "0.25", "6mm" -> inches, or null when the text isn't a size. */
@@ -44,8 +48,11 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
   const { parts, run } = app;
   const [data, setData] = useState<Loaded | null>(null); // Inventory's stock
   const [loadError, setLoadError] = useState("");
-  const [materialId, setMaterialId] = useState("");
-  const [thickness, setThickness] = useState(0);
+  // Material and thickness: what Inventory has, plus the usual ones (polycarbonate; 1/16, 1/8, 1/4 in), plus Other with a box.
+  const [materialSel, setMaterialSel] = useState("");
+  const [otherMaterial, setOtherMaterial] = useState("");
+  const [thickSel, setThickSel] = useState("");
+  const [otherThicknessText, setOtherThicknessText] = useState("");
   const [method, setMethod] = useState<CutMethod>("shapeoko");
   const [chosen, setChosen] = useState<string[]>([]);
   const [typed, setTyped] = useState<TypedPart[]>([{ ...EMPTY_ROW }]);
@@ -55,15 +62,21 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
     cutting.load().then(
       (loaded) => {
         setData(loaded);
-        setMaterialId((m) => m || loaded.materials[0]?.id || "");
       },
       (err) => setLoadError(err instanceof Error ? err.message : "Inventory's stock couldn't be loaded."),
     );
   useEffect(() => void reload(), []);
 
-  const material = data?.materials.find((m) => m.id === materialId);
-  useEffect(() => setThickness(material?.thicknesses[0] ?? 0), [materialId, data === null]);
-  useEffect(() => setPlan(null), [materialId, thickness, method, chosen.join(), JSON.stringify(typed)]);
+  const material = data?.materials.find((m) => m.id === materialSel);
+  const materialId = material?.id ?? "";
+  const materialName = material?.name ?? (materialSel === "other" ? otherMaterial.trim() : materialSel.replace(/^std:/, ""));
+  const thickness = thickSel === "other" ? (thicknessInches(otherThicknessText) ?? 0) : Number(thickSel) || 0;
+  // The usual sheet materials and thicknesses are offered even when Inventory has none, so the planner can say what to buy.
+  const usualMaterials = STANDARD_MATERIALS.filter((n) => !(data?.materials ?? []).some((m) => m.name.toLowerCase().includes(n.toLowerCase().split(" ").pop()!)));
+  const thicknessOptions = [...new Set([...(material?.thicknesses ?? []), ...STANDARD_THICKNESSES])].sort((a, b) => a - b);
+  useEffect(() => { if (data && !materialSel) setMaterialSel(data.materials[0]?.id ?? `std:${STANDARD_MATERIALS[0]}`); }, [data, materialSel]);
+  useEffect(() => { setThickSel(String((material?.thicknesses[0] ?? STANDARD_THICKNESSES[1]) || "")); }, [materialSel, data === null]);
+  useEffect(() => setPlan(null), [materialSel, otherMaterial, thickSel, otherThicknessText, method, chosen.join(), JSON.stringify(typed)]);
 
   // Offer only parts of the chosen thickness. Parts with a different thickness are listed too, but can't be ticked.
   const thicknessOf = (p: Part) => thicknessInches(p.thickness);
@@ -85,10 +98,9 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
 
   if (loadError) return <p className="t-status t-status--error">{loadError}</p>;
   if (!data) return <p className="t-muted">Loading Inventory's stock…</p>;
-  if (!data.materials.length) return <p className="t-muted">Inventory has no raw stock with a size yet. Add sheets under Inventory → Raw Materials.</p>;
 
   const choice = { materialTypeId: materialId, thicknessIn: thickness, method };
-  const stockLabel = `${material?.name ?? ""}, ${formatInches(thickness)}`;
+  const stockLabel = `${materialName}, ${formatInches(thickness)}`;
 
   /** Saves the plan: typed parts become Production requests, every placed part gets its reserved spots. */
   const reserve = (current: CutPlan) =>
@@ -96,7 +108,7 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
       const typedNames = typed.filter((row) => current.placed.some((p) => p.part.key.startsWith(`typed${typed.indexOf(row)}#`)));
       const created = await production.requestParts(
         typedNames.map((row) => ({
-          partName: row.name.trim(), projectId: "", taskId: "", subassembly: "", cadLink: "", files: [], material: material?.name ?? "", thickness: formatInches(thickness),
+          partName: row.name.trim(), projectId: "", taskId: "", subassembly: "", cadLink: "", files: [], material: materialName, thickness: formatInches(thickness),
           length: Number(row.length), width: Number(row.width), quantity: Math.floor(Number(row.quantity)), method, accuracy: "", priority: "normal" as const, dueDate: "", details: "Added in the cut planner.",
         })),
       );
@@ -142,15 +154,20 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
         <div className="prod__fields">
           <label className="k-field">
             Material
-            <select className="k-input" value={materialId} onChange={(e) => setMaterialId(e.target.value)}>
+            <select className="k-input" value={materialSel} onChange={(e) => setMaterialSel(e.target.value)}>
               {data.materials.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              {usualMaterials.map((n) => <option key={n} value={`std:${n}`}>{n} (none in Inventory)</option>)}
+              <option value="other">Other</option>
             </select>
+            {materialSel === "other" && <input className="k-input" aria-label="Which material?" placeholder="Which material?" value={otherMaterial} onChange={(e) => setOtherMaterial(e.target.value)} />}
           </label>
           <label className="k-field">
             Thickness
-            <select className="k-input" value={thickness} onChange={(e) => setThickness(Number(e.target.value))}>
-              {material?.thicknesses.map((t) => <option key={t} value={t}>{formatInches(t)}</option>)}
+            <select className="k-input" value={thickSel} onChange={(e) => setThickSel(e.target.value)}>
+              {thicknessOptions.map((t) => <option key={t} value={t}>{formatInches(t)}</option>)}
+              <option value="other">Other</option>
             </select>
+            {thickSel === "other" && <input className="k-input" aria-label="Which thickness?" placeholder='For example 3/16 in or 5 mm' value={otherThicknessText} onChange={(e) => setOtherThicknessText(e.target.value)} />}
           </label>
           <label className="k-field">
             Cut by
@@ -216,7 +233,7 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
           {plan.unplaced.length > 0 && (
             <p className="t-status t-status--warn">
               No stock big enough for: {plan.unplaced.map((p) => p.name).join(", ")}.{" "}
-              <a href={`/apps/bom?add=${encodeURIComponent(`${material?.name ?? "Stock"} ${formatInches(thickness)} sheet`)}&qty=1`}>Add stock to the BOM</a>
+              <a href={`/apps/bom?add=${encodeURIComponent(`${materialName || "Stock"} ${formatInches(thickness)} sheet`)}&qty=1`}>Add stock to the BOM</a>
             </p>
           )}
           <div className="prod__pieces">

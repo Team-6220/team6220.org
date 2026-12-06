@@ -541,6 +541,20 @@ test.describe("production ?demo= modes (mock build)", () => {
     expect(collected.errors).toEqual([]);
   });
 
+  test("the Cut planner offers polycarbonate, 1/16, 1/8 and 1/4 in, and an Other box for both", async ({ page, collected }) => {
+    await page.goto("apps/production/planner?demo=lead");
+    await settle(page);
+    const material = page.getByLabel("Material");
+    await expect(material.locator("option", { hasText: "Polycarbonate" })).toHaveCount(1);
+    const thickness = page.getByLabel("Thickness");
+    for (const t of ['1/16"', '1/8"', '1/4"']) await expect(thickness.locator("option", { hasText: t })).toHaveCount(1);
+    await material.selectOption("other");
+    await expect(page.getByLabel("Which material?")).toBeVisible();
+    await thickness.selectOption("other");
+    await expect(page.getByLabel("Which thickness?")).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
   test("the Cut optimizer nests the sample parts (with interlocking) and numbers the cuts, then cuts bars", async ({ page, collected }) => {
     await page.goto("apps/production/optimizer?demo=lead");
     await settle(page);
