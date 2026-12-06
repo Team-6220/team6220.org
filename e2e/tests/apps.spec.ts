@@ -54,20 +54,11 @@ test.describe("member apps, signed out", () => {
     expect(collected.errors).toEqual([]);
   });
 
-  test("/apps/inventory shows the sign-in prompt with a link to /apps", async ({ page, collected }) => {
+  test("/apps/inventory, with no team server (this build), opens the made-up demo like the other apps", async ({ page, collected }) => {
     await page.goto("apps/inventory");
     await settle(page);
-    await expect(page.getByText("Sign in to use the inventory")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Sign in at team apps" })).toHaveAttribute("href", "/apps");
-    // The real inventory UI must stay hidden until someone is signed in.
-    await expect(page.locator("#app")).toBeHidden();
+    await expect(page.getByRole("heading", { level: 1, name: "Parts Inventory" })).toBeVisible();
     expect(collected.errors).toEqual([]);
-  });
-
-  test("the production build ignores ?demo= for inventory (it only works on mock builds)", async ({ page }) => {
-    await page.goto("apps/inventory?demo=member");
-    await settle(page);
-    await expect(page.getByText("Sign in to use the inventory")).toBeVisible();
   });
 });
 
@@ -352,32 +343,56 @@ test.describe("rsvp ?demo= modes", () => {
 });
 
 test.describe("inventory ?demo= modes (mock build)", () => {
-  test("default: a demo team member sees the real inventory app with made-up data", async ({ page, collected }) => {
-    await page.goto(`${MOCK_ORIGIN}apps/inventory`);
+  test("a demo team member sees the parts with made-up data, and a quantity button changes at once", async ({ page, collected }) => {
+    await page.goto(`${MOCK_ORIGIN}apps/inventory?demo=lead`);
     await settle(page);
-    await expect(page.locator("html")).toHaveAttribute("data-ggi", "ready");
-    await expect(page.locator("#app")).toBeVisible();
-    await expect(page.locator("#ggi-gate")).toBeHidden();
-    await expect(page.getByText(/Demo data: changes aren.t saved/)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Parts Inventory" })).toBeVisible();
+    await expect(page.getByText("7 parts, 2 low stock, 1 needs checking")).toBeVisible();
+    const row = page.locator("[data-tr]", { hasText: "CANcoder" });
+    await expect(row.getByText("5", { exact: true })).toBeVisible();
+    await row.getByRole("button", { name: /One more/ }).click();
+    await expect(row.getByText("6", { exact: true })).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("search finds a part by a typo, and filters narrow the list", async ({ page, collected }) => {
+    await page.goto(`${MOCK_ORIGIN}apps/inventory?demo=lead`);
+    await settle(page);
+    await page.getByRole("searchbox", { name: "Search parts, tags, locations…" }).fill("bearng");
+    await expect(page.getByText("1 match")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open Flanged bearing 1/2\" hex" })).toBeVisible();
+    await page.getByRole("button", { name: "Clear search & filters" }).first().click();
+    await page.getByRole("button", { name: /Low stock/ }).first().click();
+    await expect(page.getByText("2 matches")).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("a part's page shows its details, and Tools, Wire and Fasteners list their rows", async ({ page, collected }) => {
+    await page.goto(`${MOCK_ORIGIN}apps/inventory?demo=lead`);
+    await settle(page);
+    await page.getByRole("link", { name: "Open CANcoder" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "CANcoder" })).toBeVisible();
+    await expect(page.getByText("Magnetic absolute encoder for swerve modules.")).toBeVisible();
+    await expect(page.getByText("ctr-electronics.com")).toBeVisible();
+    for (const [path, text] of [["tools", "Battery tester"], ["wire", "12 AWG black"], ["fasteners", "#10-32 Nylock nut"]]) {
+      await page.goto(`${MOCK_ORIGIN}apps/inventory/${path}?demo=lead`);
+      await settle(page);
+      await expect(page.getByText(text).first()).toBeVisible();
+    }
     expect(collected.errors).toEqual([]);
   });
 
   test("?demo=signed-out shows the sign-in prompt", async ({ page, collected }) => {
     await page.goto(`${MOCK_ORIGIN}apps/inventory?demo=signed-out`);
     await settle(page);
-    await expect(page.getByText("Sign in to use the inventory")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Sign in at team apps" })).toHaveAttribute("href", "/apps");
-    await expect(page.locator("#app")).toBeHidden();
+    await expect(page.getByText("Sign in to see the team's parts, tools and packing list.")).toBeVisible();
     expect(collected.errors).toEqual([]);
   });
 
   test("?demo=pending says the account is waiting for approval", async ({ page, collected }) => {
     await page.goto(`${MOCK_ORIGIN}apps/inventory?demo=pending`);
     await settle(page);
-    await expect(page.getByText("Waiting for approval")).toBeVisible();
-    await expect(page.getByText(/signed in as New member/)).toBeVisible();
-    await expect(page.getByRole("link", { name: "Back to team apps" })).toHaveAttribute("href", "/apps");
-    await expect(page.locator("#app")).toBeHidden();
+    await expect(page.getByText("The inventory opens once a web admin approves your account.")).toBeVisible();
     expect(collected.errors).toEqual([]);
   });
 });
