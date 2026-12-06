@@ -20,8 +20,8 @@
 //   assign   (/apps/calendar/assign)           Assign meetings to subteams (#291)
 //   member   (/apps/calendar/member)           View as a member
 import { useEffect, useState, type ReactNode } from "react";
-import { auth, calendar, ops, type CalendarData, type Me, type Supervisor } from "@team6220/data";
-import { Btn, Note, PageHeader, Screen } from "@team6220/ui";
+import { auth, calendar, ops, BADGES, type CalendarData, type Me, type Supervisor } from "@team6220/data";
+import { Btn, Note, PageHeader, Screen, frame } from "@team6220/ui";
 import { Agenda } from "./Agenda";
 import { Comps } from "./Comps";
 import { Assign, MemberPreview } from "./Assign";
@@ -75,6 +75,13 @@ export default function Calendar({ screen = "month" }: { screen?: CalendarScreen
       await reload();
     })().catch((err) => setState({ kind: "error", message: err instanceof Error ? err.message : "We couldn't load the calendar." }));
   }, []);
+
+  // The menu hides what this person can't use: Manage for those who can't manage, My shifts for non-supervisors, and so on.
+  const me = state.kind === "ready" ? state.view.me : null;
+  useEffect(() => {
+    if (!me) return;
+    frame().setRoles?.({ lead: me.roles.lead, scheduler: me.roles.scheduler, team: me.roles.team, supervisor: me.badges.includes(BADGES.supervisor) });
+  }, [me]);
 
   if (state.kind === "loading") return <Screen><p className="k-hint" role="status">Loading the calendar…</p></Screen>;
   if (state.kind === "signed-out") {

@@ -7,6 +7,8 @@ export type CalEventType = "meeting" | "competition" | "event" | "break" | "part
 
 export interface CalEvent extends Item {
   type: CalEventType;
+  /** Set for an event that comes from Icarus (Plan the season) and is shown here as a competition. It is changed there, not here. */
+  fromIcarus?: boolean;
   /** "" for an ordinary meeting ("Team meeting" is shown). */
   title: string;
   /** yyyy-mm-dd. A meeting is one day: endDate = startDate. Competitions, breaks and parts can span days. */

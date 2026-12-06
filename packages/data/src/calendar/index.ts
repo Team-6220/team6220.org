@@ -12,6 +12,7 @@ import { addDays } from "./dates";
 import { COLLECTION_EVENTS, COLLECTION_SHIFTS } from "./plan";
 import type { Person } from "../ops/types";
 import { supervisorsFrom } from "./supervision";
+import type { TeamEvent } from "../icarus/types";
 import type { CalEvent, CalendarData, Shift, Supervisor, SupervisorInfo } from "./types";
 
 export * from "./dates";
@@ -24,14 +25,30 @@ export { eventLinks, type EventLinks } from "./links";
 export { COLLECTION_EVENTS, COLLECTION_SHIFTS };
 export { addShift, MAX_SHIFTS, parsePattern, patternText, PlanError, splitShifts, uncovered, WEEKDAYS } from "./plan";
 
+/** Icarus events as calendar competitions, except those the calendar already has (a competition on the same days). */
+export function fromIcarus(saved: TeamEvent[], events: Pick<CalEvent, "type" | "startDate" | "endDate">[]): CalEvent[] {
+  return saved
+    .filter((e) => !events.some((c) => c.type === "competition" && c.startDate === e.startDate && c.endDate === e.endDate))
+    .map((e) => ({
+      _id: `icarus-${e._id}`, type: "competition", fromIcarus: true, title: e.displayName, startDate: e.startDate, endDate: e.endDate, startTime: "", endTime: "",
+      location: e.location, notes: "Planned in Icarus (Plan the season). Change it there.", mandatory: false, subteams: [], public: false, cancelled: false,
+    }));
+}
+
 const byStart = (a: CalEvent, b: CalEvent) => a.startDate.localeCompare(b.startDate) || a.startTime.localeCompare(b.startTime);
 
 /** Every event and shift, events in date order. */
 export async function load(): Promise<CalendarData> {
   const s = store();
-  const [events, shifts, supervisors] = await Promise.all([s.list<CalEvent>(COLLECTION_EVENTS), s.list<Shift>(COLLECTION_SHIFTS), s.list<Person>("ops_people")]);
+  const [events, shifts, supervisors, icarusEvents] = await Promise.all([
+    s.list<CalEvent>(COLLECTION_EVENTS),
+    s.list<Shift>(COLLECTION_SHIFTS),
+    s.list<Person>("ops_people"),
+    // The events planned in Icarus are on the calendar too. If they can't be read, the calendar just has its own.
+    s.list<TeamEvent>("icarus_events").catch(() => [] as TeamEvent[]),
+  ]);
   return {
-    events: events.filter((e) => !e.cancelled).sort(byStart),
+    events: [...events, ...fromIcarus(icarusEvents, events)].filter((e) => !e.cancelled).sort(byStart),
     shifts: shifts.filter((s) => !s.cancelled).sort((a, b) => a.start.localeCompare(b.start)),
     supervisors: supervisorsFrom(supervisors),
   };

@@ -12,14 +12,16 @@ export * as site from "./site";
 export { inventory } from "./inventory/index.ts";
 // Shared by the operations apps (Icarus, Production, BOM): who is looking, projects, people, history, subteams.
 export * as ops from "./ops";
-export { OpsError, type OpsErrorCode, type OpsViewer, type Me, type Roles, type Person, type Project, type HistoryEntry, type RecordLink, type RecordKind } from "./ops/types";
+export { OpsError, type OpsErrorCode, type OpsViewer, type Me, type Roles, type Person, type Project, type ProjectStatus, type HistoryEntry, type RecordLink, type RecordKind } from "./ops/types";
 // BOM app data (apps/bom).
 export * as bom from "./bom";
 export type { Bom, Order as BomOrder, Section as BomSection, Line as BomLine, LineInput as BomLineInput, LineState as BomLineState, OrderDetail as BomOrderDetail, Placeholder as BomPlaceholder, Preference as BomPreference, Vendor as BomVendor, Stamp } from "./bom/types";
 // Icarus app data (apps/icarus): tasks, the Gantt chart, milestones, events, seasons, templates.
 export * as icarus from "./icarus";
 export type { Task, TaskStatus, TaskComment, MaterialNeed, Milestone, TeamEvent, Season, Template } from "./icarus/types";
-export type { Gantt, GanttDay, GanttGroup, GanttLine, GanttRow } from "./icarus/gantt";
+export type { Gantt, GanttDay, GanttEvent, GanttGroup, GanttItem, GanttProject } from "./icarus/gantt";
+export type { LogKind, LogRow } from "./icarus/log";
+export type { FileTask, IcarusFile } from "./icarus/exchange";
 export type { IcarusData } from "./icarus";
 export type { Draft } from "./ops/types";
 // Production app data (apps/production): part requests, the tracker, the print queue.

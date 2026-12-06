@@ -213,11 +213,15 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   removeIcarusRecord: { who: "lead", run: icarus.removeIcarusRecord },
   listTasks: { who: "viewer", agent: true, run: icarus.listTasks },
   saveTask: { who: "team", agent: true, run: icarus.saveTask },
+  uploadTaskFile: { who: "team", run: icarus.uploadTaskFile },
+  getTaskFile: { who: "viewer", run: icarus.getTaskFile },
   addTaskComment: { who: "team", agent: true, run: icarus.addTaskComment },
   needsAttention: { who: "viewer", agent: true, run: icarus.needsAttention },
   lookupEvent: { who: "team", agent: true, run: events.lookupEvent },
   // GitHub (github.ts)
   createGithubIssue: { who: "team", run: github.createGithubIssue },
+  linkGithubIssue: { who: "team", run: github.linkGithubIssue },
+  listGithubIssues: { who: "team", run: github.listGithubIssues },
   syncGithubNow: { who: "team", run: github.syncGithubNow },
   setGithubLogin: { who: "team", run: github.setGithubLogin },
   listTeamEvents: { who: "team", agent: true, run: events.listTeamEvents },
@@ -256,16 +260,24 @@ function opsFailure(err: unknown, who: string): Response {
   if (err instanceof ApiError || err instanceof SiteError) {
     return reply(failureStatus(err.code), { ok: false, error: err.code, message: err.message });
   }
+  // Wix refuses every save once the site holds its limit of data items (WDE0195). Say so, because it looks like a bug otherwise.
+  const wixCode = (err as { details?: { applicationError?: { code?: string } } } | null)?.details?.applicationError?.code;
+  if (wixCode === "WDE0195" || (err instanceof Error && err.message.includes("WDE0195"))) {
+    console.error(`${who}: the site's data item limit is full`);
+    return reply(507, { ok: false, error: "database-full", message: "The team's database is full (Wix allows 4,000 items on this site), so nothing new can be saved. Tell a web admin." });
+  }
   console.error(`${who}: unexpected error`, err instanceof Error ? err.name : "unknown");
   return reply(500, { ok: false, error: "server-error", message: "Something went wrong on the operations server." });
 }
 
 export async function handleOpsRequest(request: Request, deps: OpsDeps): Promise<Response> {
+  let who = "ops api";
   try {
     if (request.method !== "POST") throw apiError("bad-request", "Use POST.");
     const body = await readJsonObject(request, MAX_BODY_BYTES);
     const action = typeof body.action === "string" && Object.hasOwn(ACTIONS, body.action) ? ACTIONS[body.action] : undefined;
     if (!action) throw apiError("bad-request", "Unknown action.");
+    who = `ops api (${body.action})`; // so the log says which action failed
     // Sign-in lives in a cookie, so refuse other websites' requests. Apollo sends a key, not a cookie.
     if (typeof body.apiKey !== "string" || !body.apiKey) guardSameSite(request);
     const env = withCallBudget(deps.env);
@@ -274,7 +286,7 @@ export async function handleOpsRequest(request: Request, deps: OpsDeps): Promise
     if (!actor.agent) requireRole(actor, action.who);
     return await run(new Ctx(env, actor), action.run, body);
   } catch (err) {
-    return opsFailure(err, "ops api");
+    return opsFailure(err, who);
   }
 }
 

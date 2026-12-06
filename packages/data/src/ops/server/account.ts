@@ -1,6 +1,7 @@
 // Your own account, on the server: your profile on the team, the frame settings that follow you to every device, and
 // finishing your profile when you first sign in (students on the roster become Team Members straight away). SERVER ONLY.
 // Everything here acts on the person asking, never on anyone else.
+import { usernameFor } from "./shared";
 import { BADGES, SUBTEAM_BADGE_PREFIX } from "../../config";
 import { COLLECTION_PEOPLE, COLLECTION_ROSTER, text, type Ctx } from "./context";
 import { apiError, type Doc } from "./env";
@@ -53,6 +54,7 @@ export async function linkStudentId(ctx: Ctx, body: Doc) {
   if (!row || !same(row.lastName, lastName)) throw apiError("bad-request", "We couldn't find that student ID with that last name on the roster.");
   if (row.memberId && row.memberId !== ctx.actor.id) throw apiError("bad-request", "That student ID is already linked to another account. Ask a lead or a web admin.");
   await ctx.data.save(COLLECTION_ROSTER, { ...row, memberId: ctx.actor.id });
+  await refreshUsername(ctx, ctx.actor.id);
   ctx.log({ kind: "person", id: ctx.actor.id }, "linked", "linked their account to the roster");
   return { profile: (await getAccount(ctx)).profile };
 }
@@ -130,6 +132,7 @@ export async function finishProfile(ctx: Ctx, body: Doc) {
   await ctx.env.badges.assign([team, ...wanted].map((badgeId) => ({ badgeId, memberId: ctx.actor.id })));
   if (!ctx.actor.approved) await ctx.env.members.approve(ctx.actor.id);
   await ctx.data.save(COLLECTION_ROSTER, { ...match, memberId: ctx.actor.id, firstName, lastName });
+  await refreshUsername(ctx, ctx.actor.id);
   ctx.log({ kind: "person", id: ctx.actor.id }, "approved", `${customName} matched the roster and became a Team Member`, { type: "person.approved", data: { by: "roster" } });
   await notify.sendAll(ctx, [notify.rules.accountNews(ctx.actor.id, "You're approved: welcome to the team!", subteams.length ? `Subteam: ${subteams.join(", ")}` : "")]);
   return { approved: true, message: `You're on the roster${match.grade ? ` (${match.grade})` : ""}. Welcome to the team!` };
@@ -200,4 +203,12 @@ export async function deleteMyAccount(ctx: Ctx) {
   ctx.log({ kind: "person", id }, "deleted", `${row?.name ?? ctx.actor.name} deleted their account`, { type: "person.deleted" });
   await ctx.env.members.remove(id);
   return {};
+}
+
+/** Gives a member the username their roster student ID makes (after their account is linked to the roster). */
+async function refreshUsername(ctx: Ctx, memberId: string): Promise<void> {
+  const person = (await ctx.data.query(COLLECTION_PEOPLE, { memberId }, 1))[0];
+  if (!person) return;
+  const username = await usernameFor(ctx, memberId, String(person.customName || person.name), String(person.username ?? ""), true);
+  if (username !== person.username) await ctx.data.save(COLLECTION_PEOPLE, { ...person, username });
 }

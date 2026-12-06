@@ -287,6 +287,37 @@ export async function createGithubIssue(ctx: Ctx, body: Doc) {
   return { task: saved };
 }
 
+/** { repo } -> { issues: [{ number, title, state }] }. The newest 100 issues of a Team-6220 repository, for typing "#" in a task. */
+export async function listGithubIssues(ctx: Ctx, body: Doc) {
+  const repo = String(body.repo || "");
+  if (!isTeamRepo(repo)) throw apiError("bad-request", "Only repositories in the Team-6220 organization can be read, like Team-6220/robot-2027.");
+  const issues = await githubCall(ctx, "GET", `/repos/${repo}/issues?state=all&per_page=100&sort=updated`);
+  return { issues: (issues as Doc[]).filter((i) => !i.pull_request).map((i) => ({ number: i.number, title: String(i.title ?? ""), state: String(i.state ?? "open") })) };
+}
+
+/** { taskId, number } -> { task }. Links a task to an issue that already exists in its project's repository. */
+export async function linkGithubIssue(ctx: Ctx, body: Doc) {
+  const task = await getRecord(ctx, COLLECTION_TASKS, String(body.taskId || ""), "task");
+  if (task.githubIssue) throw apiError("conflict", "This task already has a GitHub issue.");
+  const project = task.projectId ? (await ctx.data.queryIds(COLLECTION_PROJECTS, [String(task.projectId)]))[0] : undefined;
+  if (!project || !isTeamRepo(project.githubRepo)) throw apiError("bad-request", "Put the task in a project that is connected to a GitHub repository first.");
+  const number = Math.floor(Number(body.number));
+  if (!(number >= 1)) throw apiError("bad-request", "Give the issue's number.");
+  const taken = (await ctx.data.query(COLLECTION_TASKS, {})).find((t) => t.githubIssue?.repo === project.githubRepo && t.githubIssue.number === number);
+  if (taken) throw apiError("conflict", `That issue is already linked to t${taken.number}.`);
+  const issue = await githubCall(ctx, "GET", `/repos/${project.githubRepo}/issues/${number}`);
+  if (issue.pull_request) throw apiError("bad-request", "That is a pull request, not an issue.");
+  // Both sides are marked as just synced, so linking changes nothing on either until one of them is edited.
+  const now = ctx.env.now().toISOString();
+  const saved = await ctx.data.save(COLLECTION_TASKS, {
+    ...task,
+    githubIssue: { repo: project.githubRepo, number, url: issue.html_url, updatedAt: issue.updated_at, syncedAt: now, closed: issue.state === "closed" },
+    updatedAt: now,
+  });
+  ctx.log({ kind: "task", id: String(task._id) }, "linked GitHub issue", `${project.githubRepo}#${number}`);
+  return { task: saved };
+}
+
 /** { login, memberId? } -> { person }. A member sets their own GitHub username; Leads and Mentors can set anyone's. */
 export async function setGithubLogin(ctx: Ctx, body: Doc) {
   const actor: Actor = ctx.actor;

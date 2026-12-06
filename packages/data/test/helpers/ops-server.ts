@@ -174,6 +174,10 @@ export function makeOps(members: Record<string, Member>) {
         issues.push(issue);
         return json(201, issue);
       }
+      if (m[2] && method === "GET") {
+        const found = issues.find((i) => i.number === Number(m[2]));
+        return found ? json(200, found) : json(404, {});
+      }
       const params = new URLSearchParams(query);
       const since = params.get("since") ?? "";
       const page = Number(params.get("page")) || 1;

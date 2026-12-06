@@ -4,7 +4,7 @@ import type { Doc } from "../env";
 import type { Outgoing } from "./outbox";
 
 const taskName = (t: Doc) => `t${t.number} ${t.title}`;
-const taskUrl = (t: Doc) => `/apps/icarus?task=${encodeURIComponent(String(t._id))}`;
+const taskUrl = (t: Doc) => `/apps/icarus/task?t=${encodeURIComponent(String(t._id))}`;
 const ids = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 
 /** A task was created or edited: the people added to it, and (when it's done) the people on tasks that waited for it. */

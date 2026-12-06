@@ -13,6 +13,7 @@ import { getRecord, text, type Ctx } from "./context";
 import { apiError, type Doc } from "./env";
 import { COLLECTION_LINES, SIGNATURES_NEEDED } from "./bom";
 import * as notify from "./notify";
+import { cleanFileName, drive, FILE_TYPES, MAX_FILE_BYTES } from "./files";
 import { checkSubteams } from "./shared";
 
 export const COLLECTION_TASKS = "icarus_tasks";
@@ -31,7 +32,7 @@ const ICARUS_KINDS: Record<string, { collection: string; fields: Record<string, 
   },
   season: {
     collection: COLLECTION_SEASONS,
-    fields: { name: "text", startDate: "date", endDate: "date", eventIds: "list" },
+    fields: { name: "text", startDate: "date", endDate: "date", eventIds: "list", current: "bool", githubRepo: "repo" },
   },
   template: {
     collection: "icarus_templates",
@@ -60,6 +61,13 @@ async function icarusField(ctx: Ctx, type: string, value: unknown, name: string)
     }
     case "subteams":
       return checkSubteams(ctx, value);
+    case "bool":
+      return value === true;
+    case "repo": {
+      const repo = typeof value === "string" ? value.trim() : "";
+      if (repo && !/^Team-6220\/[A-Za-z0-9._-]+$/.test(repo)) throw apiError("bad-request", "Only repositories in the Team-6220 organization can be linked, like Team-6220/robot-2027.");
+      return repo;
+    }
     case "list": {
       const list = Array.isArray(value) ? value : [];
       if (JSON.stringify(list).length > 200000) throw apiError("bad-request", `${name} is too large.`);
@@ -79,6 +87,10 @@ export async function saveIcarusRecord(ctx: Ctx, body: Doc) {
   for (const [name, type] of Object.entries(kind.fields)) record[name] = await icarusField(ctx, type, input[name], name);
   if (record.startDate && record.endDate && record.endDate < record.startDate) throw apiError("bad-request", "The end date is before the start date.");
   const saved = await ctx.data.save(kind.collection, record);
+  // Only one season is the current one.
+  if (body.kind === "season" && saved.current) {
+    for (const other of await ctx.data.query(COLLECTION_SEASONS, {})) if (other._id !== saved._id && other.current) await ctx.data.save(COLLECTION_SEASONS, { ...other, current: false });
+  }
   ctx.log({ kind: body.kind, id: String(saved._id) }, existing ? "updated" : "created", saved.name || saved.displayName || "");
   return { record: saved };
 }
@@ -87,6 +99,17 @@ export async function saveIcarusRecord(ctx: Ctx, body: Doc) {
 export async function removeIcarusRecord(ctx: Ctx, body: Doc) {
   const kind = icarusKind(body.kind);
   const record = await getRecord(ctx, kind.collection, body.id, body.kind);
+  // A season takes everything in it along: its tasks and their comments, its milestones, and the events no other season uses.
+  if (body.kind === "season") {
+    const seasonId = String(record._id);
+    const tasks = (await ctx.data.query(COLLECTION_TASKS, {})).filter((t) => t.seasonId === seasonId);
+    const taskIds = new Set(tasks.map((t) => String(t._id)));
+    for (const c of await ctx.data.query("icarus_comments", {})) if (taskIds.has(String(c.taskId))) await ctx.data.remove("icarus_comments", String(c._id));
+    for (const t of tasks) await ctx.data.remove(COLLECTION_TASKS, String(t._id));
+    for (const m of await ctx.data.query("icarus_milestones", {})) if (m.seasonId === seasonId) await ctx.data.remove("icarus_milestones", String(m._id));
+    const others = (await ctx.data.query(COLLECTION_SEASONS, {})).filter((s) => s._id !== record._id);
+    for (const eventId of (record.eventIds as string[]) ?? []) if (!others.some((o) => ((o.eventIds as string[]) ?? []).includes(eventId))) await ctx.data.remove(COLLECTION_EVENTS, eventId);
+  }
   await ctx.data.remove(kind.collection, String(record._id));
   ctx.log({ kind: body.kind, id: String(record._id) }, "removed", record.name || record.displayName || "");
   return {};
@@ -96,6 +119,9 @@ export async function removeIcarusRecord(ctx: Ctx, body: Doc) {
 // Tasks for Apollo (the team's Hermes agent). Members write tasks straight to Wix from the website; Apollo has no
 // Wix login, so it uses these. Everything it writes is recorded under the Apollo user.
 // ---------------------------------------------------------------------------------------------------------
+
+/** A task number has at most this many parts: t1, t1.2, t1.2.3. */
+export const MAX_TASK_DEPTH = 3;
 
 const TASK_STATUSES = ["not-started", "in-progress", "done", "cancelled"];
 
@@ -174,6 +200,7 @@ export async function saveTask(ctx: Ctx, body: Doc) {
       task.number = String(await ctx.takeNumber("task"));
     } else {
       const parent = await getRecord(ctx, COLLECTION_TASKS, task.parentId, "parent task");
+      if (String(parent.number).split(".").length >= MAX_TASK_DEPTH) throw apiError("bad-request", `Subtasks go two levels deep at most (like t1.2.3), so t${parent.number} can't have one.`);
       const siblings = (await ctx.data.query(COLLECTION_TASKS, { parentId: parent._id })).map((t) => Number(String(t.number).split(".").pop()));
       if (!task.seasonId) task.seasonId = parent.seasonId;
       task.number = `${parent.number}.${Math.max(0, ...siblings) + 1}`;
@@ -221,4 +248,31 @@ export async function needsAttention(ctx: Ctx) {
       .map((l) => ({ _id: l._id, name: l.name, left: l.quantity - (l.receivedQty || 0) })),
     partsPendingSetup: (await ctx.data.query("production_parts", { status: "pending-setup" })).map((p) => ({ _id: p._id, number: p.number, partName: p.partName })),
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Files attached to tasks and comments. They live in the team's Drive (the Files helper's `icarus` area); the task keeps
+// the link ("drive:<id>"). Opening one comes back through getTaskFile, so nothing in Drive needs to be public.
+// ---------------------------------------------------------------------------------------------------------
+
+/** { name, mime, data (base64) } -> { file: { name, url } }. Anyone on the team (not Apollo, which has no files to send). */
+export async function uploadTaskFile(ctx: Ctx, body: Doc) {
+  const data = typeof body.data === "string" ? body.data : "";
+  const size = Math.floor((data.length * 3) / 4);
+  if (!data || size > MAX_FILE_BYTES) throw apiError("bad-request", "Pick a file up to 25 MB.");
+  const name = cleanFileName(body.name);
+  if (!FILE_TYPES.test(name)) throw apiError("bad-request", "That kind of file can't be attached. Pictures, PDFs, text, spreadsheets, documents and zip files can.");
+  const stored = await drive(ctx, { action: "put", area: "icarus", student: ctx.actor.name, name, mime: String(body.mime ?? "application/octet-stream"), data });
+  return { file: { name, url: `drive:${String(stored.id)}` } };
+}
+
+/** { taskId, url } -> { name, mime, data }. A file that really is on that task or on one of its comments. Guests too (they can read Icarus). */
+export async function getTaskFile(ctx: Ctx, body: Doc) {
+  const task = await getRecord(ctx, COLLECTION_TASKS, body.taskId, "task");
+  const comments = await ctx.data.query("icarus_comments", { taskId: String(task._id) }, 1000);
+  const on = [task, ...comments].flatMap((r) => (Array.isArray(r.files) ? (r.files as { name: string; url: string }[]) : []));
+  const file = on.find((f) => f.url === body.url && f.url.startsWith("drive:"));
+  if (!file) throw apiError("bad-request", "That file isn't on this task.");
+  const got = await drive(ctx, { action: "get", area: "icarus", id: file.url.slice("drive:".length) });
+  return { name: file.name, mime: String(got.mime ?? "application/octet-stream"), data: String(got.data ?? "") };
 }

@@ -1,6 +1,7 @@
 // Changing the Calendar: shifts, season parts, Meeting schedule (calendar/plan.ts) and the server actions that use it
 // (ops/server/calendar.ts).
 import { beforeEach, describe, expect, it } from "vitest";
+import { fromIcarus } from "../src/calendar";
 import { addShift, parsePattern, patternText, scheduleSave, splitShifts, uncovered } from "../src/calendar/plan";
 import type { CalEvent, Shift } from "../src/calendar/types";
 import { makeOps } from "./helpers/ops-server";
@@ -146,5 +147,17 @@ describe("calendar on the server", () => {
     expect((await s.post({ action: "assignMeetings", token: lead, changes: [change] })).saved).toBe(1);
     expect(s.rows("cal_events")[0]).toMatchObject({ subteams: ["Programming"], mandatory: true });
     expect((await s.post({ action: "assignMeetings", token: lead, changes: [{ ...change, subteams: ["Juggling"] }] })).error).toBe("bad-request");
+  });
+});
+
+describe("events planned in Icarus", () => {
+  it("show on the calendar as competitions, except where the calendar already has one on the same days", () => {
+    const saved = [
+      { _id: "a", code: "2027casd", displayName: "San Diego", officialName: "", startDate: "2027-03-04", endDate: "2027-03-07", location: "Del Mar", source: "tba" as const },
+      { _id: "b", code: "scrim", displayName: "Scrimmage", officialName: "", startDate: "2027-02-01", endDate: "2027-02-01", location: "", source: "manual" as const },
+    ];
+    const own = [{ type: "competition" as const, startDate: "2027-03-04", endDate: "2027-03-07" }];
+    const extra = fromIcarus(saved, own);
+    expect(extra.map((e) => [e._id, e.title, e.type, e.fromIcarus])).toEqual([["icarus-b", "Scrimmage", "competition", true]]);
   });
 });

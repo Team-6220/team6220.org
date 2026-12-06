@@ -18,6 +18,7 @@
 
    The page talks to the frame through window.team6220Frame (all optional):
      setContext({ label, options: [{ label, current }], onPick(label), newLabel, onNew, countdown })
+     setRoles({ lead, scheduler, team, ... })  who is looking, for menu items with "for" or "unless"
      setCount(view, text)     the number next to a menu item, e.g. setCount("all", "18")
      onNavigate(fn)           take over menu clicks inside the app (fn(view) returns true when it handled it)
      addSearch(fn)            fn(query) returns [{ group, label, meta, href }] for the search box
@@ -94,9 +95,10 @@
   function isExternal(url) { return /^https?:\/\//.test(url) && !/^https:\/\/(www\.)?team6220\.org\/apps/.test(url); }
 
   // ---------------------------------------------------------------- the page API
-  var hooks = { navigate: null, search: [], actions: {}, context: null, counts: {}, extra: {} };
+  var hooks = { navigate: null, search: [], actions: {}, context: null, counts: {}, extra: {}, roles: null };
   var api = (window.team6220Frame = window.team6220Frame || {});
   api.setContext = function (c) { hooks.context = c || null; render(); };
+  api.setRoles = function (roles) { hooks.roles = roles || null; render(); };
   api.setCount = function (view, text) { hooks.counts[view] = text == null ? "" : String(text); render(); };
   // An app adds items to one of its menu sections while it runs, for example BOM's list of orders:
   // [{ name, icon, view, query: "?o=ID", on: true|false }]. The page the item opens is the app's address + "/" + view + query.
@@ -140,7 +142,14 @@
     var rest = cleanPath(location.pathname).slice(cleanPath(app.href).length).replace(/^\//, "");
     return rest.split("/")[0];
   }
-  function sectionItems(s) { return s.items.concat(hooks.extra[s.label] || []); }
+  // A menu item can say who sees it: "for": "lead" (only people with that role) or "unless": "team" (hidden from them).
+  // The page tells the frame the roles with setRoles; until it does, "for" items stay hidden and "unless" items show.
+  function allowed(it) {
+    if (it.for && !(hooks.roles && hooks.roles[it.for])) return false;
+    if (it.unless && hooks.roles && hooks.roles[it.unless]) return false;
+    return true;
+  }
+  function sectionItems(s) { return s.items.filter(allowed).concat(hooks.extra[s.label] || []); }
   function itemHref(app, it) { return viewHref(app, it.view) + (it.query || ""); }
   function itemOn(it, view) { return it.on !== undefined ? !!it.on : it.view === view; }
   function items(app) {
@@ -330,6 +339,7 @@
     ]);
     var body = el("div", { class: "tf-panel-body" });
     (app.sections || []).forEach(function (s) {
+      if (!sectionItems(s).length) return;
       if (s.label) body.appendChild(el("p", { class: "tf-label" }, [s.label]));
       sectionItems(s).forEach(function (it) {
         var on = itemOn(it, view);
@@ -533,7 +543,7 @@
     return header;
   }
   function phoneBar(app) {
-    var all = (app.sections || []).reduce(function (list, s) { return list.concat(s.items); }, []); // not the dynamic ones (BOM's orders): too many for a bar
+    var all = (app.sections || []).reduce(function (list, s) { return list.concat(s.items.filter(allowed)); }, []); // not the dynamic ones (BOM's orders): too many for a bar
     if (!all.length) return null;
     var view = currentView(app);
     var many = all.length > 5;
@@ -552,6 +562,7 @@
       var box = el("div", { class: "tf-sheet tf-sheet--bottom", role: "dialog", "aria-label": "All of " + app.name, onClick: function (e) { e.stopPropagation(); } }, [el("div", { class: "tf-grip", "aria-hidden": "true" })]);
       var view = currentView(app);
       (app.sections || []).forEach(function (s) {
+        if (!sectionItems(s).length) return;
         if (s.label) box.appendChild(el("p", { class: "tf-label" }, [s.label]));
         sectionItems(s).forEach(function (it) {
           box.appendChild(el("a", { class: "tf-item" + (itemOn(it, view) ? " is-on" : ""), href: itemHref(app, it), onClick: function (e) { goItem(it, e); } },

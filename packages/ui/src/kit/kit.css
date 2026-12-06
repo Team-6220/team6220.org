@@ -173,3 +173,14 @@ textarea.k-input { height: auto; padding: 8px 10px; field-sizing: content; min-h
   .k-table--cards .k-table-grid { display: none; }
   .k-table--cards .k-cards-list { display: flex; }
 }
+
+/* search box and filter chips (a list's top bar) */
+.k-search { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border: 1px solid var(--color-gold); border-radius: 6px; background: var(--color-surface); color: var(--color-muted); }
+.k-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--color-ink); font: inherit; font-size: 15px; outline: none; }
+.k-filter { position: relative; }
+.k-filter > summary { list-style: none; }
+.k-filter > summary::-webkit-details-marker { display: none; }
+.k-filter-list { position: absolute; left: 0; top: calc(100% + 6px); z-index: 8; min-width: 190px; max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid var(--color-gold); border-radius: 6px; background: var(--color-surface); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); }
+.k-filter-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.k-filter-item:hover { background: color-mix(in srgb, var(--color-border) 40%, var(--color-bg)); }
+.k-filter-item input { accent-color: var(--color-gold); width: 16px; height: 16px; }
