@@ -67,6 +67,10 @@ describe("ops-api", () => {
     s.rows("icarus_tasks").push({ _id: "t1", title: "Wire it" });
     // A team member reads everything the apps list; an unknown collection is refused.
     expect(await s.post({ action: "listRecords", token: TOKENS.member, collection: "bom_lines" })).toMatchObject({ ok: true, items: [{ _id: "l1" }] });
+    for (const collection of ["bom_vendors", "bom_preferences", "bom_placeholders"]) {
+      expect(await s.post({ action: "listRecords", token: TOKENS.member, collection }), collection).toMatchObject({ ok: true, items: [] });
+      expect(await s.post({ action: "listRecords", token: TOKENS.guest, collection }), collection).toMatchObject({ ok: false, error: "forbidden" });
+    }
     expect(await s.post({ action: "listRecords", token: TOKENS.member, collection: "ops_counters" })).toMatchObject({ ok: false, error: "bad-request" });
     // A guest reads Icarus and people, only the task part of the history, and nothing of the BOM.
     expect(await s.post({ action: "listRecords", token: TOKENS.guest, collection: "icarus_tasks" })).toMatchObject({ ok: true, items: [{ _id: "t1" }] });

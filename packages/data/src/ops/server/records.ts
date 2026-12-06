@@ -24,6 +24,9 @@ const READABLE = [
   "bom_orders",
   "bom_sections",
   "bom_lines",
+  "bom_vendors",
+  "bom_preferences",
+  "bom_placeholders",
   "production_parts",
   "cal_events",
   "cal_shifts",
@@ -36,7 +39,7 @@ const GUEST_READABLE = [COLLECTION_PROJECTS, COLLECTION_PEOPLE, COLLECTION_HISTO
 const WRITABLE = ["icarus_tasks", "icarus_comments", "production_parts"];
 
 /** The most one query returns. A collection that reaches it is refused rather than cut short without a word. */
-const LIST_LIMIT = 1000;
+const LIST_LIMIT = 5000;
 
 /**
  * The parts of someone's ops_people row that other members may see: what the pickers and task owners need (Person in
