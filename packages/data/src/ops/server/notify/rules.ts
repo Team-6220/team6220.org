@@ -38,15 +38,20 @@ export function commentAdded(comment: Doc, task: Doc, people: Doc[]): Outgoing[]
   ];
 }
 
-const PART_NEWS: Record<string, string> = { "in-progress": "is being made", cut: "was cut", done: "is finished" };
+const PART_NEWS: Record<string, string> = { "in-progress": "is being made", printing: "is printing", done: "is finished" };
 
-/** A part request moved along: tell the designer. */
+/** A part request moved along: tell the designer; when Design asks to cancel, tell whoever claimed it. */
 export function partSaved(before: Doc | null, after: Doc): Outgoing[] {
+  if (!before || before.status === after.status) return [];
+  const record = { kind: "part", id: String(after._id) };
+  if (after.status === "cancel-requested") {
+    const claimers = [...new Set(((after.work as Doc[] | undefined) ?? []).map((w) => String(w.memberId)))];
+    return [{ kind: "part.cancel", to: claimers, title: `${after.cancelRequestedBy || "Design"} asked to cancel ${after.partName}`, text: "Open it and verify the cancel.", url: "/apps/production", record }];
+  }
   const news = PART_NEWS[String(after.status)];
-  if (!before || before.status === after.status || !news) return [];
-  // The maker's note on the last finished piece says where it is.
-  const note = after.status === "in-progress" ? "" : String((after.work as Doc[] | undefined)?.filter((w) => w.result === "finished").at(-1)?.note ?? "");
-  return [{ kind: "part.progress", to: [String(after.designerId ?? "")], title: `Your part ${after.partName} ${news}`, text: note, url: "/apps/production", record: { kind: "part", id: String(after._id) } }];
+  if (!news) return [];
+  const where = after.status === "done" ? String(after.location ?? "") : "";
+  return [{ kind: "part.progress", to: [String(after.designerId ?? "")], title: `Your part ${after.partName} ${news}`, text: where ? `On ${where}` : "", url: "/apps/production", record }];
 }
 
 /** BOM lines were fully signed, ordered or received: one notification for each person who asked for some of them. */

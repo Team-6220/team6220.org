@@ -31,6 +31,7 @@ import * as rsvp from "./rsvp";
 import * as inbox from "./inbox";
 import * as notify from "./notify";
 import { runBizReminders, runReminders, runRsvpReminders } from "./notify/reminders";
+import * as production from "./production";
 import * as records from "./records";
 import * as shared from "./shared";
 import * as supervision from "./supervision";
@@ -81,6 +82,14 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   reopenOrder: { who: "team", run: bom.reopenOrder },
   moveLines: { who: "team", run: bom.moveLines },
   reorderLine: { who: "team", run: bom.reorderLine },
+  // Production (production.ts): Design and Manufacturing are checked inside, from badges
+  requestParts: { who: "team", agent: true, run: production.requestParts },
+  partStep: { who: "team", run: production.partStep },
+  savePart: { who: "team", agent: true, run: production.savePart },
+  addPartComment: { who: "team", agent: true, run: production.addPartComment },
+  reorderPrints: { who: "team", run: production.reorderPrints },
+  rememberCutPlan: { who: "team", run: production.rememberCutPlan },
+  clearCutPlan: { who: "team", run: production.clearCutPlan },
   addPlaceholder: { who: "team", agent: true, run: bom.addPlaceholder },
   savePlaceholder: { who: "team", run: bom.savePlaceholder },
   removePlaceholder: { who: "team", run: bom.removePlaceholder },

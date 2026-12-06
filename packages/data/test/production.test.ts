@@ -1,126 +1,203 @@
-// Production: the life of a part, and requesting parts in demo mode.
-import { beforeEach, describe, expect, it } from "vitest";
-import { ops, production } from "../src/index";
+// Production: the life of a part, the badge rules, and the demo backend.
+import { describe, expect, it } from "vitest";
+import { production } from "../src/index";
+import { mockDb, mockTransport, resetMock } from "../src/ops/mock";
+import { makeOps } from "./helpers/ops-server";
+import { rolesFor } from "../src/ops/roles";
 import type { Part, PartRequest } from "../src/production/types";
 
 const hedy = { id: "p-hedy", name: "Hedy" };
 const ryan = { id: "p-ryan", name: "Ryan" };
 const request = (over: Partial<PartRequest> = {}): PartRequest => ({
-  partName: "Elevator upright", projectId: "", taskId: "", cadLink: "", fileLinks: "", material: "Aluminum tube", thickness: "",
+  partName: "Elevator upright", projectId: "", taskId: "", subassembly: "Elevator", cadLink: "", files: [], material: "Aluminum tube", thickness: "",
   length: 38.5, width: 1, quantity: 2, method: "handmade", accuracy: "", priority: "normal", dueDate: "", details: "", ...over,
 });
 const part = (over: Partial<PartRequest> = {}): Part => ({ ...production.newPart(request(over), 123, hedy), _id: "part-1" });
+/** Applies a step the way the server does: the changed part is what gets saved. */
+const apply = (c: { part: Part }) => c.part;
+
+describe("who may do what", () => {
+  const roles = (...badges: string[]) => rolesFor(badges);
+  it("comes from the Design and Manufacturing badges, and Leads can do everything", () => {
+    expect(roles("Team Member", "Subteam: Design")).toMatchObject({ design: true, manufacturing: false });
+    expect(roles("Team Member", "Subteam: Manufacturing")).toMatchObject({ design: false, manufacturing: true });
+    expect(roles("Team Member", "Subteam: Programming")).toMatchObject({ design: false, manufacturing: false });
+    expect(roles("Team Member", "Lead")).toMatchObject({ design: true, manufacturing: true });
+    expect(roles("Team Member", "Subteam: Design", "Subteam: Manufacturing")).toMatchObject({ design: true, manufacturing: true });
+  });
+});
 
 describe("the life of a part", () => {
-  it("starts ready, or pending setup for the Shapeoko", () => {
-    expect(part()).toMatchObject({ status: "ready", designerName: "Hedy", print: null });
+  it("starts open, or pending setup for the Shapeoko, and prints join the end of the queue", () => {
+    expect(part()).toMatchObject({ status: "open", designerName: "Hedy", print: null, subassembly: "Elevator" });
     expect(part({ method: "shapeoko" }).status).toBe("pending-setup");
-    expect(part({ method: "print", print: { filament: "PETG" } }).print).toMatchObject({ filament: "PETG", printer: "" });
+    expect(part({ method: "print", print: { filament: "PETG black" } }).print).toMatchObject({ filament: "PETG black", stage: "queued" });
     expect(production.partLabel(part())).toBe("PR-0123");
     expect(() => production.newPart(request({ partName: " " }), 1, hedy)).toThrow(/needs a name/);
     expect(() => production.newPart(request({ quantity: 0 }), 1, hedy)).toThrow(/Quantity/);
   });
 
-  it("needs setup notes before a Shapeoko part can be cut, and records who set it up", () => {
+  it("needs setup notes before a Shapeoko part can be made, and records who set it up", () => {
     const pending = part({ method: "shapeoko" });
     expect(() => production.claim(pending, ryan)).toThrow(/can't be claimed/);
     expect(() => production.release(pending, ryan, " ")).toThrow(/stock size/);
-    expect(production.release(pending, ryan, "Stock 9 x 6")).toMatchObject({ status: "ready", setupBy: "Ryan", setupNotes: "Stock 9 x 6" });
+    expect(production.release(pending, ryan, "Stock 9 x 6").part).toMatchObject({ status: "open", setupBy: "Ryan", setupNotes: "Stock 9 x 6" });
   });
 
-  it("keeps the name of someone who didn't finish, then lets the next person pick it up", () => {
-    const claimed = production.claim(part(), ryan);
-    expect(claimed.status).toBe("in-progress");
-    expect(production.currentWork(claimed)?.name).toBe("Ryan");
-    expect(() => production.claim(claimed, hedy)).toThrow(/can't be claimed/);
-    expect(() => production.handBack(claimed, "", "")).toThrow(/what is left/);
-
-    const back = production.handBack(claimed, "One of two cut", "Blue bin");
-    expect(back).toMatchObject({ status: "handed-back", work: [{ name: "Ryan", result: "unfinished", note: "One of two cut", leftAt: "Blue bin" }] });
-    expect(production.currentWork(back)).toBeUndefined();
-
-    const cut = production.markCut(production.claim(back, hedy));
-    expect(cut.status).toBe("cut");
-    expect(cut.work.map((w) => [w.name, w.result])).toEqual([["Ryan", "unfinished"], ["Hedy", "finished"]]);
-    expect(production.markDone(cut).status).toBe("done");
-    expect(() => production.cancel(production.markDone(cut))).toThrow(/already closed/);
+  it("lets several people claim a part, and pausing keeps the part in progress while someone still has it", () => {
+    const one = apply(production.claim(part(), ryan));
+    const two = apply(production.claim(one, hedy));
+    expect(two.status).toBe("in-progress");
+    expect(production.currentWorkers(two).map((w) => w.name)).toEqual(["Ryan", "Hedy"]);
+    expect(() => production.claim(two, ryan)).toThrow(/already have/);
+    expect(() => production.pause(two, ryan, " ")).toThrow(/where you left/);
+    const oneLeft = apply(production.pause(two, ryan, "Shop → Red cart"));
+    expect(oneLeft.status).toBe("in-progress");
+    const none = apply(production.pause(oneLeft, hedy, "Shop → Red cart"));
+    expect(none).toMatchObject({ status: "paused", location: "Shop → Red cart" });
+    expect(none.work.map((w) => w.result)).toEqual(["paused", "paused"]);
+    // Someone else can pick it up again.
+    expect(apply(production.claim(none, ryan)).status).toBe("in-progress");
   });
 
-  it("puts a failed print back in the queue with the reason", () => {
-    const printing = production.claim(part({ method: "print" }), ryan);
-    expect(() => production.failPrint(printing, "")).toThrow(/what went wrong/);
-    const failed = production.failPrint(printing, "Lifted off the bed");
-    expect(failed).toMatchObject({ status: "ready", print: { failReason: "Lifted off the bed" } });
-    expect(production.markCut(production.claim(failed, ryan)).print?.failReason).toBe("");
-    expect(() => production.failPrint(production.claim(part(), ryan), "x")).toThrow(/Only a print/);
+  it("finishes for everyone, with where it was put and how long it took", () => {
+    const claimed = apply(production.claim(part(), ryan));
+    expect(() => production.finish(claimed, hedy, "Pit cart")).toThrow(/Claim the part/);
+    expect(() => production.finish(claimed, ryan, "")).toThrow(/where you put it/);
+    const done = production.finish(claimed, ryan, "Pit cart");
+    expect(done.part).toMatchObject({ status: "done", location: "Pit cart" });
+    expect(done.event).toMatchObject({ kind: "finished", text: "Pit cart" });
+    expect(production.currentWorkers(done.part)).toEqual([]);
   });
 
-  it("refuses steps that skip ahead", () => {
-    expect(() => production.markCut(part())).toThrow(/Claim the part/);
-    expect(() => production.markDone(part())).toThrow();
-    expect(() => production.handBack(part(), "a", "b")).toThrow();
+  it("cancels at once when nobody has the part, and waits for the claimer to verify when someone does", () => {
+    expect(production.requestCancel(part(), hedy).part.status).toBe("cancelled");
+    const claimed = apply(production.claim(part(), ryan));
+    const asked = apply(production.requestCancel(claimed, hedy));
+    expect(asked).toMatchObject({ status: "cancel-requested", cancelRequestedBy: "Hedy" });
+    expect(() => production.verifyCancel(asked, hedy)).toThrow(/claimed the part/);
+    expect(production.verifyCancel(asked, ryan).part.status).toBe("cancelled");
+    expect(() => production.requestCancel(production.finish(claimed, ryan, "Pit cart").part, hedy)).toThrow(/already closed/);
   });
 
-  it("lists the most urgent and soonest due first", () => {
-    const parts = [
-      { ...part({ priority: "normal", dueDate: "2027-02-01" }), number: 1 },
-      { ...part({ priority: "urgent" }), number: 2 },
-      { ...part({ priority: "normal", dueDate: "2027-01-15" }), number: 3 },
-      { ...part({ priority: "normal" }), number: 4 },
-    ];
-    expect(parts.sort(production.byUrgency).map((p) => p.number)).toEqual([2, 3, 1, 4]);
-  });
-});
-
-describe("Production in demo mode", () => {
-  beforeEach(() => ops.resetMock());
-
-  it("numbers requested parts in a row and logs each step under the person who did it", async () => {
-    const viewer = await ops.getViewer();
-    if (viewer.kind !== "member") throw new Error("expected the demo lead");
-    const before = await production.listParts();
-    const top = Math.max(...before.map((p) => p.number));
-    const [a, b] = await production.requestParts([request({ partName: "Plate A" }), request({ partName: "Plate B", method: "shapeoko" })], viewer.me);
-    expect([a.number, b.number]).toEqual([top + 1, top + 2]);
-    expect(b.status).toBe("pending-setup");
-
-    const claimed = await production.step(a._id, viewer.me, (p) => production.claim(p, viewer.me));
-    expect(claimed.status).toBe("in-progress");
-    await expect(production.step(a._id, viewer.me, (p) => production.claim(p, viewer.me))).rejects.toThrow(/can't be claimed/);
-    expect((await ops.listHistory({ kind: "part", id: a._id })).map((h) => h.action)).toEqual(["in progress", "requested"]);
-    await expect(production.step("missing", viewer.me, (p) => p)).rejects.toThrow(/doesn't exist/);
+  it("moves prints along the queue, and a failed print goes back with the reason", () => {
+    const print = part({ method: "print", print: { filament: "PETG" } });
+    expect(() => production.claim(print, ryan)).toThrow(/Print queue/);
+    const printing = apply(production.setPrintStage(print, "printing", ryan));
+    expect(printing).toMatchObject({ status: "printing", print: { stage: "printing" } });
+    expect(() => production.setPrintStage(printing, "failed", ryan, " ")).toThrow(/what went wrong/);
+    const failed = apply(production.setPrintStage(printing, "failed", ryan, "Warped off the bed"));
+    expect(failed).toMatchObject({ status: "open", print: { stage: "queued", failReason: "Warped off the bed" } });
+    expect(apply(production.setPrintStage(apply(production.setPrintStage(failed, "printing", ryan)), "done", ryan)).status).toBe("done");
   });
 
-  it("has demo parts in every open stage", async () => {
-    const statuses = new Set((await production.listParts()).map((p) => p.status));
-    for (const status of ["pending-setup", "ready", "in-progress", "handed-back", "cut"]) expect(statuses).toContain(status);
+  it("puts prints in the order given and numbers only the ones that moved", () => {
+    const make = (id: string, order: number) => ({ ...part({ method: "print" }), _id: id, print: { ...part({ method: "print" }).print!, order } });
+    const prints = [make("a", 1), make("b", 2), make("c", 3)];
+    expect(production.reorderPrints(prints, ["c", "a", "b"]).map((p) => [p._id, p.print!.order])).toEqual([["c", 1], ["a", 2], ["b", 3]]);
+    expect(production.reorderPrints(prints, ["a", "b", "c"])).toEqual([]);
+    expect(production.nextPrintOrder(prints)).toBe(4);
+  });
+
+  it("groups parts by subassembly with how many are made, ignoring cancelled ones", () => {
+    const done = { ...part(), _id: "1", status: "done" as const };
+    const cancelled = { ...part(), _id: "2", status: "cancelled" as const };
+    const other = { ...part({ subassembly: "Intake" }), _id: "3" };
+    const none = { ...part({ subassembly: "" }), _id: "4" };
+    expect(production.bySubassembly([done, cancelled, other, none]).map((g) => [g.name, g.made, g.total])).toEqual([["Elevator", 1, 1], ["Intake", 0, 1], ["", 0, 1]]);
+    expect(production.subassemblyNames([done, other, none])).toEqual(["Elevator", "Intake"]);
   });
 });
 
-describe("reading a part's size from an STL file", () => {
-  it("reads text STL and gives the sizes longest first", () => {
-    const text = `solid plate
-facet normal 0 0 1
- outer loop
-  vertex 0 0 0
-  vertex 8 0 0.25
-  vertex 0 5 0.25
- endloop
-endfacet
-endsolid plate`;
-    expect(production.stlSize(new TextEncoder().encode(text).buffer)).toEqual({ dims: [8, 5, 0.25], triangles: 1 });
+// The badge rules, checked against BOTH backends with the same steps:
+//   - the real one: ops/server/production.ts, run in Node against a fake Wix;
+//   - the demo one: production/mock.ts.
+type Answer = Record<string, any>;
+interface Backend {
+  send(role: string, action: string, args?: Record<string, unknown>): Promise<Answer>;
+  rows(collection: string): Record<string, any>[];
+}
+function realBackend(): Backend {
+  const tokens: Record<string, string> = { lead: "tok-lead-0123456789abcdef", member: "tok-member-0123456789abcdef", mentor: "tok-mentor-0123456789abcdef" };
+  const script = makeOps({
+    [tokens.lead]: { id: "m-lead", status: "APPROVED", badges: ["b-team", "b-lead"] },
+    [tokens.member]: { id: "m-member", status: "APPROVED", badges: ["b-team", "b-programming", "b-manufacturing"] },
+    [tokens.mentor]: { id: "m-mentor", status: "APPROVED", badges: ["b-mentor"] },
+  });
+  return { send: async (role, action, args = {}) => script.post({ action, token: tokens[role], ...args }), rows: (c) => script.rows(c) as Record<string, any>[] };
+}
+function demoBackend(): Backend {
+  resetMock();
+  for (const collection of ["production_parts", "production_events"]) mockDb().rows(collection).length = 0;
+  return { send: (role, action, args = {}) => mockTransport({ action, token: `mock:${role}`, ...args }), rows: (c) => mockDb().rows(c) as Record<string, any>[] };
+}
+
+describe.each([
+  ["ops-api (production.ts)", realBackend],
+  ["demo (production/mock.ts)", demoBackend],
+])("Production badge rules: %s", (_name, makeBackend) => {
+  const form = (over: Partial<PartRequest> = {}) => request({ partName: "Gusset", quantity: 2, ...over });
+
+  it("lets Design and Leads request parts and refuses everyone else", async () => {
+    const b = makeBackend();
+    expect((await b.send("member", "requestParts", { parts: [form()] })).ok).toBe(false);
+    expect((await b.send("mentor", "requestParts", { parts: [form()] })).ok).toBe(false);
+    const made = await b.send("lead", "requestParts", { parts: [form(), form({ partName: "Plate", method: "shapeoko" })] });
+    expect(made.ok).toBe(true);
+    expect(made.parts.map((p: Part) => [p.partName, p.status, p.number])).toEqual([["Gusset", "open", expect.any(Number)], ["Plate", "pending-setup", expect.any(Number)]]);
+    expect(b.rows("production_events").map((e) => e.kind)).toEqual(["requested", "requested"]);
   });
 
-  it("reads binary STL", () => {
-    const buffer = new ArrayBuffer(84 + 50);
-    const view = new DataView(buffer);
-    view.setUint32(80, 1, true);
-    const corners = [[0, 0, 0], [120, 0, 3], [0, 40, 3]];
-    corners.forEach((c, v) => c.forEach((value, k) => view.setFloat32(84 + 12 + v * 12 + k * 4, value, true)));
-    expect(production.stlSize(buffer)).toEqual({ dims: [120, 40, 3], triangles: 1 });
+  it("lets only Manufacturing claim, finish and set up, and only Design cancel", async () => {
+    const b = makeBackend();
+    const [open, shapeoko] = (await b.send("lead", "requestParts", { parts: [form(), form({ method: "shapeoko" })] })).parts as Part[];
+    expect((await b.send("mentor", "partStep", { partId: open._id, step: "claim" })).ok).toBe(false);
+    expect((await b.send("member", "partStep", { partId: shapeoko._id, step: "claim" })).message).toMatch(/can't be claimed/);
+    expect((await b.send("member", "partStep", { partId: shapeoko._id, step: "release", notes: "Stock 9 x 6" })).part.status).toBe("open");
+    expect((await b.send("member", "partStep", { partId: open._id, step: "claim" })).part.status).toBe("in-progress");
+    // Manufacturing cannot cancel; Design (here a Lead) can, and the claimer then has to verify.
+    expect((await b.send("member", "partStep", { partId: open._id, step: "requestCancel" })).ok).toBe(false);
+    expect((await b.send("lead", "partStep", { partId: open._id, step: "requestCancel" })).part.status).toBe("cancel-requested");
+    expect((await b.send("lead", "partStep", { partId: open._id, step: "verifyCancel" })).ok).toBe(false);
+    expect((await b.send("member", "partStep", { partId: open._id, step: "verifyCancel" })).part.status).toBe("cancelled");
+    expect(b.rows("production_events").map((e) => e.kind)).toEqual(expect.arrayContaining(["claimed", "released", "cancel-requested", "cancelled"]));
   });
 
-  it("refuses a file that isn't STL", () => {
-    expect(() => production.stlSize(new TextEncoder().encode("hello").buffer)).toThrow(/doesn't look like an STL/);
+  it("asks where the piece is, and logs how long it took", async () => {
+    const b = makeBackend();
+    const [part] = (await b.send("lead", "requestParts", { parts: [form()] })).parts as Part[];
+    await b.send("member", "partStep", { partId: part._id, step: "claim" });
+    expect((await b.send("member", "partStep", { partId: part._id, step: "finish" })).message).toMatch(/where you put it/);
+    const done = await b.send("member", "partStep", { partId: part._id, step: "finish", location: "Pit cart" });
+    expect(done.part).toMatchObject({ status: "done", location: "Pit cart" });
+    expect(b.rows("production_events").at(-1)).toMatchObject({ kind: "finished", text: "Pit cart", name: expect.any(String) });
+  });
+
+  it("lets you edit your own request, and anyone's if you are a Lead; comments are for the whole team", async () => {
+    const b = makeBackend();
+    const [part] = (await b.send("lead", "requestParts", { parts: [form()] })).parts as Part[];
+    expect((await b.send("member", "savePart", { partId: part._id, changes: { quantity: 5 } })).ok).toBe(false);
+    expect((await b.send("lead", "savePart", { partId: part._id, changes: { quantity: 5 } })).part.quantity).toBe(5);
+    expect((await b.send("lead", "savePart", { partId: part._id, changes: { quantity: 0 } })).ok).toBe(false);
+    expect((await b.send("member", "addPartComment", { partId: part._id, text: "Which side is up?" })).ok).toBe(true);
+    expect(b.rows("production_events").at(-1)).toMatchObject({ kind: "comment", text: "Which side is up?" });
+  });
+
+  it("orders the print queue", async () => {
+    const b = makeBackend();
+    const made = (await b.send("lead", "requestParts", { parts: [form({ method: "print", print: { filament: "PETG" } }), form({ method: "print", print: { filament: "PLA" } })] })).parts as Part[];
+    expect(made.map((p) => p.print!.order)).toEqual([1, 2]);
+    await b.send("member", "reorderPrints", { ids: [made[1]._id, made[0]._id] });
+    const orders = Object.fromEntries(b.rows("production_parts").map((p) => [p._id, p.print.order]));
+    expect(orders).toEqual({ [made[1]._id]: 1, [made[0]._id]: 2 });
+  });
+});
+
+describe("Production demo data", () => {
+  it("has parts in every stage, with a log", async () => {
+    resetMock();
+    const parts = await production.listParts();
+    expect(new Set(parts.map((p) => p.status))).toEqual(new Set(["open", "in-progress", "paused", "done", "pending-setup"]));
+    expect((await production.listEvents()).length).toBeGreaterThan(3);
   });
 });

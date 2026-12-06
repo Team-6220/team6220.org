@@ -50,6 +50,10 @@ export interface Roles {
   bizApprover: boolean;
   /** May upload the sponsorship packet: Operations, Leads and Web Admins. */
   packetUploader: boolean;
+  /** May request, edit and cancel parts in Production: the Design subteam and Leads. */
+  design: boolean;
+  /** May claim, pause and finish parts in Production, and set up Shapeoko parts: the Manufacturing subteam and Leads. */
+  manufacturing: boolean;
   /** May change the Calendar: events, breaks, Meeting schedule, one day's meeting (Leads, Mentors and Boosters). */
   scheduler: boolean;
   /** May see Attendance: the team, and Attendance Admins who are not on it. */

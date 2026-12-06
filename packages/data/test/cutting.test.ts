@@ -55,30 +55,27 @@ describe("cutting parts from Inventory's stock", () => {
   });
 
   it("confirms a Production part's cut through Inventory, and gives the spot back when a part is cancelled", async () => {
-    const viewer = await ops.getViewer();
-    if (viewer.kind !== "member") throw new Error("expected the demo lead");
-    const me = viewer.me;
     const { data, material } = await aluminum();
     const [a, b] = await production.requestParts(
       ["Plate A", "Plate B"].map((partName) => ({
-        partName, projectId: "", taskId: "", cadLink: "", fileLinks: "", material: "Aluminum sheet", thickness: '1/8"', length: 3, width: 2,
+        partName, projectId: "", taskId: "", subassembly: "", cadLink: "", files: [], material: "Aluminum sheet", thickness: "1/8 in", length: 3, width: 2,
         quantity: 1, method: "handmade" as const, accuracy: "", priority: "normal" as const, dueDate: "", details: "",
       })),
-      me,
     );
     const choice = { materialTypeId: material.id, thicknessIn: 0.125, method: "handmade" as const };
     const plan = cutting.plan(data, { ...choice, parts: [a, b].map((p) => ({ key: p._id, name: p.partName, length: p.length, width: p.width })) });
     const jobs = await cutting.reserve(plan, choice);
-    await production.rememberCutJobs([a, b].map((p) => ({ partId: p._id, jobIds: [jobs.get(p._id)!], stock: '6061 Aluminum 1/8"' })), me);
+    await production.rememberCutJobs([a, b].map((p) => ({ partId: p._id, jobIds: [jobs.get(p._id)!], stock: '6061 Aluminum 1/8"' })));
 
     const fresh = async (id: string) => (await production.listParts()).find((p) => p._id === id)!;
-    const claimed = await production.step(a._id, me, (p) => production.claim(p, me));
+    const claimed = await production.step(a, { step: "claim" });
     expect(claimed.cutJobIds).toEqual([jobs.get(a._id)]);
-    expect(await production.confirmCut(await fresh(a._id), me)).toMatch(/cut\. Inventory updated/);
-    expect((await fresh(a._id)).status).toBe("cut");
+    expect(await production.finishPart(await fresh(a._id), "Pit cart")).toMatch(/is done\. Inventory updated/);
+    expect((await fresh(a._id)).status).toBe("done");
 
-    await production.cancelPart(await fresh(b._id), me);
+    await production.cancelPart(await fresh(b._id));
     expect(await fresh(b._id)).toMatchObject({ status: "cancelled", cutJobIds: [] });
     expect((await cutting.load()).reserved.map((r) => r.jobId)).not.toContain(jobs.get(b._id));
   });
+
 });

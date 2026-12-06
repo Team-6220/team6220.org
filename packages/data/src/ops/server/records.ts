@@ -28,6 +28,7 @@ const READABLE = [
   "bom_preferences",
   "bom_placeholders",
   "production_parts",
+  "production_events",
   "cal_events",
   "cal_shifts",
 ];
@@ -36,7 +37,7 @@ const READABLE = [
 const GUEST_READABLE = [COLLECTION_PROJECTS, COLLECTION_PEOPLE, COLLECTION_HISTORY, "icarus_tasks", "icarus_comments", "icarus_milestones", "icarus_events", "icarus_seasons", "icarus_templates"];
 
 /** The collections the apps write directly (everything else has its own action that checks the rules). Team members only. */
-const WRITABLE = ["icarus_tasks", "icarus_comments", "production_parts"];
+const WRITABLE = ["icarus_tasks", "icarus_comments"];
 
 /** The most one query returns. A collection that reaches it is refused rather than cut short without a word. */
 const LIST_LIMIT = 5000;
@@ -84,7 +85,6 @@ export async function saveRecord(ctx: Ctx, body: Doc) {
   const before = item._id ? (await ctx.data.queryIds(collection, [String(item._id)]))[0] ?? null : null;
   const saved = await ctx.data.save(collection, item);
   if (collection === "icarus_tasks") await notify.taskSaved(ctx, before, saved);
-  if (collection === "production_parts") await notify.partSaved(ctx, before, saved);
   if (collection === "icarus_comments" && !before) {
     const task = (await ctx.data.queryIds("icarus_tasks", [String(saved.taskId)]))[0];
     if (task) await notify.commentAdded(ctx, saved, task);
