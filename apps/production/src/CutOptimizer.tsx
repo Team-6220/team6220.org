@@ -1,23 +1,25 @@
-// Manufacturing > Cut optimizer: the planner's engine on its own. Type stock and parts, get a layout and a cut list.
-// Nothing is saved and Inventory isn't touched, so it is for quick questions ("will these fit on one sheet?").
-import { useEffect, useState, type ClipboardEvent } from "react";
+// Manufacturing > Cut optimizer: quick layouts for anything. Nothing is saved and Inventory isn't touched.
+// This is the design's optimizer as it is (packages/cut-engine: nest.ts, bars.ts, dxf.ts; optimizerPdf.ts for the PDF): 2D sheets nest real
+// DXF outlines (with an interlock option) and number every cut; 1D bars cut tube and shaft. Stock can be picked from Inventory and parts
+// imported from Production, as in the design.
+import { useEffect, useRef, useState } from "react";
 import { cutting, type Part } from "@team6220/data";
-import { dxfSize, formatInches, planLinear, planSheets, rect, stockExtra, roundUpToEighth, type LinearPlan, type SheetPlan, type SheetPart, type Stock } from "@team6220/cut-engine";
-import { Btn, Field, Fields, Note, Tabs, Toggle } from "@team6220/ui";
-import { PieceDrawing } from "./PieceDrawing";
+import { formatInches, nestSheets, optimizeBars, parseDXF, partFromPolys, rectPart, type BarResult, type BarSeg, type NestResult, type OptPart, type OptStock } from "@team6220/cut-engine";
+import { Btn, Field, Tabs, Toggle } from "@team6220/ui";
+import { COL, exportBarsPdf, exportNestPdf } from "./optimizerPdf";
 
-type Mode = "sheets" | "tubes";
-type Row = Record<string, string>;
+type Mode = "2d" | "1d";
+interface BarPartRow { n: string; l: number; q: number }
 
-const EXTRAS: { label: string; value: number }[] = [
-  { label: "No extra (exact sizes)", value: 0 },
-  { label: 'Hand cut: +1/4"', value: stockExtra("handmade", 0) },
-  { label: 'Shapeoko, thin stock: +1"', value: stockExtra("shapeoko", 0.125) },
-  { label: 'Shapeoko, 1/4" and thicker: +3/4"', value: stockExtra("shapeoko", 0.25) },
-];
+const f3 = (v: number) => +(+v).toFixed(3);
 
-/** "Choose from Inventory" / "Import from Production": a checklist whose ticked items become table rows. */
-function Picker({ title, hint, items, onAdd }: { title: string; hint: string; items: { id: string; label: string; row: Row }[]; onAdd: (rows: Row[]) => void }) {
+/** A number box with the ▲▼ steppers the design has. */
+function Num({ value, onChange, label, min = 0, width }: { value: number; onChange: (n: number) => void; label: string; min?: number; width?: string }) {
+  return <input className="k-input prod__num" type="number" min={min} step="any" aria-label={label} style={width ? { width } : undefined} value={Number.isFinite(value) ? value : ""} onChange={(e) => onChange(+e.target.value)} />;
+}
+
+/** "Choose from Inventory" / "Import from Production": a checklist whose ticked items are added to the lists. */
+function Picker<T extends { id: string; label: string }>({ title, hint, items, onAdd }: { title: string; hint: string; items: T[]; onAdd: (picked: T[]) => void }) {
   const [ticked, setTicked] = useState<string[]>([]);
   return (
     <details className="prod__picker">
@@ -32,277 +34,319 @@ function Picker({ title, hint, items, onAdd }: { title: string; hint: string; it
           ))}
         </ul>
       )}
-      <button type="button" className="k-btn k-btn--quiet k-btn--small" disabled={!ticked.length} onClick={() => { onAdd(items.filter((i) => ticked.includes(i.id)).map((i) => i.row)); setTicked([]); }}>Add selected</button>
+      <Btn small disabled={!ticked.length} onClick={() => { onAdd(items.filter((i) => ticked.includes(i.id))); setTicked([]); }}>Add selected</Btn>
     </details>
   );
 }
 
-/** An editable table of rows. Pasting rows copied from a spreadsheet (Ctrl+V on the table) fills it in. */
-function Rows({ columns, rows, onChange, blank }: { columns: [string, string][]; rows: Row[]; onChange: (rows: Row[]) => void; blank: Row }) {
-  function paste(event: ClipboardEvent) {
-    const text = event.clipboardData?.getData("text/plain") ?? "";
-    if (!text.includes("\t") && !text.includes("\n")) return; // one cell: let the field take it
-    event.preventDefault();
-    const pasted = text.split(/\r?\n/).filter((l) => l.trim()).map((line) => {
-      const cells = line.split("\t");
-      return Object.fromEntries(columns.map(([key], i) => [key, (cells[i] ?? "").trim()]));
-    });
-    onChange([...rows.filter((r) => Object.values(r).some((v) => v && v !== blank.quantity)), ...pasted]);
-  }
-  return (
-    <>
-      <table className="t-table prod__rows" onPaste={paste}>
-        <thead>
-          <tr>{columns.map(([key, label]) => <th key={key}>{label}</th>)}<th aria-label="Remove" /></tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr key={i}>
-              {columns.map(([key, label]) => (
-                <td key={key}>
-                  <input className="k-input" aria-label={`${label} ${i + 1}`} value={row[key] ?? ""} inputMode={key === "name" ? undefined : "decimal"}
-                    onChange={(e) => onChange(rows.map((r, j) => (j === i ? { ...r, [key]: e.target.value } : r)))} />
-                </td>
-              ))}
-              <td>
-                <button type="button" className="k-btn k-btn--quiet k-btn--small" aria-label="Remove row" onClick={() => onChange(rows.length > 1 ? rows.filter((_, j) => j !== i) : [{ ...blank }])}>×</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <Btn small onClick={() => onChange([...rows, { ...blank }])}>Add a row</Btn>
-      <p className="t-hint">Tip: copy rows from a spreadsheet and press Ctrl+V on this table.</p>
-    </>
-  );
-}
-
-const num = (v: string | undefined) => Number(String(v ?? "").replace(/[",\s]|in$/g, ""));
-const count = (v: string | undefined) => Math.max(0, Math.min(200, Math.floor(num(v)) || 0));
-
-type Units = "in" | "mm";
-
-export function CutOptimizer({ parts = [] }: { parts?: Part[] }) {
-  const [mode, setMode] = useState<Mode>("sheets");
-  const [units, setUnits] = useState<Units>("in");
-  const [kerf, setKerf] = useState("0.125");
-  const [dxfScale, setDxfScale] = useState("1");
-  const [rotation, setRotation] = useState(true);
-  const [showOrder, setShowOrder] = useState(true);
-  const [showLengths, setShowLengths] = useState(true);
-  const [showSizes, setShowSizes] = useState(true);
-  const [leftoverMin, setLeftoverMin] = useState("12");
-  const [sheetStock, setSheetStock] = useState<Row[]>([{ length: "48", width: "24", quantity: "1" }]);
-  const [sheetParts, setSheetParts] = useState<Row[]>([{ name: "", length: "", width: "", quantity: "1" }]);
-  const [extra, setExtra] = useState(0);
-  const [tubeStock, setTubeStock] = useState<Row[]>([{ length: "72", quantity: "2" }]);
-  const [tubeParts, setTubeParts] = useState<Row[]>([{ name: "", length: "", quantity: "1" }]);
-  const [sheetPlan, setSheetPlan] = useState<SheetPlan<Stock, SheetPart & { size: string; cutLength: number }> | null>(null);
-  const [tubePlan, setTubePlan] = useState<LinearPlan | null>(null);
-  const [dxfMessage, setDxfMessage] = useState("");
-  // What Inventory has (read once; the optimizer still works by hand when it can't be read).
+export function CutOptimizer({ parts: productionParts = [] }: { parts?: Part[] }) {
+  const [mode, setMode] = useState<Mode>("2d");
+  const [unit, setUnit] = useState("in");
+  // 2D
+  const [kerf, setKerf] = useState(0.125);
+  const [scale, setScale] = useState(1);
+  const [rot, setRot] = useState(true);
+  const [pair, setPair] = useState(false);
+  const [tOrd, setTOrd] = useState(true);
+  const [tLen, setTLen] = useState(true);
+  const [tPart, setTPart] = useState(true);
+  const [stocks, setStocks] = useState<OptStock[]>([{ w: 36, h: 36, q: 5 }]);
+  const [parts, setParts] = useState<OptPart[]>([]);
+  const [rect, setRect] = useState({ w: 24, h: 12, q: 1 });
+  const [last, setLast] = useState<NestResult | null>(null);
+  const [message, setMessage] = useState("");
+  const file = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  // 1D
+  const [k1, setK1] = useState(0.125);
+  const [rm, setRm] = useState(12);
+  const [stock1, setStock1] = useState([{ l: 47, q: 0 }]);
+  const [parts1, setParts1] = useState<BarPartRow[]>([{ n: "Part 1", l: 24, q: 4 }, { n: "Part 2", l: 36, q: 2 }]);
+  const [last1, setLast1] = useState<{ R: BarResult; k: number; u: string } | null>(null);
+  // What Inventory has (read once; the optimizer works by hand when it can't be read).
   const [sheetPieces, setSheetPieces] = useState<cutting.StockPiece[]>([]);
   const [barPieces, setBarPieces] = useState<cutting.LinearPiece[]>([]);
   useEffect(() => {
     cutting.load().then((l) => setSheetPieces(l.pieces), () => undefined);
     cutting.linearPieces().then(setBarPieces, () => undefined);
   }, []);
-  const open = parts.filter((p) => ["pending-setup", "open", "paused"].includes(p.status) && p.method !== "print");
-  const flatParts = open.filter((p) => p.length > 0 && p.width > 0);
-  const linearParts = open.filter((p) => p.length > 0 && !(p.width > 0) && /tube|shaft|angle/i.test(p.material));
+  const open = productionParts.filter((p) => ["pending-setup", "open", "paused"].includes(p.status) && p.method !== "print");
+  const flat = open.filter((p) => p.length > 0 && p.width > 0);
+  const linear = open.filter((p) => p.length > 0 && !(p.width > 0) && /tube|shaft|angle/i.test(p.material));
 
-  // Everything typed is in the chosen units; the engine works in inches.
-  const perUnit = units === "mm" ? 1 / 25.4 : 1;
-  const inches = (v: string | undefined) => num(v) * perUnit;
-  const show = (x: number) => (units === "mm" ? `${Math.round(x * 254) / 10} mm` : formatInches(x));
-  const fromInches = (x: number) => String(Math.round((units === "mm" ? x * 25.4 : x) * 1000) / 1000);
-  const changeUnits = (next: Units) => {
-    // Convert what is typed so the same sizes stay the same sizes.
-    const k = next === units ? 1 : next === "mm" ? 25.4 : 1 / 25.4;
-    const conv = (rows: Row[], keys: string[]) => rows.map((r) => Object.fromEntries(Object.entries(r).map(([key, v]) => [key, keys.includes(key) && v ? String(Math.round(num(v) * k * 1000) / 1000) : v])));
-    setSheetStock(conv(sheetStock, ["length", "width"]));
-    setSheetParts(conv(sheetParts, ["length", "width"]));
-    setTubeStock(conv(tubeStock, ["length"]));
-    setTubeParts(conv(tubeParts, ["length"]));
-    setKerf(String(Math.round(num(kerf) * k * 1000) / 1000));
-    setLeftoverMin(String(Math.round(num(leftoverMin) * k * 100) / 100));
-    setUnits(next);
-    setSheetPlan(null);
-    setTubePlan(null);
-  };
-  const addTo = (set: (rows: Row[]) => void, current: Row[], blank: Row) => (rows: Row[]) => set([...current.filter((r) => Object.values(r).some((v) => v && v !== blank.quantity)), ...rows]);
-
-  async function loadDxf(files: FileList | null) {
-    if (!files?.length) return;
-    const added: Row[] = [];
+  async function load(files: FileList | File[]) {
+    const added: OptPart[] = [];
     const problems: string[] = [];
-    for (const file of Array.from(files)) {
-      const size = dxfSize(await file.text());
-      if (!size) { problems.push(file.name); continue; }
-      const scale = Number(dxfScale) || 1;
-      added.push({ name: file.name.replace(/\.dxf$/i, ""), length: fromInchesRaw(size.w * scale), width: fromInchesRaw(size.h * scale), quantity: "1" });
+    for (const f of Array.from(files)) {
+      try {
+        const polys = parseDXF(await f.text());
+        const part = polys.length ? partFromPolys(f.name, polys, scale || 1) : null;
+        if (part) added.push(part); else problems.push(`${f.name}: no supported entities found`);
+      } catch { problems.push(`${f.name}: could not parse`); }
     }
-    setDxfMessage(problems.length ? `Couldn't read a drawing in: ${problems.join(", ")}.` : `Added ${added.length} drawing${added.length === 1 ? "" : "s"}. Check the sizes: they are read in ${units} times the DXF scale.`);
-    if (added.length) addTo(setSheetParts, sheetParts, { quantity: "1" })(added);
+    setMessage(problems.join(" "));
+    if (added.length) { setParts((p) => [...p, ...added]); setLast(null); }
   }
-  /** A DXF has no units of its own: its numbers are taken as the units chosen here (times the scale). */
-  const fromInchesRaw = (x: number) => String(Math.round(x * 1000) / 1000);
-
-  function planTheSheets() {
-    const k = inches(kerf) || 0;
-    const stocks: Stock[] = sheetStock.flatMap((r, i) =>
-      Array.from({ length: count(r.quantity) }, (_, copy) => ({ id: `${show(inches(r.length))} × ${show(inches(r.width))} #${i + 1}`, copy, points: rect(0, 0, inches(r.length), inches(r.width)) })),
-    ).filter((st) => st.points[2][0] > 0 && st.points[2][1] > 0);
-    const wanted = sheetParts.flatMap((r, i) =>
-      Array.from({ length: count(r.quantity) }, (_, c) => {
-        const a = inches(r.length), b = inches(r.width);
-        const long = Math.max(a, b), short = Math.min(a, b);
-        return {
-          key: `${i}#${c}`,
-          name: `${r.name || `Part ${i + 1}`}${count(r.quantity) > 1 ? ` ${c + 1}` : ""}`,
-          // The saw blade takes a strip between parts, so each part is planned a blade width bigger.
-          w: roundUpToEighth((rotation ? long : a) + extra + k),
-          h: roundUpToEighth((rotation ? short : b) + extra + k),
-          rotate: rotation,
-          size: `${show(a)} × ${show(b)}`,
-          cutLength: 2 * (a + b),
-        };
-      }).filter(() => inches(r.length) > 0 && inches(r.width) > 0),
-    );
-    setSheetPlan(planSheets(stocks, wanted));
+  const sample = () => {
+    const R = (w: number, h: number) => [[0, 0], [w, 0], [w, h], [0, h], [0, 0]] as [number, number][];
+    const mk = (name: string, polys: [number, number][][], q: number) => ({ ...partFromPolys(name, polys, 1)!, q });
+    setParts([mk("rect 24×11", [R(24, 11)], 3), mk("rect 18×14", [R(18, 14)], 4), mk("rect 12×9", [R(12, 9)], 6), mk("L bracket", [[[0, 0], [16, 0], [16, 6], [6, 6], [6, 14], [0, 14], [0, 0]]], 4)]);
+    setLast(null);
+  };
+  function nest() {
+    const r = nestSheets(parts, stocks, { kerf: kerf || 0, rotate: rot, interlock: pair });
+    if (!r) { setMessage("Add stock and at least one part."); return; }
+    setMessage("");
+    setLast(r);
+  }
+  function optimize() {
+    const R = optimizeBars(parts1, stock1, k1 || 0, rm || 0);
+    if (!R) { setMessage("Add stock lengths and parts."); return; }
+    setMessage("");
+    setLast1({ R, k: k1 || 0, u: unit });
   }
 
-  function planTheTubes() {
-    setTubePlan(
-      planLinear(
-        tubeStock.map((r, i) => ({ id: `${show(inches(r.length))} #${i + 1}`, length: inches(r.length), quantity: count(r.quantity) })).filter((st) => st.length > 0),
-        tubeParts.flatMap((r, i) =>
-          Array.from({ length: count(r.quantity) }, (_, c) => ({ key: `${i}#${c}`, name: `${r.name || `Cut ${i + 1}`}${count(r.quantity) > 1 ? ` ${c + 1}` : ""}`, length: inches(r.length) })).filter((p) => p.length > 0),
-        ),
-        { kerf: inches(kerf) || 0 },
-      ),
-    );
-  }
-
-  const usedSheets = sheetPlan ? [...new Set(sheetPlan.placed.map((p) => p.stock))] : [];
-  const sheetUse = sheetPlan && usedSheets.length
-    ? Math.round((sheetPlan.placed.reduce((acc, p) => acc + p.part.w * p.part.h, 0) / usedSheets.reduce((acc, st) => acc + st.points[2][0] * st.points[2][1], 0)) * 100)
-    : 0;
-  // Cut order: from the first corner of each sheet, in the order the engine placed them.
-  const orderOf = new Map((sheetPlan?.placed ?? []).map((p, i) => [p.part.key, i + 1]));
-  const label = (p: { part: SheetPart & { size: string } }) => [showOrder && `${orderOf.get(p.part.key)}.`, p.part.name, showSizes && p.part.size].filter(Boolean).join(" ");
+  const unitBox = (
+    <Field label="Units"><select className="k-input" value={unit} onChange={(e) => setUnit(e.target.value)}><option>in</option><option>mm</option></select></Field>
+  );
 
   return (
-    <div className="prod__planner">
-      <Tabs items={[{ id: "sheets", label: "2D Sheets" }, { id: "tubes", label: "1D Bars" }]} value={mode} onChange={(m) => setMode(m as Mode)} />
-      <section className="t-panel prod__no-print">
-        <h3>{mode === "sheets" ? "2D Sheet Optimizer" : "1D Bar Optimizer"}</h3>
-        <p className="t-muted">{mode === "sheets" ? "Nests parts by their bounding boxes on sheets, with blade width and 90° rotation." : "Fits cuts into stock lengths, longest first, and shows the leftovers worth keeping."}</p>
-        <Fields cols={3}>
-          <Field label="Units">
-            <select className="k-input" value={units} onChange={(e) => changeUnits(e.target.value as Units)}><option value="in">in</option><option value="mm">mm</option></select>
-          </Field>
-          <Field label={`Kerf (${units})`}><input className="k-input" inputMode="decimal" value={kerf} onChange={(e) => setKerf(e.target.value)} /></Field>
-          {mode === "sheets" ? (
-            <Field label="DXF scale" hint="A drawing's numbers times this."><input className="k-input" inputMode="decimal" value={dxfScale} onChange={(e) => setDxfScale(e.target.value)} /></Field>
-          ) : (
-            <Field label={`Reusable leftover ≥ (${units})`}><input className="k-input" inputMode="decimal" value={leftoverMin} onChange={(e) => setLeftoverMin(e.target.value)} /></Field>
-          )}
-        </Fields>
-        {mode === "sheets" && (
-          <div className="prod__filters">
-            <Toggle label="Allow 90° rotation" checked={rotation} onChange={setRotation} />
-            <Toggle label="Show cut order" checked={showOrder} onChange={setShowOrder} />
-            <Toggle label="Show cut lengths" checked={showLengths} onChange={setShowLengths} />
-            <Toggle label="Show part sizes" checked={showSizes} onChange={setShowSizes} />
-          </div>
-        )}
+    <div className="prod__optimizer">
+      <Tabs items={[{ id: "2d", label: "2D Sheets" }, { id: "1d", label: "1D Bars" }]} value={mode} onChange={(m) => setMode(m as Mode)} />
+      {message && <p className="t-status t-status--warn" role="alert">{message}</p>}
 
-        {mode === "sheets" ? (
-          <>
-            <h3>Stock sheets</h3>
-            <Picker title="Choose from Inventory" hint="Raw materials in stock" items={sheetPieces.map((p) => { const [, , c] = p.points; return { id: p.id, label: `${p.material} ${formatInches(p.thicknessIn)} · ${show(c[0])} × ${show(c[1])} · ${p.quantity} in stock`, row: { length: fromInches(c[0]), width: fromInches(c[1]), quantity: String(p.quantity) } }; })} onAdd={addTo(setSheetStock, sheetStock, { quantity: "1" })} />
-            <Rows columns={[["length", `Length (${units})`], ["width", `Width (${units})`], ["quantity", "How many"]]} rows={sheetStock} onChange={setSheetStock} blank={{ length: "", width: "", quantity: "1" }} />
-            <h3>Parts</h3>
-            <Picker title="Import from Production" hint="Flat parts still to make" items={flatParts.map((p) => ({ id: p._id, label: `${p.partName} · ${show(p.length)} × ${show(p.width)} · ${p.quantity} needed`, row: { name: p.partName, length: fromInches(p.length), width: fromInches(p.width), quantity: String(p.quantity) } }))} onAdd={addTo(setSheetParts, sheetParts, { quantity: "1" })} />
-            <Rows columns={[["name", "Name"], ["length", `Length (${units})`], ["width", `Width (${units})`], ["quantity", "Qty"]]} rows={sheetParts} onChange={setSheetParts} blank={{ name: "", length: "", width: "", quantity: "1" }} />
-            <Field label="Drop DXF files or click to import" hint="The box around each drawing becomes a part.">
-              <input className="k-input" type="file" accept=".dxf" multiple onChange={(e) => { void loadDxf(e.target.files); e.target.value = ""; }} />
-            </Field>
-            {dxfMessage && <p className="t-hint" role="status">{dxfMessage}</p>}
-            <Field label="Extra stock around each part">
-              <select className="k-input" value={extra} onChange={(e) => setExtra(Number(e.target.value))}>
-                {EXTRAS.map((x) => <option key={x.label} value={x.value}>{x.label}</option>)}
-              </select>
-            </Field>
-            <div className="prod__buttons"><Btn kind="primary" onClick={planTheSheets}>Nest parts</Btn></div>
-          </>
-        ) : (
-          <>
-            <h3>Stock bars</h3>
-            <Picker title="Choose from Inventory" hint="Tube and shaft in stock" items={barPieces.map((p) => ({ id: p.id, label: `${p.material}${p.description ? ` ${p.description}` : ""} · ${show(p.length)} · ${p.quantity} in stock`, row: { length: fromInches(p.length), quantity: String(p.quantity) } }))} onAdd={addTo(setTubeStock, tubeStock, { quantity: "1" })} />
-            <Rows columns={[["length", `Length (${units})`], ["quantity", "Qty (0 = unlimited)"]]} rows={tubeStock} onChange={setTubeStock} blank={{ length: "", quantity: "1" }} />
-            <h3>Parts</h3>
-            <Picker title="Import from Production" hint="Tube and shaft parts still to make" items={linearParts.map((p) => ({ id: p._id, label: `${p.partName} · ${show(p.length)} · ${p.quantity} needed`, row: { name: p.partName, length: fromInches(p.length), quantity: String(p.quantity) } }))} onAdd={addTo(setTubeParts, tubeParts, { quantity: "1" })} />
-            <Rows columns={[["name", "Name"], ["length", `Length (${units})`], ["quantity", "Qty"]]} rows={tubeParts} onChange={setTubeParts} blank={{ name: "", length: "", quantity: "1" }} />
-            <div className="prod__buttons"><Btn kind="primary" onClick={planTheTubes}>Optimize cuts</Btn></div>
-          </>
-        )}
-      </section>
+      {mode === "2d" ? (
+        <div className="prod__opt-grid">
+          <section className="k-box k-form prod__no-print">
+            <h3>2D Sheet Optimizer</h3>
+            <p className="t-muted">Guillotine (rip-first) nesting with kerf. Part outlines from DXF, 90° rotation.</p>
+            <h4 className="k-label">Settings</h4>
+            <div className="k-fields" style={{ ["--k-cols" as string]: 3 }}>
+              {unitBox}
+              <Field label="Kerf"><Num label="Kerf" value={kerf} onChange={setKerf} /></Field>
+              <Field label="DXF scale"><Num label="DXF scale" value={scale} onChange={setScale} /></Field>
+            </div>
+            <div className="prod__filters">
+              <Toggle label="Allow 90° rotation" checked={rot} onChange={setRot} />
+              <Toggle label="Interlock parts (collision test)" checked={pair} onChange={setPair} />
+              <Toggle label="Show cut order" checked={tOrd} onChange={setTOrd} />
+              <Toggle label="Show cut lengths" checked={tLen} onChange={setTLen} />
+              <Toggle label="Show part sizes" checked={tPart} onChange={setTPart} />
+            </div>
 
-      {mode === "sheets" && !sheetPlan && <Note tone="blue">Add stock, import DXF parts, then press "Nest parts".</Note>}
-      {mode === "tubes" && !tubePlan && <Note tone="blue">Add stock lengths and parts, then press "Optimize cuts".</Note>}
-
-      {mode === "sheets" && sheetPlan && (
-        <section className="t-panel prod__results">
-          <h3>{sheetPlan.placed.length} parts on {usedSheets.length} sheet{usedSheets.length === 1 ? "" : "s"} ({sheetUse}% of those sheets used)</h3>
-          {sheetPlan.unplaced.length > 0 && <p className="t-status t-status--warn">Didn't fit: {sheetPlan.unplaced.map((p) => p.name).join(", ")}.</p>}
-          <div className="prod__pieces">
-            {usedSheets.map((stock) => (
-              <PieceDrawing key={`${stock.id}-${stock.copy}`} points={stock.points} title={`${stock.id.replace(/ #\d+$/, "")} sheet ${stock.copy + 1}`}
-                parts={sheetPlan.placed.filter((p) => p.stock === stock).map((p) => ({ placement: p.placement, label: label(p), kind: "new" as const }))} />
+            <h4 className="k-label">Stock sheets</h4>
+            <Picker title="Choose from Inventory" hint="Raw materials in stock" items={sheetPieces.map((p) => ({ id: p.id, label: `${p.material} ${formatInches(p.thicknessIn)} · ${f3(p.points[2][0])} × ${f3(p.points[2][1])} ${unit} · ${p.quantity} in stock`, w: p.points[2][0], h: p.points[2][1], q: p.quantity }))} onAdd={(picked) => { setStocks([...stocks, ...picked.map((p) => ({ w: f3(p.w), h: f3(p.h), q: p.q }))]); setLast(null); }} />
+            {stocks.map((s, i) => (
+              <div className="prod__optrow" key={i}>
+                <Num label={`Sheet ${i + 1} width`} value={s.w} onChange={(w) => setStocks(stocks.map((x, j) => (j === i ? { ...x, w } : x)))} /> ×
+                <Num label={`Sheet ${i + 1} height`} value={s.h} onChange={(h) => setStocks(stocks.map((x, j) => (j === i ? { ...x, h } : x)))} />
+                <span>qty</span><Num label={`Sheet ${i + 1} quantity`} value={s.q} width="5rem" onChange={(q) => setStocks(stocks.map((x, j) => (j === i ? { ...x, q } : x)))} />
+                <button type="button" className="k-btn k-btn--quiet k-btn--small" aria-label={`Remove sheet ${i + 1}`} onClick={() => setStocks(stocks.filter((_, j) => j !== i))}>✕</button>
+              </div>
             ))}
-          </div>
-          <table className="t-table prod__cutlist">
-            <thead><tr>{showOrder && <th>Cut</th>}<th>Part</th>{showSizes && <th>Size</th>}{showLengths && <th>Cut length</th>}<th>From</th></tr></thead>
-            <tbody>
-              {sheetPlan.placed.map((p) => (
-                <tr key={p.part.key}>
-                  {showOrder && <td>{orderOf.get(p.part.key)}</td>}
-                  <td>{p.part.name}</td>
-                  {showSizes && <td>{p.part.size}</td>}
-                  {showLengths && <td>{show(p.part.cutLength)}</td>}
-                  <td>{p.stock.id.replace(/ #\d+$/, "")} sheet {p.stock.copy + 1}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="prod__no-print"><Btn onClick={() => window.print()}>Export PDF</Btn></div>
-        </section>
-      )}
+            <div><Btn small onClick={() => setStocks([...stocks, { w: 48, h: 24, q: 1 }])}>+ Add size</Btn></div>
 
-      {mode === "tubes" && tubePlan && (
-        <section className="t-panel prod__results">
-          <h3>{tubePlan.bars.length} bar{tubePlan.bars.length === 1 ? "" : "s"} used, {tubePlan.used ? Math.round((tubePlan.parts / tubePlan.used) * 100) : 0}% of it ends up in parts</h3>
-          {tubePlan.unplaced.length > 0 && <p className="t-status t-status--warn">Longer than any stock, or not enough stock: {tubePlan.unplaced.map((p) => p.name).join(", ")}.</p>}
-          {tubePlan.bars.map((bar, i) => (
-            <figure key={i} className="prod__bar">
-              <figcaption>
-                {bar.stock.id.replace(/ #\d+$/, "")} bar {i + 1}: leftover {show(bar.leftover)}
-                {bar.leftover >= inches(leftoverMin) && inches(leftoverMin) > 0 && <strong> (worth keeping)</strong>}
-              </figcaption>
-              <svg viewBox={`0 0 ${bar.stock.length} 3`} preserveAspectRatio="none" role="img" aria-label={`Bar ${i + 1}`}>
-                <rect x={0} y={0.5} width={bar.stock.length} height={2} className="prod__piece-stock" />
-                {bar.cuts.map((c, j) => <rect key={j} x={c.at} y={0.5} width={c.part.length} height={2} className="prod__bar-cut" />)}
-              </svg>
-              <ol className="prod__bar-list">
-                {bar.cuts.map((c, j) => <li key={j}>{c.part.name}: {show(c.part.length)}, starting at {show(c.at)} from the end</li>)}
-              </ol>
-            </figure>
-          ))}
-          <div className="prod__no-print"><Btn onClick={() => window.print()}>Export PDF</Btn></div>
-        </section>
+            <h4 className="k-label">Parts (DXF)</h4>
+            {parts.length === 0 && <div className="t-muted">No parts yet.</div>}
+            {parts.map((p, i) => (
+              <div className="prod__optrow" key={i}>
+                <span className="prod__sw" style={{ background: COL[i % 8] }} />
+                <span className="prod__optname">{p.name}<br /><span className="t-muted">{p.w.toFixed(2)} × {p.h.toFixed(2)}</span></span>
+                <span>qty</span><Num label={`${p.name} quantity`} value={p.q} width="5rem" onChange={(q) => setParts(parts.map((x, j) => (j === i ? { ...x, q } : x)))} />
+                <button type="button" className="k-btn k-btn--quiet k-btn--small" aria-label={`Remove ${p.name}`} onClick={() => setParts(parts.filter((_, j) => j !== i))}>✕</button>
+              </div>
+            ))}
+            <Picker title="Import from Production" hint="Flat parts still to make" items={flat.map((p) => ({ id: p._id, label: `${p.partName} · ${f3(p.length)} × ${f3(p.width)} · ${p.quantity} needed`, part: p }))} onAdd={(picked) => { setParts([...parts, ...picked.map((x) => ({ ...rectPart(x.part.length, x.part.width, x.part.quantity), name: x.part.partName }))]); setLast(null); }} />
+            <div className="prod__optrow">
+              <span>W</span><Num label="Rectangle width" value={rect.w} onChange={(w) => setRect({ ...rect, w })} />
+              <span>H</span><Num label="Rectangle height" value={rect.h} onChange={(h) => setRect({ ...rect, h })} />
+              <span>Qty</span><Num label="Rectangle quantity" value={rect.q} width="5rem" onChange={(q) => setRect({ ...rect, q })} />
+              <Btn small onClick={() => { if (!(rect.w > 0 && rect.h > 0)) { setMessage("Enter a width and height greater than 0."); return; } setParts([...parts, rectPart(rect.w, rect.h, Math.max(1, Math.round(rect.q || 1)))]); setLast(null); }}>+ Add rectangle</Btn>
+            </div>
+            <div
+              className={`prod__drop${over ? " is-over" : ""}`}
+              onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+              onDragLeave={() => setOver(false)}
+              onDrop={(e) => { e.preventDefault(); setOver(false); void load(e.dataTransfer.files); }}
+            >
+              <button type="button" onClick={() => file.current?.click()}>Drop DXF files or click to import</button>
+              <input ref={file} type="file" hidden multiple accept=".dxf" aria-label="Import DXF files" onChange={(e) => { if (e.target.files) void load(e.target.files); e.target.value = ""; }} />
+            </div>
+            <div className="prod__buttons">
+              <Btn onClick={sample}>Load sample parts</Btn>
+              <Btn kind="primary" onClick={nest}>Nest parts</Btn>
+              {last && <Btn onClick={() => void exportNestPdf(last, unit, { ord: tOrd, len: tLen, part: tPart })}>Export PDF</Btn>}
+            </div>
+          </section>
+          <div className="prod__opt-out">{last ? <NestOutput last={last} unit={unit} show={{ ord: tOrd, len: tLen, part: tPart }} /> : <div className="k-box k-form t-muted">Add stock, import DXF parts, then press “Nest parts”.</div>}</div>
+        </div>
+      ) : (
+        <div className="prod__opt-grid">
+          <section className="k-box k-form prod__no-print">
+            <h3>1D Bar Optimizer</h3>
+            <p className="t-muted">1D cutting stock with kerf. First-fit decreasing packing, reusable leftover tracking.</p>
+            <h4 className="k-label">Settings</h4>
+            <div className="k-fields" style={{ ["--k-cols" as string]: 3 }}>
+              {unitBox}
+              <Field label="Kerf"><Num label="Kerf" value={k1} onChange={setK1} /></Field>
+              <Field label="Reusable leftover ≥"><Num label="Reusable leftover" value={rm} onChange={setRm} /></Field>
+            </div>
+            <h4 className="k-label">Stock bars</h4>
+            <Picker title="Choose from Inventory" hint="Tube and shaft in stock" items={barPieces.map((p) => ({ id: p.id, label: `${p.material}${p.description ? ` ${p.description}` : ""} · ${f3(p.length)} ${unit} · ${p.quantity} in stock`, l: p.length, q: p.quantity }))} onAdd={(picked) => { setStock1([...stock1, ...picked.map((p) => ({ l: f3(p.l), q: p.q }))]); setLast1(null); }} />
+            {stock1.map((s, i) => (
+              <div className="prod__optrow" key={i}>
+                <Num label={`Bar ${i + 1} length`} value={s.l} onChange={(l) => setStock1(stock1.map((x, j) => (j === i ? { ...x, l } : x)))} /> long, qty
+                <Num label={`Bar ${i + 1} quantity`} value={s.q} width="5rem" onChange={(q) => setStock1(stock1.map((x, j) => (j === i ? { ...x, q } : x)))} />
+                <button type="button" className="k-btn k-btn--quiet k-btn--small" aria-label={`Remove bar ${i + 1}`} onClick={() => setStock1(stock1.filter((_, j) => j !== i))}>✕</button>
+              </div>
+            ))}
+            <p className="t-hint">Qty 0 = unlimited</p>
+            <div><Btn small onClick={() => setStock1([...stock1, { l: 47, q: 0 }])}>+ Add length</Btn></div>
+            <h4 className="k-label">Parts</h4>
+            <Picker title="Import from Production" hint="Tube and shaft parts still to make" items={linear.map((p) => ({ id: p._id, label: `${p.partName} · ${f3(p.length)} · ${p.quantity} needed`, part: p }))} onAdd={(picked) => { setParts1([...parts1, ...picked.map((x) => ({ n: x.part.partName, l: x.part.length, q: x.part.quantity }))]); setLast1(null); }} />
+            {parts1.map((p, i) => (
+              <div className="prod__optrow" key={i}>
+                <span className="prod__sw" style={{ background: "#ffa300" }} />
+                <input className="k-input" aria-label={`Part ${i + 1} name`} value={p.n} onChange={(e) => setParts1(parts1.map((x, j) => (j === i ? { ...x, n: e.target.value } : x)))} />
+                <Num label={`Part ${i + 1} length`} value={p.l} onChange={(l) => setParts1(parts1.map((x, j) => (j === i ? { ...x, l } : x)))} /> ×
+                <Num label={`Part ${i + 1} quantity`} value={p.q} width="5rem" onChange={(q) => setParts1(parts1.map((x, j) => (j === i ? { ...x, q } : x)))} />
+                <button type="button" className="k-btn k-btn--quiet k-btn--small" aria-label={`Remove part ${i + 1}`} onClick={() => setParts1(parts1.filter((_, j) => j !== i))}>✕</button>
+              </div>
+            ))}
+            <div><Btn small onClick={() => setParts1([...parts1, { n: `Part ${parts1.length + 1}`, l: 12, q: 1 }])}>+ Add part</Btn></div>
+            <div className="prod__buttons">
+              <Btn kind="primary" onClick={optimize}>Optimize cuts</Btn>
+              {last1 && <Btn onClick={() => void exportBarsPdf(last1.R, last1.k, last1.u)}>Export PDF</Btn>}
+            </div>
+          </section>
+          <div className="prod__opt-out">{last1 ? <BarOutput R={last1.R} k={last1.k} u={last1.u} rm={rm} /> : <div className="k-box k-form t-muted">Add stock lengths and parts, then press “Optimize cuts”.</div>}</div>
+        </div>
       )}
     </div>
+  );
+}
+
+/** The 2D result: the numbers, then each sheet drawn with its cuts (red, numbered) and the cut order. */
+function NestOutput({ last, unit, show }: { last: NestResult; unit: string; show: { ord: boolean; len: boolean; part: boolean } }) {
+  const { r, k, pairs } = last;
+  let pa = 0;
+  r.sheets.forEach((s) => s.placed.forEach((p) => (pa += p.w * p.h)));
+  const sa = r.sheets.reduce((a, s) => a + s.w * s.h, 0);
+  return (
+    <>
+      <div className="k-box k-form">
+        <div className="prod__stat">
+          <div><b>{r.sheets.length}</b>sheets used</div>
+          <div><b>{sa ? ((pa / sa) * 100).toFixed(1) : 0}%</b>utilization (part boxes)</div>
+          <div><b>{pairs}</b>interlocked pairs</div>
+          <div><b>{r.left.length}</b>unplaced</div>
+        </div>
+        {r.left.length > 0 && <div className="prod__warn">Some parts didn’t fit: {[...new Set(r.left.map((i) => i.p.name))].join(", ")}. Add stock or more sheets.</div>}
+      </div>
+      {r.sheets.map((s, si) => {
+        const sw = Math.max(s.w, s.h) / 400, fs = Math.max(s.w, s.h) / 40, m = fs * 2.2;
+        const halo = { stroke: "var(--color-surface)", strokeWidth: fs * 0.15, paintOrder: "stroke" } as const;
+        return (
+          <div className="k-box k-form" key={si}>
+            <h3>Sheet {si + 1} — {s.w} × {s.h} {unit} · {s.placed.length} parts</h3>
+            <svg className="prod__sheet" viewBox={`${-m} ${-m} ${s.w + m * 1.3} ${s.h + m * 1.3}`} role="img" aria-label={`Sheet ${si + 1} layout`}>
+              <g transform={`translate(0,${s.h}) scale(1,-1)`}>
+                <rect width={s.w} height={s.h} fill="#22222a" stroke="#c5c6cd" strokeWidth={sw} />
+                {s.placed.map((pl, i) => {
+                  const P = pl.it.p, c = COL[pl.it.pi % 8];
+                  const path = (polys: [number, number][][], color: string) => polys.map((poly) => "M" + poly.map(([x, y]) => `${(pl.x + (pl.r ? P.h - y : x)).toFixed(3)} ${(pl.y + (pl.r ? x : y)).toFixed(3)}`).join("L")).join("");
+                  return (
+                    <g key={i}>
+                      {P.groups ? P.groups.map((G, gi) => <path key={gi} d={path(G.polys, COL[G.pi % 8])} fill="none" stroke={COL[G.pi % 8]} strokeWidth={sw * 1.6} strokeLinejoin="round" />) : null}
+                      <rect x={pl.x} y={pl.y} width={pl.w} height={pl.h} fill={c} fillOpacity=".12" stroke={c} strokeOpacity=".4" strokeDasharray={sw * 4} strokeWidth={sw} />
+                      {P.polys.length > 0 && <path d={path(P.polys, c)} fill="none" stroke={c} strokeWidth={sw * 1.6} strokeLinejoin="round" />}
+                    </g>
+                  );
+                })}
+              </g>
+              {s.placed.map((pl, i) => {
+                const t = `${+pl.w.toFixed(2)}×${+pl.h.toFixed(2)}`, f = Math.min(fs, pl.w / (t.length * 0.58), pl.h / 1.6);
+                return show.part && f > fs * 0.3 ? <text key={i} x={pl.x + pl.w / 2} y={s.h - pl.y - pl.h / 2} fontSize={f} textAnchor="middle" dominantBaseline="middle" fill="#fff">{t}</text> : null;
+              })}
+              {s.cuts.map((c, ci) => {
+                const h = c.o === "h", x1 = h ? c.x0 : c.pos - k / 2, x2 = h ? c.x0 + c.len : x1, Y1 = h ? s.h - (c.pos - k / 2) : s.h - c.y0, Y2 = h ? Y1 : s.h - (c.y0 + c.len);
+                return (
+                  <g key={ci}>
+                    <line x1={x1} y1={Y1} x2={x2} y2={Y2} stroke="#dc2626" strokeWidth={Math.max(sw * 1.2, k)} strokeOpacity=".75" />
+                    {show.ord && (
+                      <>
+                        <circle cx={h ? x1 + fs * 0.55 : x1} cy={h ? Y1 : Y1 - fs * 0.55} r={fs * 0.5} fill="#dc2626" />
+                        <text x={h ? x1 + fs * 0.55 : x1} y={h ? Y1 : Y1 - fs * 0.55} textAnchor="middle" dominantBaseline="central" fontSize={fs * 0.6} fontWeight="700" fill="#fff">{ci + 1}</text>
+                      </>
+                    )}
+                    {show.len && c.len > fs * 3 && (h
+                      ? <text x={(x1 + x2) / 2} y={Y1 - fs * 0.35} textAnchor="middle" fontSize={fs * 0.9} fontWeight="600" fill="#eab308" {...halo}>{f3(c.len)}</text>
+                      : <text x={x1 + fs * 0.4} y={(Y1 + Y2) / 2} dominantBaseline="middle" fontSize={fs * 0.9} fontWeight="600" fill="#eab308" {...halo}>{f3(c.len)}</text>)}
+                  </g>
+                );
+              })}
+              <g stroke="#c5c6cd" strokeWidth={sw} fill="#c5c6cd" fontSize={fs}>
+                <path fill="none" d={`M0 ${-m * 0.45}H${s.w}M0 ${-m * 0.65}V${-m * 0.25}M${s.w} ${-m * 0.65}V${-m * 0.25}M${-m * 0.45} 0V${s.h}M${-m * 0.65} 0H${-m * 0.25}M${-m * 0.65} ${s.h}H${-m * 0.25}`} />
+                <text stroke="none" x={s.w / 2} y={-m * 0.6} textAnchor="middle">{s.w} {unit}</text>
+                <text stroke="none" transform={`translate(${-m * 0.6} ${s.h / 2}) rotate(-90)`} textAnchor="middle">{s.h} {unit}</text>
+              </g>
+            </svg>
+            <details open>
+              <summary className="t-muted">Cut order — {s.cuts.length} cuts (red lines numbered)</summary>
+              <ol className="t-muted">{s.cuts.map((c, i) => <li key={i}>{c.o === "h" ? "Horizontal" : "Vertical"} - {f3(c.len)} {unit}</li>)}</ol>
+            </details>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+const SEG_COLOR: Record<BarSeg["type"], string> = { p: "#ffa300", k: "#ffffff", reusable: "#69db7c", scrap: "url(#scrapHatch)" };
+
+/** The 1D result: the numbers, then each bar drawn with its parts, kerf and leftover. */
+function BarOutput({ R, k, u, rm }: { R: BarResult; k: number; u: string; rm: number }) {
+  return (
+    <>
+      <div className="k-box k-form">
+        <div className="prod__stat">
+          <div><b>{R.placed}/{R.nparts}</b>parts placed</div>
+          <div><b>{R.bars.length}</b>bars</div>
+          <div><b>{R.waste}%</b>waste (scrap)</div>
+          <div><b>{R.cuts}</b>cuts</div>
+          <div><b>{f3(R.reus)}</b>reusable {u}</div>
+        </div>
+        <div className="t-muted">Kerf {k} {u}. Leftover of {rm} {u} or more counts as reusable.</div>
+        {R.unplaced.length > 0 && <div className="prod__warn">Didn’t fit any stock: {[...new Set(R.unplaced.map((i) => `${i.n} (${i.l})`))].join(", ")}</div>}
+        <div className="prod__legend"><i style={{ background: "#ffa300" }} />Part <i style={{ background: "#fff" }} />Kerf <i style={{ background: "#69db7c" }} />Reusable <i className="prod__hatch" />Scrap</div>
+      </div>
+      {R.bars.map((b, bi) => {
+        const sx = 1000 / R.maxLen;
+        return (
+          <div className="k-box k-form" key={bi}>
+            <h3>Bar {bi + 1} · {f3(b.len)} {u}</h3>
+            <svg viewBox="-1 -1 1002 42" style={{ width: "100%", height: "auto", display: "block" }} role="img" aria-label={`Bar ${bi + 1}`}>
+              <defs><pattern id="scrapHatch" width="12" height="12" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#dc2626" /><rect width="6" height="12" fill="#000" /></pattern></defs>
+              {b.segs.map((s, i) => {
+                const x = s.x * sx, w = Math.max(s.type === "k" ? 1.5 : 1, s.w * sx);
+                return (
+                  <g key={i}>
+                    <rect x={x} y={0} width={w} height={40} fill={s.type === "p" ? s.c : SEG_COLOR[s.type]} fillOpacity={s.type === "p" ? 0.9 : s.type === "reusable" ? 0.55 : 1} />
+                    {s.type === "p" && w > 70 && (<><text x={x + w / 2} y={17} textAnchor="middle" fontSize={13} fill="#000">{s.t}</text><text x={x + w / 2} y={33} textAnchor="middle" fontSize={12} fill="#000">{f3(s.l!)}</text></>)}
+                    {s.type === "p" && w <= 70 && w > 34 && <text x={x + w / 2} y={25} textAnchor="middle" fontSize={12} fill="#000">{f3(s.l!)}</text>}
+                    {(s.type === "reusable" || s.type === "scrap") && w > 40 && <text x={x + w / 2} y={25} textAnchor="middle" fontSize={12} fill={s.type === "reusable" ? "#fff" : "#fff"} stroke={s.type === "reusable" ? "" : "#000"} strokeWidth={2.5} paintOrder="stroke">{f3(s.w)}</text>}
+                  </g>
+                );
+              })}
+              <rect x={0} y={0} width={b.len * sx} height={40} fill="none" stroke="#c5c6cd" />
+            </svg>
+            <div className="t-muted">
+              {b.items.map((it, j) => <div key={j}>{it.cut ? `Cut ${j + 1}` : `Part ${j + 1}`}: <b>{it.n}</b> → {f3(it.l)} {u} {it.cut ? `(cut at ${f3(it.at)})` : "(end of bar)"}</div>)}
+              <div>Leftover: {b.kind === "none" ? "none" : `${b.kind} ${f3(b.left)} ${u}`}</div>
+            </div>
+          </div>
+        );
+      })}
+    </>
   );
 }

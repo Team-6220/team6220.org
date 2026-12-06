@@ -478,6 +478,20 @@ test.describe("production ?demo= modes (mock build)", () => {
     expect(collected.errors).toEqual([]);
   });
 
+  test("the request form has a drop box for the STL or STEP file, and ABS plus an Other filament box", async ({ page, collected }) => {
+    await page.goto("apps/production/request?demo=lead");
+    await settle(page);
+    await expect(page.getByText("Drop the drawing or STEP file here, or click to choose")).toBeVisible();
+    await page.getByRole("radio", { name: "3D print" }).check();
+    await expect(page.getByText("Drop the STL file here, or click to choose")).toBeVisible();
+    await page.getByLabel("Filament").selectOption("Other");
+    await expect(page.getByLabel("Which filament?")).toBeVisible();
+    await expect(page.getByLabel("Filament").locator("option", { hasText: "ABS" })).toHaveCount(1);
+    await page.getByRole("radio", { name: "Shapeoko (CNC)" }).check();
+    await expect(page.getByText("Drop the STEP file here, or click to choose")).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
   test("a lead requests a Shapeoko part, and it waits in Shapeoko pending", async ({ page, collected }) => {
     await page.goto("apps/production/request?demo=lead");
     await settle(page);
@@ -527,21 +541,20 @@ test.describe("production ?demo= modes (mock build)", () => {
     expect(collected.errors).toEqual([]);
   });
 
-  test("the Cut optimizer lays out parts, in inches or millimetres, and fits tube cuts", async ({ page, collected }) => {
+  test("the Cut optimizer nests the sample parts (with interlocking) and numbers the cuts, then cuts bars", async ({ page, collected }) => {
     await page.goto("apps/production/optimizer?demo=lead");
     await settle(page);
-    await page.getByRole("textbox", { name: "Name 1" }).fill("Plate");
-    await page.getByRole("textbox", { name: "Length (in) 1" }).last().fill("10");
-    await page.getByRole("textbox", { name: "Width (in) 1" }).last().fill("6");
+    await expect(page.getByText("Add stock, import DXF parts, then press “Nest parts”.")).toBeVisible();
+    await page.getByRole("button", { name: "Load sample parts" }).click();
+    await page.getByLabel("Interlock parts (collision test)").check();
     await page.getByRole("button", { name: "Nest parts" }).click();
-    await expect(page.getByRole("heading", { name: /1 parts on 1 sheet/ })).toBeVisible();
-    await page.getByLabel("Units").selectOption("mm");
-    await expect(page.getByText("Add stock, import DXF parts, then press \"Nest parts\".")).toBeVisible();
+    await expect(page.getByText("sheets used")).toBeVisible();
+    await expect(page.getByText(/Cut order — \d+ cuts/).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Export PDF" })).toBeVisible();
     await page.getByRole("tab", { name: "1D Bars" }).click();
-    await page.getByRole("textbox", { name: /Name 1/ }).fill("Upright");
-    await page.getByRole("textbox", { name: /Length \(mm\) 1/ }).last().fill("500");
     await page.getByRole("button", { name: "Optimize cuts" }).click();
-    await expect(page.getByRole("heading", { name: /1 bar used/ })).toBeVisible();
+    await expect(page.getByText("parts placed")).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Bar 1 · 47 in/ })).toBeVisible();
     expect(collected.errors).toEqual([]);
   });
 });

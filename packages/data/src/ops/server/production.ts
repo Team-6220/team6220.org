@@ -45,6 +45,13 @@ async function addEvent(ctx: Ctx, part: Doc, event: { kind: PartEvent["kind"]; t
 /** The members of Manufacturing and the Leads, who hear when a Shapeoko part needs setting up. */
 const manufacturing = (ctx: Ctx) => notify.membersWithBadge(ctx, ["Subteam: Manufacturing", BADGES.lead]);
 
+/** A file link sent by the browser ({ name, url }), or nothing. */
+function readFile(raw: unknown): { name: string; url: string } | undefined {
+  const f = raw as Doc | undefined;
+  const url = f && typeof f.url === "string" ? f.url.trim().slice(0, 500) : "";
+  return url ? { name: text(f?.name, "file name", 200, true) || "Toolpath", url } : undefined;
+}
+
 /** Reads a request from the browser into a PartRequest, refusing anything the form could not have sent. */
 function readRequest(raw: Doc): PartRequest {
   const method = raw.method;
@@ -118,7 +125,7 @@ export async function partStep(ctx: Ctx, body: Doc) {
     if (step === "claim") change = rules.claim(part, me);
     else if (step === "pause") change = rules.pause(part, me, location);
     else if (step === "finish") change = rules.finish(part, me, location);
-    else if (step === "release") change = rules.release(part, me, text(body.notes, "setup notes", 1000, true));
+    else if (step === "release") change = rules.release(part, me, text(body.notes, "setup notes", 1000, true), readFile(body.file));
     else if (step === "requestCancel") change = rules.requestCancel(part, me);
     else if (step === "verifyCancel") change = rules.verifyCancel(part, me);
     else if (step === "printStage") change = rules.setPrintStage(part, String(body.stage) as never, me, text(body.reason, "reason", 300, true));

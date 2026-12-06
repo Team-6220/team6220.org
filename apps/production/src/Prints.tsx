@@ -20,7 +20,6 @@ export function Prints({ data }: { data: ProductionData }) {
   const stage = (part: Part, next: PrintStage, reason = "") => data.run(async () => void (await production.step(part, { step: "printStage", stage: next, reason })));
 
   const columns: Column<Part>[] = [
-    { key: "order", label: "Order", width: "60px", value: (p) => p.print!.order, render: (p) => p.print!.order },
     { key: "partName", label: "Part", width: "minmax(0, 2fr)", menu: ["text"], render: (p) => <a href={partHref(p)}>{p.partName}{p.quantity > 1 ? ` × ${p.quantity}` : ""}</a> },
     { key: "filament", label: "Filament", width: "minmax(0, 1.2fr)", menu: ["text", "group"], value: (p) => p.print!.filament, render: (p) => <EditCell value={p.print!.filament} disabled={!canEdit} onSave={(v) => savePrint(p, { filament: v })} /> },
     { key: "printer", label: "Printer", width: "minmax(0, 1.2fr)", menu: ["text", "group"], value: (p) => p.print!.printer, render: (p) => <EditCell value={p.print!.printer} disabled={!canEdit} onSave={(v) => savePrint(p, { printer: v })} /> },

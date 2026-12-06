@@ -64,7 +64,7 @@ function partStep(request: ApiRequest, actor: MockActor, db: MockDb) {
     if (step === "claim") return rules.claim(part, me);
     if (step === "pause") return rules.pause(part, me, location);
     if (step === "finish") return rules.finish(part, me, location);
-    if (step === "release") return rules.release(part, me, String(request.notes ?? ""));
+    if (step === "release") return rules.release(part, me, String(request.notes ?? ""), (request.file as { name: string; url: string } | undefined)?.url ? (request.file as { name: string; url: string }) : undefined);
     if (step === "requestCancel") return rules.requestCancel(part, me);
     if (step === "verifyCancel") return rules.verifyCancel(part, me);
     if (step === "printStage") return rules.setPrintStage(part, String(request.stage) as never, me, String(request.reason ?? ""));
@@ -215,7 +215,7 @@ seedMock((db) => {
   };
 
   keep(add({ partName: "Elevator upright", quantity: 2, priority: "urgent", dueDate: soon(2), details: "Deburr the ends." }));
-  const hex = keep(rules.claim(add({ partName: '1.484" hex shaft', material: "Hex shaft", thickness: "1/2 in hex", length: 1.484, width: 0, accuracy: "±0.005 in" }), member), member);
+  const hex = keep(rules.claim(add({ partName: '1.484" hex shaft', material: "Hex shaft", thickness: "1/2 in hex", length: 1.484, width: 0, accuracy: "±1/32 in" }), member), member);
   keep(rules.finish(hex, member, "Shop → Red cart"), member);
   keep(rules.claim(add({ partName: "Cross tube", length: 21, priority: "low" }), member), member);
   keep(add({ partName: "Spacer", material: "PETG", thickness: "", length: 1, width: 1, quantity: 6, method: "print", subassembly: "Elevator", print: { printer: "Prusa MK4", filament: "PETG black", estMinutes: 60, estGrams: 22 } }));

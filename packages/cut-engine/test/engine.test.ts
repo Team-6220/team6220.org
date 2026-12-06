@@ -99,3 +99,41 @@ describe("DXF size", () => {
     expect(dxfSize("0\nEOF")).toBeNull();
   });
 });
+
+describe("the design's optimizer, ported", () => {
+  it("nests rectangles on a sheet with every cut numbered, and reports what did not fit", async () => {
+    const { nestSheets, rectPart } = await import("../src/index");
+    const result = nestSheets([rectPart(24, 11, 3), rectPart(18, 14, 4)], [{ w: 48, h: 36, q: 2 }], { kerf: 0.125, rotate: true, interlock: false })!;
+    expect(result.r.left).toHaveLength(0);
+    expect(result.r.sheets.length).toBeGreaterThanOrEqual(1);
+    expect(result.r.sheets.reduce((n, s) => n + s.placed.length, 0)).toBe(7);
+    expect(result.r.sheets[0].cuts.length).toBeGreaterThan(0);
+    // Nothing is larger than its sheet.
+    for (const s of result.r.sheets) for (const p of s.placed) expect(p.x + p.w).toBeLessThanOrEqual(s.w + 1e-6);
+    const tooBig = nestSheets([rectPart(60, 60, 1)], [{ w: 48, h: 36, q: 1 }], { kerf: 0.125, rotate: true, interlock: false })!;
+    expect(tooBig.r.left).toHaveLength(1);
+  });
+
+  it("packs an L next to another L when interlocking is on, and uses no more sheet than without", async () => {
+    const { nestSheets, partFromPolys, parseDXF } = await import("../src/index");
+    const L = [[0, 0], [16, 0], [16, 6], [6, 6], [6, 14], [0, 14], [0, 0]] as [number, number][];
+    const part = () => ({ ...partFromPolys("L", [L], 1)!, q: 4 });
+    const plain = nestSheets([part()], [{ w: 48, h: 24, q: 3 }], { kerf: 0.125, rotate: true, interlock: false })!;
+    const locked = nestSheets([part()], [{ w: 48, h: 24, q: 3 }], { kerf: 0.125, rotate: true, interlock: true })!;
+    expect(locked.r.left).toHaveLength(0);
+    expect(locked.r.area).toBeLessThanOrEqual(plain.r.area);
+    const dxf = ["0", "SECTION", "2", "ENTITIES", "0", "CIRCLE", "10", "5", "20", "5", "40", "5", "0", "ENDSEC", "0", "EOF"].join("\n");
+    expect(parseDXF(dxf)[0].length).toBeGreaterThan(30);
+  });
+
+  it("cuts bars longest first and calls a long enough leftover reusable", async () => {
+    const { optimizeBars } = await import("../src/index");
+    const r = optimizeBars([{ n: "Part 1", l: 24, q: 4 }, { n: "Part 2", l: 36, q: 2 }], [{ l: 47, q: 0 }], 0.125, 12)!;
+    expect(r.placed).toBe(6);
+    expect(r.unplaced).toHaveLength(0);
+    expect(r.bars.length).toBe(6); // 24 + 24 does not fit in 47, so each 24 has a bar; so does each 36
+    expect(r.bars.every((b) => b.segs.length > 0)).toBe(true);
+    expect(optimizeBars([{ n: "Long", l: 100, q: 1 }], [{ l: 47, q: 1 }], 0.125, 12)!.unplaced).toHaveLength(1);
+    expect(optimizeBars([], [{ l: 47, q: 1 }], 0, 0)).toBeNull();
+  });
+});
