@@ -203,7 +203,7 @@ describe("Production demo data", () => {
 });
 
 describe("part files in Drive (ops-api)", () => {
-  it("keeps an uploaded STL in the Production files folder and hands it back only for the part it belongs to", async () => {
+  it("keeps an uploaded STL in the Production folder and hands it back only for the part it belongs to", async () => {
     const b = realBackend();
     expect((await b.send("mentor", "uploadPartFile", { name: "a.stl", data: "AAAA" })).ok).toBe(false);
     expect((await b.send("member", "uploadPartFile", { name: "notes.exe", data: "AAAA" })).message).toMatch(/STL, STEP/);

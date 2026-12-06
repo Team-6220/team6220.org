@@ -247,7 +247,7 @@ export async function clearCutPlan(ctx: Ctx, body: Doc) {
 }
 
 // ----- files (STL for prints, STEP for the Shapeoko, toolpaths, drawings) -----
-// They live in the team's Google Drive, in a "Production files" folder inside the Business Files helper's folder. The
+// They live in the team's Google Drive, in their own Production folder (PRODUCTION_FOLDER_ID in the helper's Script Properties). The
 // website never keeps them: the browser sends one here, the Drive helper stores it, and the part keeps its ID
 // ("drive:<id>"). Opening one comes back through getPartFile, so nothing in Drive needs to be public.
 
@@ -263,7 +263,7 @@ export async function uploadPartFile(ctx: Ctx, body: Doc) {
   if (!data || size > MAX_FILE_BYTES) throw apiError("bad-request", "Pick a file up to 25 MB.");
   const name = String(body.name ?? "file").replace(/[^\w .()-]/g, "_").slice(0, 100);
   if (!FILE_TYPES.test(name)) throw apiError("bad-request", "Pick an STL, STEP, DXF, PDF, toolpath or picture file.");
-  const stored = await drive(ctx, { action: "put", folder: "Production files", season: "Production", student: ctx.actor.name, name, mime: String(body.mime ?? "application/octet-stream"), data });
+  const stored = await drive(ctx, { action: "put", area: "production", student: ctx.actor.name, name, mime: String(body.mime ?? "application/octet-stream"), data });
   return { file: { name, url: `drive:${String(stored.id)}` } };
 }
 
