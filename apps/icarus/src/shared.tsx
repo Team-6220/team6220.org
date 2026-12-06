@@ -51,6 +51,19 @@ export interface IcarusScreenData {
   canMove: (task: Pick<Task, "ownerIds" | "createdBy">) => boolean;
 }
 
+/** True on a phone (700px or narrower). A phone only looks at the Gantt chart and the Kanban board; changes are made on the task's page. */
+export function usePhone(): boolean {
+  const query = "(max-width: 700px)";
+  const [phone, setPhone] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const change = () => setPhone(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+  return phone;
+}
+
 const PREVIEW_KEY = "team6220.icarus.preview";
 const remembered = () => {
   try { return localStorage.getItem(PREVIEW_KEY) ?? ""; } catch { return ""; }

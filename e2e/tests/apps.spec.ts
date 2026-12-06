@@ -692,12 +692,26 @@ test.describe("icarus ?demo= modes (mock build)", () => {
     await expect(page.getByLabel("Show people")).toHaveCount(0);
     // only the number is shown, and a subteam's name is let out across the chart columns
     await expect(page.locator(".gr .glw a").first()).toHaveText(/^t[\d.]+$/);
+    await expect(page.locator(".gr.gsub .glw i").first()).toBeVisible(); // the design's line to a subtask
     await expect(page.locator(".gnt .glw", { hasText: /^General$/i }).first()).toHaveCSS("overflow", "visible");
     // a bar doesn't take over touch scrolling, and tapping it opens the task (where it is edited)
     const bar = page.locator("[data-k=t]").first();
     await expect(bar).toHaveCSS("touch-action", "auto");
     await bar.dispatchEvent("click");
     await expect(page).toHaveURL(/apps\/icarus\/task/);
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("on a phone the Kanban board only looks: no dragging cards, no quick done button", async ({ page, collected }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("apps/icarus/board?demo=lead");
+    await settle(page);
+    await expect(page.locator(".ica-card").first()).toBeVisible();
+    await expect(page.locator(".ica-card[draggable=true]")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Mark as done" })).toHaveCount(0);
+    await page.setViewportSize({ width: 1400, height: 900 }); // a wide screen can still drag and mark done
+    await expect(page.locator(".ica-card[draggable=true]").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Mark as done" }).first()).toBeVisible();
     expect(collected.errors).toEqual([]);
   });
 

@@ -4,7 +4,7 @@ import { useState, type DragEvent } from "react";
 import { icarus, type Task, type TaskStatus } from "@team6220/data";
 import { Chips, PageHeader, Screen } from "@team6220/ui";
 import { NewMenu } from "./Menu";
-import { Message, shortDate, taskHref, type IcarusScreenData } from "./shared";
+import { Message, shortDate, taskHref, usePhone, type IcarusScreenData } from "./shared";
 
 type Columns = "status" | "subteam" | "people" | "label";
 type Scope = "all" | "subteam" | "mine";
@@ -31,6 +31,8 @@ const UNASSIGNED = "Unassigned";
 
 export function Board({ data }: { data: IcarusScreenData }) {
   const { me, tasks, projects, people, subteams, today } = data;
+  // A phone only looks: no dragging cards and no quick "done" button. Changes are made on the task's page.
+  const phone = usePhone();
   const [mode, setMode] = useState<Columns>("status");
   const [projectId, setProjectId] = useState("");
   const [scope, setScope] = useState<Scope>("all");
@@ -86,7 +88,7 @@ export function Board({ data }: { data: IcarusScreenData }) {
                 <div
                   key={t._id}
                   className="ica-card"
-                  draggable={data.canMove(t)}
+                  draggable={!phone && data.canMove(t)}
                   onDragStart={() => setDragging({ id: t._id, from: column.id })}
                   onDragEnd={() => setDragging(null)}
                 >
@@ -97,7 +99,7 @@ export function Board({ data }: { data: IcarusScreenData }) {
                       <span>{shortDate(t.dueDate)}{t.dueDate && t.dueDate < today && t.status !== "done" && t.status !== "cancelled" ? " · late" : ""}</span>
                     </span>
                   </a>
-                  {data.canMove(t) && t.status !== "done" && t.status !== "cancelled" && (
+                  {!phone && data.canMove(t) && t.status !== "done" && t.status !== "cancelled" && (
                     <button type="button" className="ica-card-done" title="Mark as done" aria-label="Mark as done" onClick={() => void markDone(t)}>
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
                     </button>
