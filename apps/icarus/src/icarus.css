@@ -650,161 +650,21 @@
   gap: 8px;
 }
 .ica-sync {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #ffa300;
-  flex: none;
-}
-.ica-sync--ok {
-  background: #3ecf6e;
-}
-.ica-need {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.ica-need label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-}
-.ica-need input {
-  accent-color: #ffa300;
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-.ica-received {
-  text-decoration: line-through;
-  color: var(--color-muted);
-}
-.ica-short {
-  margin-left: 24px;
-  font-size: 12px;
-  color: var(--color-warn);
-}
-@media (max-width: 900px) {
-  .ica-split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* ----- projects ----- */
-.ica-pad {
-  padding: 16px;
-}
-.ica-colour {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-}
-.ica-swatches {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.ica-swatches label {
-  cursor: pointer;
-  position: relative;
-}
-.ica-swatches input[type="radio"] {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.ica-swatch {
-  display: block;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: 2px solid var(--color-surface);
-  box-shadow: 0 0 0 1px var(--color-border);
-}
-.ica-swatches input:checked + .ica-swatch {
-  box-shadow: 0 0 0 2px #fff;
-}
-.ica-swatches input:focus-visible + .ica-swatch {
-  outline: 2px solid var(--color-gold);
-  outline-offset: 3px;
-}
-.ica-custom {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 400;
-  font-size: 13px;
-}
-.ica-custom input {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 2px solid var(--color-border);
-  border-radius: 50%;
-  background: none;
-  cursor: pointer;
-}
-
-/* ----- people ----- */
-.ica-people-form {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px 20px;
-  align-items: start;
-}
-.ica-people-edit {
-  padding-top: 10px;
-}
-@media (max-width: 760px) {
-  .ica-people-form {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* ----- plan the season ----- */
-.ica-plan {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.6fr);
-}
-.ica-inline-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.ica-year {
-  width: 90px;
-}
-.ica-preview {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 13px;
-  max-height: 260px;
-  overflow: auto;
-}
-.ica-preview-sub {
-  margin-left: 14px;
-  list-style: circle;
-}
-@media (max-width: 900px) {
-  .ica-plan {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* ----- the saving dot (as in BOM) ----- */
-.ica-sync {
-  position: sticky;
-  top: 0;
+  /* Fixed in the top right corner so it never takes part in the page's layout (it was being squeezed to a few pixels). */
+  position: fixed;
+  top: calc(var(--frame-top, 0px) + 8px);
+  right: calc(var(--frame-right, 0px) + 16px);
   z-index: 30;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 8px;
-  padding: 6px 16px 0;
+  width: max-content;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
   font-size: 12px;
+  white-space: nowrap;
   color: var(--color-muted);
   pointer-events: none;
 }
@@ -812,6 +672,7 @@
   pointer-events: auto;
 }
 .ica-sync-dot {
+  flex: none;
   width: 9px;
   height: 9px;
   border-radius: 50%;
