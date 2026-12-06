@@ -157,7 +157,7 @@ test.describe("business 1-2-3-100 ?demo= modes", () => {
     await expect(page.getByText("Your choice")).toBeVisible();
     await page.getByRole("link", { name: "Continue my sponsor pitches" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Sponsor pitches" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open in Gmail" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send follow-up 1 with the packet" })).toBeVisible();
     await expect(page.getByText("Did they reply?")).toBeVisible();
     expect(collected.errors).toEqual([]);
   });

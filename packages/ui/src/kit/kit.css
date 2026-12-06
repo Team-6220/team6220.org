@@ -112,7 +112,8 @@
 .k-hmenu > summary.is-sorted { color: var(--color-gold); }
 .k-hmenu-arrow { font-size: 9px; }
 .k-menu { position: absolute; left: -8px; top: calc(100% + 6px); z-index: 20; min-width: 190px; padding: 4px 0; border: 1px solid var(--color-gold); border-radius: 6px; background: var(--color-surface); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--color-ink); }
-.k-menu button, .k-menu label { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.k-menu--right { left: auto; right: -8px; }
+.k-menu button, .k-menu label { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; }
 .k-menu button:hover, .k-menu label:hover { background: color-mix(in srgb, var(--color-border) 30%, var(--color-surface)); }
 .k-menu button.is-on { color: var(--color-gold); }
 .k-menu label { border-top: 1px solid var(--color-border); }

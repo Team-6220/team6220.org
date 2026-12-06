@@ -36,7 +36,7 @@ export function Restaurant({ me }: { me: Me }) {
   return (
     <Screen>
       <PageHeader title="Restaurant day" sub="Set up one restaurant fundraiser day with a partner. Step 1 is getting approval. Step 2 is getting it fully set up." back={{ label: "My 1-2-3-100", href: businessHref("my") }} actions={<OutLink href={my.settings.restaurantListUrl}>Open the live restaurant list</OutLink>} />
-      <Meter big={`${my.restaurantUsed} of ${my.settings.restaurantLimit}`} label="restaurant days used this year" value={my.restaurantUsed} max={my.settings.restaurantLimit} right={`${Math.max(0, my.settings.restaurantLimit - my.restaurantUsed)} left`} note={`Once all ${my.settings.restaurantLimit} are taken, no one can set up another restaurant day. Leads can change the limit in the 1-2-3-100 settings. When it is full, this page says so and step 1 is closed.`} />
+      <Meter big={`${my.restaurantUsed} of ${my.settings.restaurantLimit}`} label="restaurant days used this year" value={my.restaurantUsed} max={my.settings.restaurantLimit} right={`${Math.max(0, my.settings.restaurantLimit - my.restaurantUsed)} left`} />
       <ErrorNote message={error} />
       {ops && (
         <div className="biz-row">

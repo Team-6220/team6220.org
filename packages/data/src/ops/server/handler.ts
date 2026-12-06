@@ -134,6 +134,7 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   bizFile: { who: "team", run: fundraising.bizFile },
   bizPitchSent: { who: "team", run: fundraising.bizPitchSent },
   bizPitchReply: { who: "team", run: fundraising.bizPitchReply },
+  bizPitchSend: { who: "team", run: fundraising.bizPitchSend },
   bizFollowUpSent: { who: "team", run: fundraising.bizFollowUpSent },
   bizMerchAdd: { who: "team", run: fundraising.bizMerchAdd },
   bizMerchRemove: { who: "team", run: fundraising.bizMerchRemove },

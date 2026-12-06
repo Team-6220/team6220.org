@@ -280,6 +280,22 @@ mockActions({
       return { item: db.save<Pitch>(COLLECTION_PITCHES, { ...p, reply: request.reply, touchedAt: new Date().toISOString() }) };
     },
   },
+  bizPitchSend: {
+    who: "team",
+    run: (request, actor, db) => {
+      const p = ownRow(db, "pitch", request.id, actor.id) as unknown as Pitch;
+      if (!isApproved(p.plan)) throw new OpsError("bad-request", "Wait for Operations to approve your plan.");
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.contactEmail)) throw new OpsError("bad-request", "Type the contact's email first.");
+      if (!q(db, COLLECTION_PACKETS).length) throw new OpsError("bad-request", "There is no sponsorship packet yet. Ask Operations to upload it on the Sponsorship packet screen.");
+      const followUp = Math.floor(Number(request.followUp ?? 0));
+      if (followUp) return { item: db.save<Pitch>(COLLECTION_PITCHES, { ...p, followUps: p.followUps.map((f) => (f.n === followUp ? { ...f, sentOn: today() } : f)) }) };
+      if (p.sentOn) throw new OpsError("bad-request", "The first email was already sent.");
+      const sentOn = today();
+      const saved = db.save<Pitch>(COLLECTION_PITCHES, { ...p, sentOn, sentBy: "email", followUps: followUpsFor(sentOn, settingsOf(db).followUps), reply: "none", touchedAt: new Date().toISOString() });
+      syncSponsor(db, p, actor.name, { status: "2. Pending" });
+      return { item: saved };
+    },
+  },
   bizFollowUpSent: {
     who: "team",
     run: (request, actor, db) => {

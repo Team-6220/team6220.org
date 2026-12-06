@@ -8,7 +8,6 @@ import { ErrorNote, Step, shortDate, stateOf, useAct, useMy } from "./student";
 
 const REPLY_BUTTONS: [business.Pitch["reply"], string][] = [["none", "No reply yet"], ["replied", "They replied"], ["yes", "They said yes"], ["no", "They said no"], ["money", "We received it: money"], ["inkind", "We received it: in-kind"]];
 const RESULT_STATUS: [string, string][] = [["pending", "Pending (waiting for a reply)"], ["discussing", "Discussing"], ["accepted", "Accepted"], ["declined", "Declined"], ["money", "Received money"], ["inkind", "Received in-kind"]];
-const PILLARS = ["Student-led", "You get out what you put in", "Continuity", "Self-teaching", "Best idea wins", "Innovation"];
 const METHODS: [business.Pitch["method"], string, string][] = [["email", "Email", "mail"], ["person", "In person", "me"], ["phone", "Phone call", "bell"]];
 
 export function Pitches({ me }: { me: Me }) {
@@ -85,8 +84,7 @@ export function Pitches({ me }: { me: Me }) {
         <Field label="Why this company fits us">
           <textarea className="k-input" rows={5} value={form.why} onChange={set("why")} disabled={!planOpen} />
         </Field>
-        <p className="biz-words"><b className={words >= minWords ? "is-ok" : ""}>{words} words</b> of at least {minWords} needed (leads can change this in the settings). Ideas: how local they are, which of our pillars they share, what we love about their work.</p>
-        <div className="k-chips">{PILLARS.map((p) => <span key={p} className="k-chip">{p}</span>)}</div>
+        <p className="biz-words"><b className={words >= minWords ? "is-ok" : ""}>{words} words</b> of at least {minWords} needed (leads can change this in the settings). Ideas: how local they are, which of our <a className="k-link" href="/about#pillars" target="_blank" rel="noreferrer">pillars</a> they share, what we love about their work.</p>
         {planOpen && <div><Btn kind="primary" disabled={busy} onClick={() => void act(async () => { const p = await save(); await business.itemSend("pitch", p._id, "plan"); })}>{ops ? "Save and move to step 2" : "Send plan to Operations"}</Btn></div>}
       </Step>
 
@@ -108,13 +106,25 @@ export function Pitches({ me }: { me: Me }) {
               <Field label="Template"><select className="k-input" value={template} onChange={(e) => setTemplate(e.target.value)}>{mail.templates.map((t) => <option key={t._id}>{t.name}</option>)}</select></Field>
               <Field label="Your name" hint="Filled in from your account"><input className="k-input" value={me.name} readOnly /></Field>
               <Field label="Your subteam" hint="Filled in from your account"><input className="k-input" value={me.subteams[0] ?? ""} readOnly /></Field>
-              <p className="k-hint"><b>From:</b> business@team6220.org<br /><b>Copied automatically:</b> a mentor, the lead mentor and operations@team6220.org</p>
-              <div className="biz-row">
-                <a className="k-btn k-btn--primary" href={gmail} target="_blank" rel="noreferrer">Open in Gmail</a>
-                <Btn onClick={copyRich}>Copy with formatting</Btn>
-                <a className="k-btn k-btn--quiet" href={mailto}>Other email app</a>
-              </div>
-              <p className="k-hint">Sign in to Gmail as business@team6220.org. The Gmail button writes plain text. Use Copy with formatting to keep the bold and links, then paste into the message. Gmail cannot attach a file for you: <a className="k-link" href="/api/sponsorship-packet.pdf" download>download the sponsorship packet</a>, then attach it to the message.</p>
+              <p className="k-hint"><b>From:</b> business@team6220.org<br /><b>Copied automatically:</b> {mail.cc || "nobody yet"}{me.roles.lead && <> · <a className="k-link" href={businessHref("settings")}>change who is copied</a></>}</p>
+              {!sentOn ? (
+                <div className="biz-row">
+                  <Btn kind="primary" disabled={busy} onClick={() => void act(() => business.pitchSend(pitch!._id))}>{busy ? "Sending…" : "Send it with the packet attached"}</Btn>
+                  {busy && <span className="k-hint biz-working" role="status"><span className="biz-spin" aria-hidden="true" /> Sending. This can take up to a minute.</span>}
+                </div>
+              ) : <p className="k-hint">Already sent.</p>}
+              <p className="k-hint">The app sends it from business@team6220.org with the sponsorship packet attached, and marks it sent for you. Replies go to operations@team6220.org.</p>
+              <details className="biz-fold">
+                <summary>Send it yourself instead (no packet is attached)</summary>
+                <div className="biz-fold-body">
+                  <div className="biz-row">
+                    <a className="k-btn k-btn--quiet" href={gmail} target="_blank" rel="noreferrer">Open in Gmail</a>
+                    <Btn onClick={copyRich}>Copy with formatting</Btn>
+                    <a className="k-btn k-btn--quiet" href={mailto}>Other email app</a>
+                  </div>
+                  <p className="k-hint">Sign in to Gmail as business@team6220.org, attach the sponsorship packet yourself, then use "I sent it" below.</p>
+                </div>
+              </details>
             </div>
             <div className="k-box biz-preview"><strong>{subject}</strong>{filled.split("\n\n").map((p, i) => <p key={i}>{p}</p>)}</div>
           </div>
@@ -132,8 +142,8 @@ export function Pitches({ me }: { me: Me }) {
           <div className="k-box biz-timeline">
             <div><strong>First email</strong><span>{sentOn ? `Sent ${shortDate(pitch!.sentOn)} from business@team6220.org` : "Not sent yet"}</span><Pill tone={sentOn ? "ok" : "calm"}>{sentOn ? "Done" : "Not yet"}</Pill></div>
             {pitch!.followUps.map((f) => (
-              <div key={f.n}><strong>Follow-up {f.n}</strong><span>Due {shortDate(f.dueOn)}. Use the Follow-up {f.n} template. Skip it if they replied.</span>
-                {f.sentOn ? <Pill tone="ok">Done</Pill> : pitch!.reply !== "none" ? <Pill tone="calm">Not needed</Pill> : <><Pill tone={f.dueOn <= calendar.today() ? "warn" : "calm"}>{f.dueOn <= calendar.today() ? "Due now" : "Not yet"}</Pill><Btn small onClick={() => void act(() => business.followUpSent(pitch!._id, f.n))}>I sent it</Btn></>}
+              <div key={f.n}><strong>Follow-up {f.n}</strong><span>Due {shortDate(f.dueOn)}. The app sends it with the packet attached. Skip it if they replied.</span>
+                {f.sentOn ? <Pill tone="ok">Done</Pill> : pitch!.reply !== "none" ? <Pill tone="calm">Not needed</Pill> : <><Pill tone={f.dueOn <= calendar.today() ? "warn" : "calm"}>{f.dueOn <= calendar.today() ? "Due now" : "Not yet"}</Pill><Btn small kind="primary" disabled={busy} onClick={() => void act(() => business.pitchSend(pitch!._id, f.n))}>{busy ? "Sending…" : `Send follow-up ${f.n} with the packet`}</Btn><Btn small disabled={busy} onClick={() => void act(() => business.followUpSent(pitch!._id, f.n))}>I sent it myself</Btn></>}
               </div>
             ))}
           </div>

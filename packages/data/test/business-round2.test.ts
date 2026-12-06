@@ -99,3 +99,33 @@ describe("Operations approving their own work", () => {
     expect(s.rows("ops_notifications").filter((n) => n.kind === "biz.waiting")).toHaveLength(0);
   });
 });
+
+describe("sending a pitch from the app", () => {
+  it("attaches the newest sponsorship packet, copies the people in the settings, marks it sent, and needs a packet and an email address", async () => {
+    const s = team();
+    const lead = "tok-lead-0123456789abcdef";
+    void lead;
+    await s.post({ action: "bizPick", token: ada, option: "sponsor" });
+    const id = (await s.post({ action: "bizItemSave", token: ada, kind: "pitch", slot: 1, fields: { company: "Discovery Cube", kind: "Local (school, city)", contactName: "", contactEmail: "a@example.com", method: "email", why: WORDS } })).item._id;
+    await s.post({ action: "bizItemSend", token: ada, kind: "pitch", id, step: "plan" });
+    await s.post({ action: "bizDecide", token: ops, kind: "pitch", id, step: "plan", decision: "approve" });
+    expect((await s.post({ action: "bizPitchSend", token: ada, id })).message).toContain("no sponsorship packet");
+    await s.post({ action: "bizPacketUpload", token: ops, name: "Packet.pdf", mime: "application/pdf", data: Buffer.from("%PDF-1.4").toString("base64") });
+    s.rows("biz_settings").push({ _id: "set", season: "2026–27", pitchCc: "one@example.com, two@example.com" });
+    const sent = await s.post({ action: "bizPitchSend", token: ada, id });
+    expect(sent.error).toBeUndefined();
+    expect(sent.item.sentOn).toBe("2026-11-22");
+    expect(sent.item.followUps).toHaveLength(2);
+    expect(s.mail.sent).toHaveLength(1);
+    expect(s.mail.sent[0].to).toBe("a@example.com");
+    expect(s.mail.sent[0].cc).toBe("one@example.com, two@example.com");
+    expect(s.mail.sent[0].attachmentIds).toHaveLength(1);
+    expect(s.mail.sent[0].replyTo).toBe("operations@team6220.org");
+    expect(s.mail.sent[0].subject).toBe("Local Sponsorship Invitation - Los Al Robotics Team");
+    expect(s.mail.sent[0].text).toContain("Dear friend of the team,");
+    expect(s.rows("biz_sponsors").find((r) => r.company === "Discovery Cube")?.status).toBe("2. Pending");
+    expect((await s.post({ action: "bizPitchSend", token: ada, id })).message).toContain("already sent");
+    const again = await s.post({ action: "bizPitchSend", token: ada, id, followUp: 1 });
+    expect(again.item.followUps.find((f: { n: number }) => f.n === 1).sentOn).toBe("2026-11-22");
+  });
+});

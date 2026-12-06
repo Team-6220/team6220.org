@@ -67,6 +67,8 @@ export const itemSave = async <K extends ItemKind>(kind: K, fields: Record<strin
 export const itemSend = async <K extends ItemKind>(kind: K, id: string, step: "plan" | "result" | "setup"): Promise<ItemOf<K>> => (await callOps<{ item: ItemOf<K> }>("bizItemSend", { kind, id, step })).item;
 export const pitchSent = async (id: string, sentOn: string, sentBy: string) => (await callOps<{ item: Pitch }>("bizPitchSent", { id, sentOn, sentBy })).item;
 export const pitchReply = async (id: string, reply: string) => (await callOps<{ item: Pitch }>("bizPitchReply", { id, reply })).item;
+/** Sends the pitch email (or a follow-up) from business@ with the sponsorship packet attached. */
+export const pitchSend = async (id: string, followUp = 0) => (await callOps<{ item: Pitch }>("bizPitchSend", { id, followUp })).item;
 export const followUpSent = async (id: string, n: number) => (await callOps<{ item: Pitch }>("bizFollowUpSent", { id, n })).item;
 export const merchAdd = async (sale: { item: string; quantity: number; price: number; boughtBy: string; payment?: string }) => (await callOps<{ sale: MerchSale }>("bizMerchAdd", { sale })).sale;
 export const merchRemove = (id: string) => callOps("bizMerchRemove", { id });

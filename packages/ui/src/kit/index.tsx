@@ -275,7 +275,7 @@ export function DataTable<R>({ columns, rows, rowKey, sort: initialSort, onRowCl
   const header = (
     <div className="k-thead" style={{ gridTemplateColumns: grid }}>
       {onReorder && <><span /><span title="Priority: 1 is first">Order</span></>}
-      {columns.map((c) => <span key={c.key} className={c.divider ? "k-th--divider" : undefined}><HeaderCell col={c} sort={onReorder ? null : sort} setSort={setSort} groupBy={groupBy} setGroupBy={setGroupBy} /></span>)}
+      {columns.map((c, n) => <span key={c.key} className={c.divider ? "k-th--divider" : undefined}><HeaderCell right={n >= columns.length - 2} col={c} sort={onReorder ? null : sort} setSort={setSort} groupBy={groupBy} setGroupBy={setGroupBy} /></span>)}
       {hasActions && <span />}
     </div>
   );
@@ -370,7 +370,7 @@ function MoveButtons({ onUp, onDown }: { onUp: () => void; onDown: () => void })
   );
 }
 
-function HeaderCell<R>({ col, sort, setSort, groupBy, setGroupBy }: { col: Column<R>; sort: { key: string; dir: "asc" | "desc" } | null; setSort: (s: { key: string; dir: "asc" | "desc" } | null) => void; groupBy: string | null; setGroupBy: (g: string | null) => void }) {
+function HeaderCell<R>({ col, right, sort, setSort, groupBy, setGroupBy }: { col: Column<R>; /** The menu of a column near the right edge opens toward the left, so it stays inside the page. */ right?: boolean; sort: { key: string; dir: "asc" | "desc" } | null; setSort: (s: { key: string; dir: "asc" | "desc" } | null) => void; groupBy: string | null; setGroupBy: (g: string | null) => void }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const kinds = col.menu ?? [];
   if (!kinds.length) return <span>{col.label}</span>;
@@ -383,7 +383,7 @@ function HeaderCell<R>({ col, sort, setSort, groupBy, setGroupBy }: { col: Colum
   return (
     <details className="k-hmenu" ref={ref}>
       <summary className={on ? "is-sorted" : ""}>{col.label} <span className="k-hmenu-arrow">{on ? (sort!.dir === "asc" ? "▲" : "▼") : "▾"}</span></summary>
-      <div className="k-menu" role="menu">
+      <div className={`k-menu${right ? " k-menu--right" : ""}`} role="menu">
         {names.map(([label, dir]) => (
           <button key={label} type="button" role="menuitem" className={on && sort!.dir === dir ? "is-on" : ""} onClick={() => pick(dir)}>{label}{on && sort!.dir === dir ? " ✓" : ""}</button>
         ))}
