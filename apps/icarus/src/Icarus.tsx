@@ -3,7 +3,7 @@
 // (/apps/icarus/<screen>) and its own entry in the app's menu (packages/assets/data/apps.json).
 import { useEffect, useState, type ReactNode } from "react";
 import { auth, ops, type Me } from "@team6220/data";
-import { Btn, Note, PageHeader, Screen as Page } from "@team6220/ui";
+import { Btn, Note, PageHeader, Screen as Page, frame } from "@team6220/ui";
 import { Board } from "./Board";
 import { Gantt } from "./Gantt";
 import { Log } from "./Log";
@@ -52,6 +52,11 @@ export default function Icarus({ screen = "gantt" }: { screen?: Screen }) {
 
 function Loaded({ me, subteams, screen }: { me: Me; subteams: string[]; screen: Screen }) {
   const data = useIcarus(me, subteams);
+  // The menu's Tasks item shows how many open tasks are yours in this season.
+  const mine = data ? data.tasks.filter((t) => t.ownerIds.includes(me.id) && t.status !== "done" && t.status !== "cancelled").length : 0;
+  useEffect(() => {
+    frame().setCount?.("all", mine || null);
+  }, [mine]);
   if (!data) return <Page><p className="k-hint" role="status">Loading…</p></Page>;
   const notice = ops.demoNotice();
   return <>{notice && <div className="ica__demo"><Note tone="blue">{notice}</Note></div>}{pageFor(screen, data)}</>;

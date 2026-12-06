@@ -592,11 +592,20 @@ test.describe("icarus ?demo= modes (mock build)", () => {
     const menu = page.locator("#tf-panel, .tf-panel, nav").filter({ hasText: "Plan the season" }).first();
     await expect(menu.getByRole("link", { name: "Gantt chart" })).toHaveClass(/is-on/);
     for (const [name, heading, path] of [["Kanban board", "Kanban board", "/board"], ["Tasks", "Tasks", "/all"], ["Log", "Log", "/log"], ["Projects", "Projects", "/projects"], ["People", "People", "/people"], ["Plan the season", "Plan the season", "/plan"]]) {
-      await menu.getByRole("link", { name, exact: true }).click();
+      // Tasks carries a count ("Tasks 8"), so match the start of the name.
+      await menu.getByRole("link", { name: new RegExp(`^${name}( \\d+)?$`) }).click();
       await expect(page).toHaveURL(new RegExp(`/apps/icarus${path}/?(\\?|$)`));
       await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
       await expect(page.locator(".tf-item.is-on", { hasText: name })).toBeVisible();
     }
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("the Tasks menu item shows how many open tasks are yours", async ({ page, collected }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("apps/icarus?demo=lead");
+    await settle(page);
+    await expect(page.locator(".tf-item", { hasText: "Tasks" }).locator(".tf-count, [class*=count]").first()).toHaveText(/^\d+$/);
     expect(collected.errors).toEqual([]);
   });
 
