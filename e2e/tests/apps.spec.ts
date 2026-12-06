@@ -463,6 +463,21 @@ test.describe("bom ?demo= modes (mock build)", () => {
 });
 
 test.describe("production ?demo= modes (mock build)", () => {
+  test("the sidebar lists Production's screens, highlights the one you are on, and its links open them", async ({ page, collected }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("apps/production?demo=lead");
+    await settle(page);
+    const menu = page.locator("#tf-panel, .tf-panel, nav").filter({ hasText: "Shapeoko pending" }).first();
+    await expect(menu.getByRole("link", { name: "Tracker" })).toHaveClass(/is-on/);
+    for (const [name, heading, path] of [["Requests", "Requests", "/all"], ["Print queue", "Print queue", "/print"], ["Log", "Log", "/log"], ["Cut optimizer", "Cut optimizer", "/optimizer"]]) {
+      await menu.getByRole("link", { name, exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/apps/production${path}/?(\\?|$)`));
+      await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+      await expect(page.locator(".tf-item.is-on", { hasText: name })).toBeVisible();
+    }
+    expect(collected.errors).toEqual([]);
+  });
+
   test("a lead requests a Shapeoko part, and it waits in Shapeoko pending", async ({ page, collected }) => {
     await page.goto("apps/production/request?demo=lead");
     await settle(page);
@@ -480,7 +495,7 @@ test.describe("production ?demo= modes (mock build)", () => {
   });
 
   test("Manufacturing claims a part and says where it was put; nobody outside Design can request", async ({ page, collected }) => {
-    await page.goto("apps/production/tracker?demo=member");
+    await page.goto("apps/production?demo=member");
     await settle(page);
     const row = page.locator(".prod__row", { hasText: "Elevator upright" });
     await row.getByRole("button", { name: "Claim" }).click();
