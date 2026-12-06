@@ -19,7 +19,7 @@ function emptyPartsFilter() {
   return { q: '', categoryIds: [], tagIds: [], tagMode: 'any', locationIds: [], supplierIds: [], lowStock: false, needsCheck: false };
 }
 
-/** A link that asks the BOM for more of a part: it waits there as a placeholder until someone picks its vendor. */
+/** team6220.org: "Add to BOM" is new. A link that asks the BOM for more of a part: it waits there as a placeholder until someone picks its vendor. */
 function bomLink(name, quantity, cls) {
   return el('a', { class: cls, href: '/apps/bom?add=' + encodeURIComponent(name) + '&qty=' + quantity, target: '_blank', rel: 'noopener',
     title: 'Ask for ' + quantity + ' more on the BOM. It waits there until someone picks the vendor.', text: 'Add to BOM' });
