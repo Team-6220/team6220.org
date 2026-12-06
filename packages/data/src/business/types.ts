@@ -219,6 +219,8 @@ export interface Pitch extends Item {
   /** "Why this company fits us": at least the minimum number of words (a setting). */
   why: string;
   plan: Approval;
+  /** The packet that went out with the first email, by file name. Empty when it was sent from the app without one, or by the student. */
+  sentPacket?: string;
   /** In person or by phone: what happened. */
   visit: { date: string; who: string; what: string };
   template: string;

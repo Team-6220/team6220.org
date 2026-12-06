@@ -3,6 +3,7 @@
 //   bizTemplates / bizTemplateSave          the email templates (everyone reads; Operations and leads change them)
 //   bizBank / bizBankSave / bizBankRemove   the Answer bank (everyone on the team reads; leads change it)
 import { ATTACHED_IMAGES, LOGO_URL, emailHtml } from "../../business/emailHtml";
+import { COLLECTION_PACKETS } from "../../business/benefits";
 import { COLLECTION_ANSWERS, COLLECTION_EMAILS, COLLECTION_TEMPLATES, OPERATIONS_ADDRESS, cleanAnswer, cleanTemplate, composeEmail, dayLabel, emailQueue, emailable, monthName, sampleValues, templatesWithStarters } from "../../business/fundraising";
 import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, qaOf, seasonLabel } from "../../business/plan";
 import { TEMPLATE_SLOTS, type AnswerRow, type EmailTemplate, type Grant, type SentEmail, type Sponsor } from "../../business/types";
@@ -125,8 +126,17 @@ async function sendBatch(ctx: Ctx, messages: { to: string; subject: string; para
 
 /** -> { lines }. Asks the Drive and mail helper what works (Drive folder, email, website pictures). Operations and leads. */
 export async function bizHelperCheck(ctx: Ctx) {
-  const answer = await drive(ctx, { action: "check" });
-  return { lines: [answer.folder, answer.mail, answer.web].filter((l): l is string => typeof l === "string") };
+  const packets = (await ctx.data.query(COLLECTION_PACKETS, {}, 100)) as unknown as { file: { id: string }; uploadedAt: string }[];
+  const newest = [...packets].reverse().sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))[0];
+  const answer = await drive(ctx, { action: "check", fileId: newest?.file.id });
+  const version = Number(answer.version ?? 0);
+  return {
+    lines: [
+      `Helper script: version ${version || "unknown (an old copy)"}${version >= 3 ? "" : ", NEEDS the newest code"}`,
+      answer.folder, answer.mail, answer.web,
+      typeof answer.packet === "string" ? answer.packet : "Sponsorship packet: none uploaded yet",
+    ].filter((l): l is string => typeof l === "string"),
+  };
 }
 
 /** { to } -> { sent }. One test of every template to one address, filled in with made-up details, so the team can see how they look. Operations and leads. */

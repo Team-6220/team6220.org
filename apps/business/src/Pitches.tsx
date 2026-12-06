@@ -140,7 +140,7 @@ export function Pitches({ me }: { me: Me }) {
             <p className="k-hint">These buttons update this company in the Sponsor tracker. Follow-up reminders stop when they reply.</p>
           </div>
           <div className="k-box biz-timeline">
-            <div><strong>First email</strong><span>{sentOn ? `Sent ${shortDate(pitch!.sentOn)} from business@team6220.org` : "Not sent yet"}</span><Pill tone={sentOn ? "ok" : "calm"}>{sentOn ? "Done" : "Not yet"}</Pill></div>
+            <div><strong>First email</strong><span>{sentOn ? `Sent ${shortDate(pitch!.sentOn)} from business@team6220.org${pitch!.sentBy === "email" ? (pitch!.sentPacket ? ` with ${pitch!.sentPacket} attached` : " (no packet was attached)") : ""}` : "Not sent yet"}</span><Pill tone={sentOn ? "ok" : "calm"}>{sentOn ? "Done" : "Not yet"}</Pill></div>
             {pitch!.followUps.map((f) => (
               <div key={f.n}><strong>Follow-up {f.n}</strong><span>Due {shortDate(f.dueOn)}. The app sends it with the packet attached. Skip it if they replied.</span>
                 {f.sentOn ? <Pill tone="ok">Done</Pill> : pitch!.reply !== "none" ? <Pill tone="calm">Not needed</Pill> : <><Pill tone={f.dueOn <= calendar.today() ? "warn" : "calm"}>{f.dueOn <= calendar.today() ? "Due now" : "Not yet"}</Pill><Btn small kind="primary" disabled={busy} onClick={() => void act(() => business.pitchSend(pitch!._id, f.n))}>{busy ? "Sending…" : `Send follow-up ${f.n} with the packet`}</Btn><Btn small disabled={busy} onClick={() => void act(() => business.followUpSent(pitch!._id, f.n))}>I sent it myself</Btn></>}

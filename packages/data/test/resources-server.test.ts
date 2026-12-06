@@ -243,6 +243,6 @@ describe("the helper check", () => {
     const s = team();
     expect((await s.post({ action: "bizHelperCheck", token: ada })).error).toBe("forbidden");
     const answer = await s.post({ action: "bizHelperCheck", token: ops });
-    expect(answer.lines).toEqual(["Drive folder: Test", "Email: can send 100 more today", "Website pictures: working"]);
+    expect(answer.lines).toEqual(["Helper script: version 3", "Drive folder: Test", "Email: can send 100 more today", "Website pictures: working", "Sponsorship packet: none uploaded yet"]);
   });
 });

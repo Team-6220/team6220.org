@@ -321,7 +321,7 @@ export async function bizPitchSend(ctx: Ctx, body: Doc) {
   if (followUp && !p.followUps.some((f) => f.n === followUp)) throw apiError("bad-request", "That follow-up isn't part of this pitch.");
   if (!followUp && p.sentOn) throw apiError("bad-request", "The first email was already sent.");
   const [settings, templateRows, packets] = await Promise.all([settingsOf(ctx), ctx.data.query(COLLECTION_TEMPLATES, {}, 100), ctx.data.query(COLLECTION_PACKETS, {}, 100)]);
-  const packet = [...(packets as unknown as { file: { id: string }; uploadedAt: string }[])].reverse().sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))[0];
+  const packet = [...(packets as unknown as { file: { id: string; name: string }; uploadedAt: string }[])].reverse().sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))[0];
   if (!packet) throw apiError("bad-request", "There is no sponsorship packet yet. Ask Operations to upload it on the Sponsorship packet screen.");
   // An older copy of the helper script would send the email without the packet, so find that out before sending anything.
   const helper = await drive(ctx, { action: "check" });
@@ -346,7 +346,8 @@ export async function bizPitchSend(ctx: Ctx, body: Doc) {
     const followUps = p.followUps.map((f) => (f.n === followUp ? { ...f, sentOn: today } : f));
     return { item: await ctx.data.save(COLLECTION_PITCHES, { ...p, followUps, touchedAt: now(ctx) } as unknown as Doc) };
   }
-  const saved = await ctx.data.save(COLLECTION_PITCHES, { ...p, sentOn: today, sentBy: "email", followUps: followUpsFor(today, settings.followUps), reply: "none", touchedAt: now(ctx) } as unknown as Doc);
+  const attached = Number(answer.attached ?? 0) > 0 ? packet.file.name : "";
+  const saved = await ctx.data.save(COLLECTION_PITCHES, { ...p, sentOn: today, sentBy: "email", sentPacket: attached, followUps: followUpsFor(today, settings.followUps), reply: "none", touchedAt: now(ctx) } as unknown as Doc);
   await syncSponsor(ctx, p, ctx.actor.name, { status: "2. Pending" });
   ctx.log({ kind: "biz", id: String(p._id) }, "pitch sent", `${p.company}${followUp ? ` (follow-up ${followUp})` : ""}`);
   return { item: saved };

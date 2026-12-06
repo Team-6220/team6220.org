@@ -40,7 +40,7 @@ function doPost(e) {
     if (call.action === "put") return json_(put_(call));
     if (call.action === "get") return json_(get_(call));
     if (call.action === "mail") return json_(mail_(call));
-    if (call.action === "check") return json_(check_());
+    if (call.action === "check") return json_(check_(call));
     return json_({ ok: false, error: "unknown action" });
   } catch (err) {
     // The message never holds the secret; it says what went wrong (for example a permission that was not allowed yet).
@@ -53,7 +53,7 @@ function doPost(e) {
 /** Goes up when the script gains something the website needs (3: attachments and CC). The website refuses to send a pitch to an older script. */
 const HELPER_VERSION = 3;
 
-function check_() {
+function check_(call) {
   const out = { ok: true, version: HELPER_VERSION };
   try {
     out.folder = "Drive folder: " + DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty("ROOT_FOLDER_ID")).getName();
@@ -65,6 +65,13 @@ function check_() {
     picture_("", "logo");
     out.web = "Logo picture: working";
   } catch (err) { out.web = "Logo picture: NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
+  if (call && call.fileId) {
+    try {
+      const file = DriveApp.getFileById(String(call.fileId));
+      const inside = isInside_(file, PropertiesService.getScriptProperties().getProperty("ROOT_FOLDER_ID"));
+      out.packet = "Sponsorship packet: " + file.getName() + " (" + Math.round(file.getSize() / 1024) + " KB)" + (inside ? " is in the team's folder and can be attached" : " is NOT inside the team's folder, so it can't be attached");
+    } catch (err) { out.packet = "Sponsorship packet: NOT readable (" + String(err.message || err).slice(0, 120) + ")"; }
+  }
   return out;
 }
 
