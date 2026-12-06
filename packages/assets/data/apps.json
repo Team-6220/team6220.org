@@ -320,7 +320,7 @@
           {
             "name": "Parts",
             "icon": "box",
-            "view": "parts"
+            "view": ""
           },
           {
             "name": "Raw Materials",

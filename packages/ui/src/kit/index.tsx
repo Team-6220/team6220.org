@@ -235,13 +235,17 @@ export interface Column<R> {
   /** The value sorting and grouping use (defaults to row[key]). */
   value?: (row: R) => string | number;
   wrap?: boolean;
+  /** More choices in this column's sort menu ("Best match", "Recently updated"). `clear` goes back to the order the rows were given in. */
+  sorts?: { id: string; label: string; clear?: boolean; by?: (row: R) => string | number; dir?: "asc" | "desc" }[];
 }
+/** What a table is sorted by: a column and a direction, or one of the column's extra sorts. */
+export interface TableSort { key: string; dir: "asc" | "desc"; extra?: string }
 export interface DataTableProps<R> {
   columns: Column<R>[];
   rows: R[];
   rowKey: (row: R) => string;
   /** The starting sort, e.g. { key: "requested", dir: "desc" }. */
-  sort?: { key: string; dir: "asc" | "desc" };
+  sort?: { key: string; dir: "asc" | "desc"; extra?: string };
   onRowClick?: (row: R) => void;
   /** Rows can be put in order by dragging (and with arrows): for tables with no sorting, like a queue. */
   onReorder?: (rows: R[]) => void;
@@ -266,7 +270,7 @@ function cellValue<R>(c: Column<R>, r: R): string | number {
 }
 
 export function DataTable<R>({ columns, rows, rowKey, sort: initialSort, onRowClick, onReorder, actions, actionsWidth, actionsLabel, statusKey, empty, rowAttrs, rowExtra }: DataTableProps<R>) {
-  const [sort, setSort] = useState(initialSort ?? null);
+  const [sort, setSort] = useState<TableSort | null>(initialSort ?? null);
   const [groupBy, setGroupBy] = useState<string | null>(null);
   const drag = useRef<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -275,10 +279,12 @@ export function DataTable<R>({ columns, rows, rowKey, sort: initialSort, onRowCl
     if (!sort || onReorder) return rows;
     const col = columns.find((c) => c.key === sort.key);
     if (!col) return rows;
+    const extra = sort.extra ? col.sorts?.find((x) => x.id === sort.extra) : undefined;
+    const dir = extra?.dir ?? sort.dir;
     const out = rows.slice().sort((a, b) => {
-      const x = cellValue(col, a), y = cellValue(col, b);
+      const x = extra?.by ? extra.by(a) : cellValue(col, a), y = extra?.by ? extra.by(b) : cellValue(col, b);
       const d = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true });
-      return sort.dir === "asc" ? d : -d;
+      return dir === "asc" ? d : -d;
     });
     return out;
   }, [rows, sort, columns, onReorder]);
@@ -405,10 +411,10 @@ function MoveButtons({ onUp, onDown }: { onUp: () => void; onDown: () => void })
   );
 }
 
-function HeaderCell<R>({ col, right, sort, setSort, groupBy, setGroupBy }: { col: Column<R>; /** The menu of a column near the right edge opens toward the left, so it stays inside the page. */ right?: boolean; sort: { key: string; dir: "asc" | "desc" } | null; setSort: (s: { key: string; dir: "asc" | "desc" } | null) => void; groupBy: string | null; setGroupBy: (g: string | null) => void }) {
+function HeaderCell<R>({ col, right, sort, setSort, groupBy, setGroupBy }: { col: Column<R>; /** The menu of a column near the right edge opens toward the left, so it stays inside the page. */ right?: boolean; sort: TableSort | null; setSort: (s: TableSort | null) => void; groupBy: string | null; setGroupBy: (g: string | null) => void }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const kinds = col.menu ?? [];
-  if (!kinds.length) return <span>{col.label}</span>;
+  if (!kinds.length && !col.sorts?.length) return <span>{col.label}</span>;
   const on = sort?.key === col.key;
   const pick = (dir: "asc" | "desc") => { setSort({ key: col.key, dir }); if (ref.current) ref.current.open = false; };
   const names: [string, "asc" | "desc"][] = [];
@@ -420,8 +426,14 @@ function HeaderCell<R>({ col, right, sort, setSort, groupBy, setGroupBy }: { col
       <summary className={on ? "is-sorted" : ""}>{col.label} <span className="k-hmenu-arrow">{on ? (sort!.dir === "asc" ? "▲" : "▼") : "▾"}</span></summary>
       <div className={`k-menu${right ? " k-menu--right" : ""}`} role="menu">
         {names.map(([label, dir]) => (
-          <button key={label} type="button" role="menuitem" className={on && sort!.dir === dir ? "is-on" : ""} onClick={() => pick(dir)}>{label}{on && sort!.dir === dir ? " ✓" : ""}</button>
+          <button key={label} type="button" role="menuitem" className={on && !sort!.extra && sort!.dir === dir ? "is-on" : ""} onClick={() => pick(dir)}>{label}{on && !sort!.extra && sort!.dir === dir ? " ✓" : ""}</button>
         ))}
+        {col.sorts?.map((x) => {
+          const chosen = x.clear ? !sort : on && sort!.extra === x.id;
+          return (
+            <button key={x.id} type="button" role="menuitem" className={chosen ? "is-on" : ""} onClick={() => { setSort(x.clear ? null : { key: col.key, dir: x.dir ?? "asc", extra: x.id }); if (ref.current) ref.current.open = false; }}>{x.label}{chosen ? " ✓" : ""}</button>
+          );
+        })}
         {kinds.includes("group") && (
           <label><input type="checkbox" checked={groupBy === col.key} onChange={() => setGroupBy(groupBy === col.key ? null : col.key)} />Group by {col.label.toLowerCase()}</label>
         )}
