@@ -12,7 +12,8 @@
   "dependencies": {
     "@team6220/cut-engine": "workspace:*",
     "@team6220/data": "workspace:*",
-    "@team6220/ui": "workspace:*"
+    "@team6220/ui": "workspace:*",
+    "jspdf": "2.5.1"
   },
   "peerDependencies": {
     "react": "^18.3.1"

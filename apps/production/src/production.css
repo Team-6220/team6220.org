@@ -276,3 +276,22 @@
 .prod__drop--done { border-style: solid; padding: 8px 12px; gap: 10px; justify-content: space-between; }
 .prod__link-switch { all: unset; cursor: pointer; font-size: 13px; color: var(--color-muted); text-decoration: underline; width: fit-content; }
 .prod__link-switch:focus-visible { outline: 2px solid var(--color-gold); }
+
+/* ---- the Cut optimizer (the design's layout) ---- */
+.prod__opt-grid { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+@media (max-width: 62rem) { .prod__opt-grid { grid-template-columns: minmax(0, 1fr); } }
+.prod__opt-out { display: grid; gap: var(--space-3); min-width: 0; }
+.prod__optrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.prod__optrow .k-input { width: 6rem; }
+.prod__optrow input.k-input[type="text"], .prod__optrow > .k-input:not([type="number"]) { flex: 1; min-width: 6rem; width: auto; }
+.prod__optname { flex: 1; min-width: 6rem; }
+.prod__sw { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+.prod__stat { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+.prod__stat > div { display: grid; font-size: 13px; color: var(--color-muted); }
+.prod__stat b { font-size: 24px; color: var(--color-ink); }
+.prod__warn { color: var(--color-gold); margin-top: 8px; }
+.prod__legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; color: var(--color-muted); }
+.prod__legend i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; margin-right: 4px; }
+.prod__hatch { background: repeating-linear-gradient(45deg, #dc2626 0 3px, #000 3px 6px); }
+.prod__sheet { width: 100%; height: auto; display: block; }
+.prod__num { -moz-appearance: textfield; }
