@@ -143,7 +143,11 @@ function personRow(existing: Doc | undefined, memberId: string, name: string, su
 
 /** 4 digits (1000 to 9999) from the platform's secure random source. */
 function randomDigits(): string {
-  return String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000));
+  // Numbers from the unfair top slice are thrown away, so every 4-digit number is equally likely.
+  const limit = Math.floor(2 ** 32 / 9000) * 9000;
+  const pick = new Uint32Array(1);
+  do crypto.getRandomValues(pick); while (pick[0] >= limit);
+  return String(1000 + (pick[0] % 9000));
 }
 
 /**
