@@ -1,5 +1,6 @@
 // Shapes of Icarus's records. Plan: https://github.com/Team-6220/team6220.org/wiki/Operations-Icarus.
 import type { Item } from "../ops/types";
+import type { FileLink } from "../production/types";
 
 export type TaskStatus = "not-started" | "in-progress" | "done" | "cancelled";
 
@@ -31,6 +32,10 @@ export interface Task extends Item {
   githubIssue?: { repo: string; number: number; url: string; updatedAt: string; syncedAt: string; closed?: boolean };
   /** Inventory parts this task needs. A link and a warning only: a task never changes stock. */
   needs: MaterialNeed[];
+  /** Free-text tags ("electrical", "high priority"), shown on the task and usable as Board columns. Optional on older tasks. */
+  labels?: string[];
+  /** Files attached to the task, kept in the team's Drive (the Files helper's `icarus` area). Optional on older tasks. */
+  files?: FileLink[];
   createdBy: string;
 }
 
@@ -39,6 +44,8 @@ export interface MaterialNeed {
   itemId: string;
   name: string;
   quantity: number;
+  /** Ticked by a person when the material has arrived (a reminder only; stock never changes from a task). */
+  received?: boolean;
 }
 
 /** A comment on a task, like a comment on a GitHub issue (collection icarus_comments). */
@@ -49,6 +56,8 @@ export interface TaskComment extends Item {
   body: string;
   /** ISO date and time. */
   at: string;
+  /** Files attached to the comment (Drive, `icarus` area). */
+  files?: FileLink[];
 }
 
 /** A target date, for the whole team (no subteams) or for some subteams (collection icarus_milestones). */

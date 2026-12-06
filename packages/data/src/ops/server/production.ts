@@ -8,6 +8,7 @@
 // The steps themselves (what may follow what) are the pure functions in production/rules.ts, shared with the demo
 // backend (production/mock.ts). Claiming a part also claims its Icarus task, and finishing it marks the task done.
 import { getRecord, text, type Ctx } from "./context";
+import { drive } from "./files";
 import { apiError, type Doc } from "./env";
 import * as notify from "./notify";
 import { BADGES } from "../../config";
@@ -278,19 +279,6 @@ export async function clearCutPlan(ctx: Ctx, body: Doc) {
   const part = await getRecord(ctx, COLLECTION_PARTS, body.partId, "part");
   await ctx.data.save(COLLECTION_PARTS, { ...part, cutJobIds: [], cutStock: "" });
   return {};
-}
-
-/** The team's Files helper (an Apps Script on the programming account; Production's files are its `production` area): its address and secret are Wix secrets TEAM_FILES_URL and TEAM_FILES_SECRET. */
-async function drive(ctx: Ctx, call: Record<string, unknown>): Promise<Record<string, any>> {
-  const [url, secret] = await Promise.all([ctx.env.secret("TEAM_FILES_URL"), ctx.env.secret("TEAM_FILES_SECRET")]);
-  if (!url || !secret) throw apiError("bad-request", "File uploads aren't set up yet: ask a web admin to finish the Files helper (TEAM_FILES_URL and TEAM_FILES_SECRET). Pasting a link works meanwhile.");
-  const response = await ctx.env.fetch(url, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ secret, ...call }) });
-  const answer = (await response.json().catch(() => null)) as Record<string, any> | null;
-  if (!response.ok || !answer || answer.ok === false) {
-    const said = typeof answer?.error === "string" ? answer.error : !response.ok ? `it answered ${response.status}` : "it sent back something unexpected";
-    throw apiError("bad-request", `The file didn't go through (${said}). Try again in a minute, or ask a web admin to check the Files helper.`);
-  }
-  return answer;
 }
 
 // ----- files (STL for prints, STEP for the Shapeoko, toolpaths, drawings) -----

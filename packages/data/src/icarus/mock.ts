@@ -49,6 +49,24 @@ function demoTbaEvents(year: number): Draft<TeamEvent>[] {
 }
 
 mockActions({
+  uploadTaskFile: {
+    who: "team",
+    run: (request) => {
+      const name = String(request.name ?? "file");
+      if (!/\.(pdf|png|jpg|jpeg|gif|webp|txt|md|csv|xlsx|docx|zip|stl|step|stp|dxf|svg|3mf|c2d|nc|gcode)$/i.test(name)) throw new OpsError("bad-request", "That kind of file can't be attached. Pictures, PDFs, text, spreadsheets, documents and zip files can.");
+      return { file: { name, url: `drive:demo-${name}` } };
+    },
+  },
+  getTaskFile: {
+    who: "viewer",
+    run: (request, _actor, db) => {
+      const task = db.rows<Task>("icarus_tasks").find((t) => t._id === request.taskId);
+      const on = [task, ...db.rows<{ _id: string; taskId: string; files?: { name: string; url: string }[] }>("icarus_comments").filter((c) => c.taskId === request.taskId)].flatMap((r) => r?.files ?? []);
+      const file = on.find((f) => f.url === request.url);
+      if (!file) throw new OpsError("bad-request", "That file isn't on this task.");
+      return { name: file.name, mime: "text/plain", data: btoa(`Demo file: ${file.name}`) };
+    },
+  },
   lookupEvent: {
     who: "team",
     run: (request) => {

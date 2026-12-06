@@ -10,6 +10,7 @@
 import "./mock"; // registers the demo data and demo rules (only used in demo mode)
 import { callOps, logHistory, nextNumber, store } from "../ops";
 import type { Draft, Me, Person } from "../ops/types";
+import type { FileLink } from "../production/types";
 import { byNumber, STATUS_LABELS } from "./gantt";
 import { previewTemplate } from "./templates";
 import type { MaterialNeed, Milestone, PlanningRecords, Season, Task, TaskComment, TeamEvent, Template } from "./types";
@@ -52,7 +53,7 @@ export function taskLabel(task: Pick<Task, "number">): string {
 export function emptyTask(seasonId: string, parentId = ""): Draft<Task> {
   return {
     number: "", parentId, title: "", description: "", projectId: "", subteams: [], ownerIds: [], status: "not-started",
-    startDate: "", dueDate: "", notes: "", seasonId, blockedBy: [], related: [], needs: [], createdBy: "",
+    startDate: "", dueDate: "", notes: "", seasonId, blockedBy: [], related: [], needs: [], labels: [], files: [], createdBy: "",
   };
 }
 
@@ -119,10 +120,36 @@ export async function listComments(taskId: string): Promise<TaskComment[]> {
   return (await store().list<TaskComment>("icarus_comments")).filter((c) => c.taskId === taskId).sort((a, b) => a.at.localeCompare(b.at));
 }
 
-export async function addComment(task: Pick<Task, "_id">, body: string, me: Me): Promise<TaskComment> {
+export async function addComment(task: Pick<Task, "_id">, body: string, me: Me, files: FileLink[] = []): Promise<TaskComment> {
   const text = body.trim();
-  if (!text) throw new Error("Write something first.");
-  return store().save<TaskComment>("icarus_comments", { taskId: task._id, authorId: me.id, authorName: me.name, body: text.slice(0, 4000), at: new Date().toISOString() });
+  if (!text && !files.length) throw new Error("Write something first.");
+  return store().save<TaskComment>("icarus_comments", { taskId: task._id, authorId: me.id, authorName: me.name, body: text.slice(0, 4000), at: new Date().toISOString(), ...(files.length ? { files } : {}) });
+}
+
+/** Reads a file as base64 (without the "data:...;base64," start). */
+const toBase64 = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(new Error("We couldn't read that file."));
+    reader.readAsDataURL(file);
+  });
+
+/** Puts a file in the team's Drive (up to 25 MB) and returns the link a task or comment keeps. */
+export async function uploadFile(file: File): Promise<FileLink> {
+  if (file.size > 25 * 1024 * 1024) throw new Error("Pick a file up to 25 MB.");
+  return (await callOps<{ file: FileLink }>("uploadTaskFile", { name: file.name, mime: file.type, data: await toBase64(file) })).file;
+}
+
+/** Downloads a file kept in Drive. */
+export async function openFile(task: Pick<Task, "_id">, link: FileLink): Promise<void> {
+  const file = await callOps<{ name: string; mime: string; data: string }>("getTaskFile", { taskId: task._id, url: link.url });
+  const bytes = Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type: file.mime }));
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
 /** How many of a needed part are missing, given what Inventory has (0 when there is enough). */

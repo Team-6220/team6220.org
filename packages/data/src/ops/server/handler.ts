@@ -213,6 +213,8 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   removeIcarusRecord: { who: "lead", run: icarus.removeIcarusRecord },
   listTasks: { who: "viewer", agent: true, run: icarus.listTasks },
   saveTask: { who: "team", agent: true, run: icarus.saveTask },
+  uploadTaskFile: { who: "team", run: icarus.uploadTaskFile },
+  getTaskFile: { who: "viewer", run: icarus.getTaskFile },
   addTaskComment: { who: "team", agent: true, run: icarus.addTaskComment },
   needsAttention: { who: "viewer", agent: true, run: icarus.needsAttention },
   lookupEvent: { who: "team", agent: true, run: events.lookupEvent },

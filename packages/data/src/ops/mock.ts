@@ -185,6 +185,7 @@ const SHARED_ACTIONS: Record<string, { who: RoleName; run: MockAction }> = {
         githubRepo: text(input.githubRepo, "GitHub repository", true),
         startDate: text(input.startDate, "start date", true),
         endDate: text(input.endDate, "end date", true),
+        color: /^#[0-9a-fA-F]{6}$/.test(String(input.color ?? "")) ? String(input.color).toLowerCase() : "",
       });
       db.writeHistory(actor, { kind: "project", id: project._id }, existing ? "updated" : "created", `p${project.number} ${project.name}`);
       return { project };

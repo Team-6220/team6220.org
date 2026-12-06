@@ -107,6 +107,8 @@ export interface Project extends Item {
   githubRepo: string;
   startDate: string;
   endDate: string;
+  /** The project's colour on the Gantt chart and the Board ("#2dd4bf"), or "" for the default. */
+  color?: string;
 }
 
 /** One line of the change log (collection ops_history). */
