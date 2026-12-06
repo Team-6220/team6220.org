@@ -141,6 +141,11 @@ function personRow(existing: Doc | undefined, memberId: string, name: string, su
   return { ...existing, memberId, name: existing?.customName || name, subteams, active: true, username: username || existing?.username || "" };
 }
 
+/** 4 digits (1000 to 9999) from the platform's secure random source. */
+function randomDigits(): string {
+  return String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000));
+}
+
 /**
  * The @username people type: their name with no spaces plus the last 4 digits of their student ID, like "samlee4821". Someone with no
  * student ID (a mentor, a parent) gets 4 made-up digits, which they keep. Everywhere it is shown, the person's name is shown instead.
@@ -149,7 +154,7 @@ export function makeUsername(name: string, studentId: string, existing = ""): st
   const base = name.toLowerCase().replace(/[^a-z0-9]/g, "") || "member";
   const digits = /^\d{4,}$/.test(studentId)
     ? studentId.slice(-4)
-    : existing.startsWith(base) && /^\d{4}$/.test(existing.slice(base.length)) ? existing.slice(base.length) : String(1000 + Math.floor(Math.random() * 9000));
+    : existing.startsWith(base) && /^\d{4}$/.test(existing.slice(base.length)) ? existing.slice(base.length) : randomDigits();
   return base + digits;
 }
 
