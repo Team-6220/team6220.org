@@ -25,6 +25,8 @@ export function useAct(reload: () => Promise<unknown>, setError: (message: strin
         await reload();
       } catch (e) {
         setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+        // Part of it may have worked (the item was saved, then sending it was refused), so show what is saved now.
+        await reload().catch(() => undefined);
       } finally {
         setBusy(false);
       }

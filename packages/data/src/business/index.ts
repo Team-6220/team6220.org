@@ -33,6 +33,8 @@ export const saveGrant = async (grant: Partial<Grant> & { _id: string }) => (awa
 export { rowsFromCsv } from "./csv";
 export { qaOf } from "./plan";
 export type { QA } from "./types";
+/** The team members who are asked to do 1-2-3-100 (shown in the roster). */
+export const roster = async () => (await callOps<{ people: { memberId: string; name: string }[] }>("bizRoster")).people;
 export const importSponsorsCsv = (rows: Record<string, string>[]) => callOps<{ added: number; skipped: string[] }>("bizImportSponsorsCsv", { rows });
 export const importGrantsCsv = (rows: Record<string, string>[]) => callOps<{ added: number; skipped: string[] }>("bizImportGrantsCsv", { rows });
 export const deleteSponsor = (id: string) => callOps("bizDeleteSponsor", { id });
@@ -114,6 +116,7 @@ export type FromGrant = { title: string; season: string; qa: { question: string;
 /** The Answer bank, and the questions pasted into grants on the Grant tracker. */
 export const bank = (): Promise<{ rows: import("./types").AnswerRow[]; fromGrants: FromGrant[] }> => callOps("bizBank");
 export const saveAnswer = async (row: Partial<import("./types").AnswerRow>) => (await callOps<{ row: import("./types").AnswerRow }>("bizBankSave", { row })).row;
+export const addAnswer = async (question: string, answer: string, usedIn = "") => (await callOps<{ row: import("./types").AnswerRow }>("bizBankAdd", { question, answer, usedIn })).row;
 export const removeAnswer = (id: string) => callOps("bizBankRemove", { id });
 export { TEMPLATE_SLOTS } from "./types";
 

@@ -59,6 +59,15 @@ export async function bizBankSave(ctx: Ctx, body: Doc) {
   return { row: saved };
 }
 
+/** { question, answer, usedIn? } -> { row }. Anyone on the team can add a question they met on a grant, with the answer. It is always a long answer; leads change or remove it. */
+export async function bizBankAdd(ctx: Ctx, body: Doc) {
+  const clean = plan(() => cleanAnswer({ kind: "long", label: body.question, value: body.answer, usedIn: body.usedIn ?? "" }));
+  const order = (await ctx.data.query(COLLECTION_ANSWERS, {}, 500)).length;
+  const saved = await ctx.data.save(COLLECTION_ANSWERS, { ...clean, order } as unknown as Doc);
+  ctx.log({ kind: "biz", id: "bank" }, "added", `${clean.label} (by ${ctx.actor.name})`);
+  return { row: saved };
+}
+
 /** { id } -> {}. Leads. */
 export async function bizBankRemove(ctx: Ctx, body: Doc) {
   const row = await getRecord(ctx, COLLECTION_ANSWERS, body.id, "answer");

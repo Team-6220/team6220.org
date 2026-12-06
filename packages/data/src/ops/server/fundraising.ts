@@ -446,6 +446,11 @@ export async function bizRemind(ctx: Ctx, body: Doc) {
 
 // ----- settings -----
 
+/** {} -> { people }. The team members who are asked to do 1-2-3-100 (the ones shown in the roster), for the exempt list. Business role. */
+export async function bizRoster(ctx: Ctx) {
+  return { people: (await teamMembers(ctx)).map((p) => ({ memberId: p.memberId, name: p.name })).sort((a, b) => a.name.localeCompare(b.name)) };
+}
+
 /** {} -> { settings }. Students read it too: the deadline and the limits. */
 export async function bizGetSettings(ctx: Ctx) {
   return { settings: await settingsOf(ctx) };

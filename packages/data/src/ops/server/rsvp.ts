@@ -41,7 +41,8 @@ async function eventsById(ctx: Ctx): Promise<Map<string, EventInfo>> {
 export async function teamMembers(ctx: Ctx): Promise<TeamMember[]> {
   const ids = new Set(await notify.membersWithBadge(ctx, [BADGES.teamMember]));
   const people = await ctx.data.query(COLLECTION_PEOPLE, {}, 1000);
-  return people.filter((p) => ids.has(String(p.memberId))).map((p) => ({ memberId: String(p.memberId), name: String(p.name ?? ""), subteams: (p.subteams as string[]) ?? [] }));
+  // An alt or test account (not shown in the roster) still has everything a member has, but isn't asked to answer what each member answers once.
+  return people.filter((p) => ids.has(String(p.memberId)) && p.showInRoster !== false).map((p) => ({ memberId: String(p.memberId), name: String(p.name ?? ""), subteams: (p.subteams as string[]) ?? [] }));
 }
 
 export async function settingsOf(ctx: Ctx): Promise<RsvpSettings> {

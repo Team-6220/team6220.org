@@ -481,6 +481,13 @@ mockActions({
       fromGrants: q<import("./types").Grant>(db, COLLECTION_GRANTS).filter((g) => qaOf(g).length).map((g) => ({ title: g.title, season: g.season, qa: qaOf(g) })),
     }),
   },
+  bizBankAdd: {
+    who: "team",
+    run: (request, _a, db) => {
+      const clean = plan(() => cleanAnswer({ kind: "long", label: request.question, value: request.answer, usedIn: request.usedIn ?? "" }));
+      return { row: db.save<AnswerRow>(COLLECTION_ANSWERS, { ...clean, order: q<AnswerRow>(db, COLLECTION_ANSWERS).length } as AnswerRow) };
+    },
+  },
   bizBankSave: {
     who: "lead",
     run: (request, _a, db) => {
@@ -506,6 +513,7 @@ mockActions({
       return { stats: statsFor(here, sponsors, grants, extra), seasons };
     },
   },
+  bizRoster: { who: "business", run: (_r, _a, db) => ({ people: teamOf(db).map((p) => ({ memberId: p.memberId, name: p.name })).sort((a, b) => a.name.localeCompare(b.name)) }) },
   bizGetSettings: { who: "team", run: (_r, _a, db) => ({ settings: settingsOf(db) }) },
   bizSaveSettings: {
     who: "lead",
