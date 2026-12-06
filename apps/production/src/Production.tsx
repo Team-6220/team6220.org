@@ -3,7 +3,7 @@
 // and its own entry in the app's menu (packages/assets/data/apps.json).
 import { useEffect, useState, type ReactNode } from "react";
 import { auth, ops, type Me } from "@team6220/data";
-import { Btn, Note, PageHeader, Screen as Page } from "@team6220/ui";
+import { Btn, Note, PageHeader, Screen as Page, frame } from "@team6220/ui";
 import { CutOptimizer } from "./CutOptimizer";
 import { CutPlanner } from "./CutPlanner";
 import { Log } from "./Log";
@@ -44,6 +44,11 @@ export default function Production({ screen = "tracker" }: { screen?: Screen }) 
 
 function Loaded({ me, screen }: { me: Me; screen: Screen }) {
   const data = useProduction(me);
+  // The menu shows how many Shapeoko parts wait for setup (to Manufacturing, who set them up).
+  const waiting = data ? data.parts.filter((p) => p.status === "pending-setup").length : 0;
+  useEffect(() => {
+    frame().setCount?.("shapeoko", me.roles.manufacturing && waiting ? waiting : null);
+  }, [waiting, me]);
   if (!data) return <Page><p className="k-hint" role="status">Loading…</p></Page>;
   const notice = ops.demoNotice();
   return <>{notice && <div className="prod__demo"><Note tone="blue">{notice}</Note></div>}{pageFor(screen, data)}</>;
