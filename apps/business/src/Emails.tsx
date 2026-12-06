@@ -92,8 +92,8 @@ export function Emails({ me }: { me: Me }) {
       </Section>
 
       <Section id="send-form" title="Review and send">
-        <div className="k-box biz-box biz-send">
-          <div className="biz-send-form">
+        <div className="k-box biz-box biz-mail-send">
+          <div className="biz-mail-form">
             <label className="biz-drop-label">Email
               <select className="k-input" value={kind} onChange={(e) => { setKind(e.target.value as Kind); setNote(""); }}>
                 {KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
@@ -107,10 +107,10 @@ export function Emails({ me }: { me: Me }) {
                 <span className="k-hint">Any upcoming competition or event on the Calendar.</span>
               </label>
             )}
-            {kind === "invitation" && <label className="biz-drop-label">About the event (optional)<textarea className="k-input" rows={3} value={about} onChange={(e) => setAbout(e.target.value)} /></label>}
-            {kind === "update" && <label className="biz-drop-label">Highlights<textarea className="k-input" rows={4} value={highlights} onChange={(e) => setHighlights(e.target.value)} /><span className="k-hint">What the team did this month. A blank line starts a new paragraph.</span></label>}
-            {kind === "update" && <label className="biz-drop-label">Coming up<textarea className="k-input" rows={2} value={coming} onChange={(e) => setComing(e.target.value)} /></label>}
-            <div className="biz-drop-label">To
+            {kind === "invitation" && <label className="biz-drop-label biz-wide">About the event (optional)<textarea className="k-input" rows={3} value={about} onChange={(e) => setAbout(e.target.value)} /></label>}
+            {kind === "update" && <label className="biz-drop-label biz-wide">Highlights<textarea className="k-input" rows={4} value={highlights} onChange={(e) => setHighlights(e.target.value)} /><span className="k-hint">What the team did this month. A blank line starts a new paragraph.</span></label>}
+            {kind === "update" && <label className="biz-drop-label biz-wide">Coming up<textarea className="k-input" rows={2} value={coming} onChange={(e) => setComing(e.target.value)} /></label>}
+            <div className="biz-drop-label biz-wide">To
               <div className="k-box biz-recipients">
                 {data.sponsors.length === 0 && <span className="k-hint">No sponsors with an email address yet. A sponsor needs to be Accepted or Received, with an email in the Contact column.</span>}
                 {data.sponsors.map((s) => (
@@ -122,7 +122,7 @@ export function Emails({ me }: { me: Me }) {
               </div>
             </div>
           </div>
-          <div className="biz-send-preview">
+          <div className="biz-mail-preview">
             {preview ? (
               <>
                 <div><strong>Subject</strong> {preview.subject}</div>

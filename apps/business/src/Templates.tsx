@@ -34,6 +34,7 @@ export function Templates({ me }: { me: Me }) {
   const [testTo, setTestTo] = useState("");
   const [note, setNote] = useState("");
   const [check, setCheck] = useState<string[]>([]);
+  const [working, setWorking] = useState<"" | "sending" | "checking">("");
   const load = () => business.templates().then(setData, (e) => setError(e instanceof Error ? e.message : "We couldn't load the templates."));
   useEffect(() => void load(), []);
 
@@ -76,9 +77,10 @@ export function Templates({ me }: { me: Me }) {
           <p className="k-hint">Sends all six to one address, filled in with made-up details, exactly as sponsors would get them. Check them in Gmail before anything real goes out.</p>
           <div className="biz-row">
             <input className="k-input" type="email" placeholder="you@example.com" aria-label="Send the tests to" value={testTo} onChange={(e) => setTestTo(e.target.value)} />
-            <Btn kind="primary" disabled={!testTo.trim()} onClick={() => { setError(""); void business.sendTests(testTo).then((n) => setNote(`Sent ${n} test emails to ${testTo}. They should arrive within a minute.`), (e) => setError(e instanceof Error ? e.message : "The tests didn't send.")); }}>Send the tests</Btn>
-            <Btn onClick={() => { setError(""); setCheck([]); void business.checkHelper().then(setCheck, (e) => setError(e instanceof Error ? e.message : "The check didn't run.")); }}>Check that sending works</Btn>
+            <Btn kind="primary" disabled={!testTo.trim() || !!working} onClick={() => { setError(""); setNote(""); setWorking("sending"); void business.sendTests(testTo).then((n) => setNote(`Sent ${n} test emails to ${testTo}. They should arrive within a minute.`), (e) => setError(e instanceof Error ? e.message : "The tests didn't send.")).finally(() => setWorking("")); }}>{working === "sending" ? "Sending…" : "Send the tests"}</Btn>
+            <Btn disabled={!!working} onClick={() => { setError(""); setNote(""); setCheck([]); setWorking("checking"); void business.checkHelper().then(setCheck, (e) => setError(e instanceof Error ? e.message : "The check didn't run.")).finally(() => setWorking("")); }}>{working === "checking" ? "Checking…" : "Check that sending works"}</Btn>
           </div>
+          {working && <p className="k-hint biz-working" role="status"><span className="biz-spin" aria-hidden="true" /> {working === "sending" ? "Sending six emails. This can take up to a minute, so please wait." : "Checking. This can take a few seconds."}</p>}
           {check.length > 0 && <ul className="k-hint">{check.map((l) => <li key={l}>{l}</li>)}</ul>}
         </div>
       )}

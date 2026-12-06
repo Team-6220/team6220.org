@@ -216,6 +216,34 @@ test.describe("business 1-2-3-100 ?demo= modes", () => {
     expect(collected.errors).toEqual([]);
   });
 
+  test("the trackers have the season, Add, Import (with a CSV option) and Export at the top, and an edit menu with Delete", async ({ page, collected }) => {
+    await page.goto("apps/business/sponsor-tracker?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("combobox", { name: "Season" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "+ Add a company" })).toBeVisible();
+    await page.getByText("Import ▾").click();
+    await expect(page.getByText("From a CSV file")).toBeVisible();
+    await page.getByRole("button", { name: "Edit Boeing" }).click();
+    await expect(page.getByLabel("Type of funder")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Delete this company" })).toBeVisible();
+    await page.goto("apps/business/grant-tracker?demo=lead");
+    await settle(page);
+    await page.getByRole("button", { name: /^Edit / }).first().click();
+    await page.getByRole("button", { name: "+ Add a question" }).click();
+    await expect(page.getByLabel("Question 1")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Delete this grant" })).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("Operations see Save and move to step 2 instead of Send to Operations, and the pitch asks for the type of funder", async ({ page, collected }) => {
+    await page.goto("apps/business/pitches?demo=lead");
+    await settle(page);
+    await expect(page.getByLabel("Type of funder")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save and move to step 2" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send plan to Operations" })).toHaveCount(0);
+    expect(collected.errors).toEqual([]);
+  });
+
   test("a mentor adds a merch sale: it needs who bought it, and the total goes up", async ({ page, collected }) => {
     await page.goto("apps/business/merch?demo=mentor");
     await settle(page);

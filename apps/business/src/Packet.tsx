@@ -12,6 +12,7 @@ export function Packet({ me }: { me: Me }) {
   const [error, setError] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState("");
   useEffect(() => void business.packet().then(setData, (e) => setError(e instanceof Error ? e.message : "We couldn't load the packet.")), []);
   if (!data) return <Screen><PageHeader title="Sponsorship packet" />{error ? <ErrorNote message={error} /> : <p className="k-hint" role="status">Loading…</p>}</Screen>;
 
@@ -21,7 +22,7 @@ export function Packet({ me }: { me: Me }) {
     if (f.size > 25 * 1024 * 1024) return setError("Pick a PDF up to 25 MB.");
     setFile(f);
   };
-  const open = (id: string) => void business.openPacket(id).catch((e) => setError(e instanceof Error ? e.message : "That didn't open."));
+  const open = (id: string) => { setError(""); setOpening(id); void business.openPacket(id).catch((e) => setError(e instanceof Error ? e.message : "That didn't open.")).finally(() => setOpening("")); };
   const upload = async () => {
     if (!file) return;
     setError(""); setBusy(true);
@@ -41,7 +42,7 @@ export function Packet({ me }: { me: Me }) {
         <div className="k-box biz-box biz-row">
           <Icon name="download" />
           <span className="biz-ready-text"><strong>{current.file.name}</strong><br /><span className="k-hint">Uploaded {day(current.uploadedAt)} by {current.uploadedBy} · {mb(current.file.size)}</span></span>
-          <Btn onClick={() => open(current._id)}>Download</Btn>
+          <Btn disabled={!!opening} onClick={() => open(current._id)}>{opening === current._id ? "Getting it…" : "Download"}</Btn>
         </div>
       ) : <Note>No packet has been uploaded yet.</Note>}
       {me.roles.packetUploader && (
@@ -51,7 +52,7 @@ export function Packet({ me }: { me: Me }) {
         </Section>
       )}
       <Section title="History">
-        <DataTable columns={columns} rows={data.history} rowKey={(r) => r._id} sort={{ key: "uploadedAt", dir: "desc" }} actions={(r) => <Btn small onClick={() => open(r._id)}>Download</Btn>} empty="Nothing uploaded yet." />
+        <DataTable columns={columns} rows={data.history} rowKey={(r) => r._id} sort={{ key: "uploadedAt", dir: "desc" }} actionsWidth="110px" actions={(r) => <Btn small disabled={!!opening} onClick={() => open(r._id)}>{opening === r._id ? "Getting it…" : "Download"}</Btn>} empty="Nothing uploaded yet." />
       </Section>
     </Screen>
   );

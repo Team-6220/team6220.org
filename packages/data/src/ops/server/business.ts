@@ -8,7 +8,7 @@
 //   bizGrants / bizAddGrant / bizSaveGrant / bizImportGrants             the Grant tracker
 //   bizGrantToSponsor                                                    a received grant becomes a sponsor row
 //   bizStats                                                             the season's numbers
-import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, importGrants, importSponsors, priorGrantTitles, priorNames, publicGrant, publicSponsor, sameName, seasonLabel, statsFor } from "../../business/plan";
+import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, importGrantRows, importGrants, importSponsorRows, importSponsors, priorGrantTitles, priorNames, publicGrant, publicSponsor, sameName, seasonLabel, statsFor } from "../../business/plan";
 import type { Grant, Sponsor } from "../../business/types";
 import { rolesFor } from "../roles";
 import { statsExtra } from "./fundraising";
@@ -133,7 +133,7 @@ export async function bizGrantToSponsor(ctx: Ctx, body: Doc) {
   const here = seasonLabel(ctx.today());
   const all = await allSponsors(ctx);
   if (all.some((s) => s.season === here && sameName(s.company, name))) throw apiError("bad-request", `${name} is already on the Sponsor tracker.`);
-  const clean = plan(() => cleanSponsor({ company: name, status: "5. Received monetary", support: "Sponsorship (money)", amount: grant.amount, notes: `Received through ${grant.title}` }, null, here));
+  const clean = plan(() => cleanSponsor({ company: name, status: "5. Received monetary", support: "Sponsorship (money)", kind: grant.kind, amount: grant.amount, notes: `Received through ${grant.title}` }, null, here));
   const saved = (await ctx.data.save(COLLECTION_SPONSORS, { ...clean, prior: priorNames(all, here).some((p) => sameName(p, name)), createdAt: ctx.env.now().toISOString() } as unknown as Doc)) as unknown as Sponsor;
   await ctx.data.save(COLLECTION_GRANTS, { ...grant, sponsored: true } as unknown as Doc);
   ctx.log({ kind: "sponsor", id: String(saved._id) }, "created", `${name} (from ${grant.title})`);
@@ -147,4 +147,40 @@ export async function bizStats(ctx: Ctx, body: Doc) {
   const [sponsors, grants] = await Promise.all([allSponsors(ctx), allGrants(ctx)]);
   const here = season(ctx, body);
   return { stats: statsFor(here, sponsors, grants, await statsExtra(ctx, here)), seasons: seasonsOf([...sponsors, ...grants], ctx.today()) };
+}
+
+/** { rows: [{ company, contact, ... }] } -> { added, skipped }. Companies from a CSV file (the browser reads the file). Business role. */
+export async function bizImportSponsorsCsv(ctx: Ctx, body: Doc) {
+  const here = seasonLabel(ctx.today());
+  const all = await allSponsors(ctx);
+  const { rows, skipped } = importSponsorRows(Array.isArray(body.rows) ? (body.rows as Record<string, unknown>[]) : [], all.filter((s) => s.season === here), all, here);
+  const now = ctx.env.now().toISOString();
+  if (rows.length) await ctx.data.insertMany(COLLECTION_SPONSORS, rows.map((r) => ({ ...r, createdAt: now }) as unknown as Doc));
+  ctx.log({ kind: "sponsor", id: "import" }, "imported", `${rows.length} from a CSV file`);
+  return { added: rows.length, skipped };
+}
+
+export async function bizImportGrantsCsv(ctx: Ctx, body: Doc) {
+  const here = seasonLabel(ctx.today());
+  const all = await allGrants(ctx);
+  const { rows, skipped } = importGrantRows(Array.isArray(body.rows) ? (body.rows as Record<string, unknown>[]) : [], all.filter((g) => g.season === here), all, here);
+  const now = ctx.env.now().toISOString();
+  if (rows.length) await ctx.data.insertMany(COLLECTION_GRANTS, rows.map((r) => ({ ...r, createdAt: now }) as unknown as Doc));
+  ctx.log({ kind: "grant", id: "import" }, "imported", `${rows.length} from a CSV file`);
+  return { added: rows.length, skipped };
+}
+
+/** { id } -> {}. Takes a company off the Sponsor tracker. Business role. */
+export async function bizDeleteSponsor(ctx: Ctx, body: Doc) {
+  const row = (await getRecord(ctx, COLLECTION_SPONSORS, body.id, "sponsor")) as unknown as Sponsor;
+  await ctx.data.remove(COLLECTION_SPONSORS, String(row._id));
+  ctx.log({ kind: "sponsor", id: String(row._id) }, "deleted", row.company);
+  return {};
+}
+
+export async function bizDeleteGrant(ctx: Ctx, body: Doc) {
+  const row = (await getRecord(ctx, COLLECTION_GRANTS, body.id, "grant")) as unknown as Grant;
+  await ctx.data.remove(COLLECTION_GRANTS, String(row._id));
+  ctx.log({ kind: "grant", id: String(row._id) }, "deleted", row.title);
+  return {};
 }

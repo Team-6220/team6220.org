@@ -4,7 +4,7 @@ import { mockActions, seedMock, type MockDb } from "../ops/mock";
 import { rolesFor } from "../ops/roles";
 import { OpsError, type ApiRequest } from "../ops/types";
 import { today } from "../calendar/dates";
-import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, importGrants, importSponsors, priorGrantTitles, priorNames, publicGrant, publicSponsor, sameName, seasonLabel, statsFor } from "./plan";
+import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, importGrantRows, importGrants, importSponsorRows, importSponsors, priorGrantTitles, priorNames, publicGrant, publicSponsor, sameName, seasonLabel, statsFor } from "./plan";
 import type { Grant, Sponsor } from "./types";
 
 const plan = <T>(step: () => T): T => {
@@ -22,7 +22,7 @@ seedMock((db) => {
   const season = seasonLabel(today());
   const last = lastSeason();
   const sponsor = (s: Partial<Sponsor> & Pick<Sponsor, "company">, when = season) =>
-    db.save<Sponsor>(COLLECTION_SPONSORS, { season: when, studentContact: "", contact: "", status: "0. Needs research", support: "", amount: "", notes: "", tier: "", prior: false, createdAt: new Date().toISOString(), ...s });
+    db.save<Sponsor>(COLLECTION_SPONSORS, { season: when, studentContact: "", contact: "", status: "0. Needs research", support: "", amount: "", notes: "", tier: "", kind: "", prior: false, createdAt: new Date().toISOString(), ...s });
   sponsor({ company: "Discovery Cube", studentContact: "Maya Chen", contact: "Jordan Lee · jordan@example.com · (555) 010-0101", status: "3. Discussing", notes: "Interested in a workshop visit." });
   sponsor({ company: "Boeing", studentContact: "Sam", contact: "Bruce Wayne · bruce@example.com · (555) 010-0102", status: "5. Received monetary", support: "Sponsorship (money)", amount: "3,000", tier: "Griffin", prior: true });
   sponsor({ company: "Raytheon", studentContact: "Ada", contact: "Pat Kim · pat@example.com", status: "5. Received monetary", support: "Sponsorship (money)", amount: "1,500", tier: "Eagle", prior: true });
@@ -33,7 +33,7 @@ seedMock((db) => {
   sponsor({ company: "Wix Website", status: "5. Received in-kind", amount: "Website hosting", tier: "Lion", support: "In-kind" }, last);
   sponsor({ company: "Old Tool Supply", status: "4. Declined", contact: "Lou", notes: "Not sponsoring this year." }, last);
   const grant = (g: Partial<Grant> & Pick<Grant, "title">, when = season) =>
-    db.save<Grant>(COLLECTION_GRANTS, { season: when, organization: "", link: "", writer: "", status: "0. Needs research", deadline: "Rolling", amount: "", notes: "", questions: "", prior: false, sponsored: false, kind: "", createdAt: new Date().toISOString(), ...g });
+    db.save<Grant>(COLLECTION_GRANTS, { season: when, organization: "", link: "", writer: "", status: "0. Needs research", deadline: "Rolling", amount: "", notes: "", questions: "", qa: [], prior: false, sponsored: false, kind: "", createdAt: new Date().toISOString(), ...g });
   grant({ title: "PTSA Innovation Grant", organization: "LAHS PTSA", link: "https://example.com/ptsa", writer: "Hedy", kind: "Local (school, city)", status: "1. Applying", amount: "986.15 + 78.89 tax" });
   grant({ title: "SWYFT Robotics", organization: "SWYFT", writer: "Ada", kind: "FIRST / FRC-specific", status: "2. Submitted", deadline: "Jan 17, 2027" });
   grant({ title: "REV Robotics", organization: "REV Robotics", status: "5. Received", amount: "1,000", writer: "Nikola", kind: "FIRST / FRC-specific" });
@@ -127,6 +127,26 @@ mockActions({
       return { added: rows.length };
     },
   },
+  bizImportSponsorsCsv: {
+    who: "business",
+    run: (request, _a, db) => {
+      const here = seasonLabel(today());
+      const { rows, skipped } = importSponsorRows(Array.isArray(request.rows) ? (request.rows as Record<string, unknown>[]) : [], sponsors(db).filter((s) => s.season === here), sponsors(db), here);
+      for (const r of rows) db.save<Sponsor>(COLLECTION_SPONSORS, { ...r, createdAt: new Date().toISOString() } as Sponsor);
+      return { added: rows.length, skipped };
+    },
+  },
+  bizImportGrantsCsv: {
+    who: "business",
+    run: (request, _a, db) => {
+      const here = seasonLabel(today());
+      const { rows, skipped } = importGrantRows(Array.isArray(request.rows) ? (request.rows as Record<string, unknown>[]) : [], grants(db).filter((g) => g.season === here), grants(db), here);
+      for (const r of rows) db.save<Grant>(COLLECTION_GRANTS, { ...r, createdAt: new Date().toISOString() } as Grant);
+      return { added: rows.length, skipped };
+    },
+  },
+  bizDeleteSponsor: { who: "business", run: (request, _a, db) => { db.remove(COLLECTION_SPONSORS, String(request.id)); return {}; } },
+  bizDeleteGrant: { who: "business", run: (request, _a, db) => { db.remove(COLLECTION_GRANTS, String(request.id)); return {}; } },
   bizGrantToSponsor: {
     who: "business",
     run: (request, _a, db) => {
@@ -135,7 +155,7 @@ mockActions({
       const name = grant.organization || grant.title;
       const here = seasonLabel(today());
       if (sponsors(db).some((s) => s.season === here && sameName(s.company, name))) throw new OpsError("bad-request", `${name} is already on the Sponsor tracker.`);
-      const clean = plan(() => cleanSponsor({ company: name, status: "5. Received monetary", support: "Sponsorship (money)", amount: grant.amount, notes: `Received through ${grant.title}` }, null, here));
+      const clean = plan(() => cleanSponsor({ company: name, status: "5. Received monetary", support: "Sponsorship (money)", kind: grant.kind, amount: grant.amount, notes: `Received through ${grant.title}` }, null, here));
       const sponsor = db.save<Sponsor>(COLLECTION_SPONSORS, { ...clean, prior: priorNames(sponsors(db), here).some((p) => sameName(p, name)), createdAt: new Date().toISOString() } as Sponsor);
       db.save<Grant>(COLLECTION_GRANTS, { ...grant, sponsored: true });
       return { sponsor };

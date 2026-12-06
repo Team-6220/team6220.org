@@ -119,6 +119,10 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   bizAddGrant: { who: "team", run: business.bizAddGrant },
   bizSaveGrant: { who: "business", run: business.bizSaveGrant },
   bizImportGrants: { who: "business", run: business.bizImportGrants },
+  bizImportSponsorsCsv: { who: "business", run: business.bizImportSponsorsCsv },
+  bizImportGrantsCsv: { who: "business", run: business.bizImportGrantsCsv },
+  bizDeleteSponsor: { who: "business", run: business.bizDeleteSponsor },
+  bizDeleteGrant: { who: "business", run: business.bizDeleteGrant },
   bizGrantToSponsor: { who: "business", run: business.bizGrantToSponsor },
   bizStats: { who: "team", run: business.bizStats },
   // 1-2-3-100 (fundraising.ts)
@@ -139,6 +143,7 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   bizDecide: { who: "bizApprover", run: fundraising.bizDecide },
   bizStatus: { who: "business", run: fundraising.bizStatus },
   bizRemind: { who: "bizApprover", run: fundraising.bizRemind },
+  bizRoster: { who: "business", run: fundraising.bizRoster },
   bizGetSettings: { who: "team", run: fundraising.bizGetSettings },
   bizSaveSettings: { who: "lead", run: fundraising.bizSaveSettings },
   bizDistance: { who: "team", run: fundraising.bizDistance },
@@ -160,6 +165,7 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   bizHelperCheck: { who: "bizApprover", run: resources.bizHelperCheck },
   bizTestEmails: { who: "bizApprover", run: resources.bizTestEmails },
   bizBank: { who: "team", run: resources.bizBank },
+  bizBankAdd: { who: "team", run: resources.bizBankAdd },
   bizBankSave: { who: "lead", run: resources.bizBankSave },
   bizBankRemove: { who: "lead", run: resources.bizBankRemove },
   // RSVP (rsvp.ts)
@@ -248,6 +254,9 @@ export async function handleOpsRequest(request: Request, deps: OpsDeps): Promise
 /** GET /api/sponsorship-packet.pdf: the newest packet uploaded on the Business app's Sponsorship packet screen, for the
  *  main site's Sponsors page. Public (the packet is meant to be shared). Until one is uploaded, or if the Drive helper
  *  can't be reached, it sends people to the packet kept in the website's own files. */
+/** The newest packet's bytes, kept for a while so the next person doesn't wait for Drive. */
+const packetCache = new Map<string, { bytes: Uint8Array; until: number }>();
+
 export async function handleSponsorshipPacket(request: Request, deps: { env: OpsEnv }): Promise<Response> {
   const fallback = () => new Response(null, { status: 302, headers: { location: new URL("/sponsorship-packet.pdf", request.url).href, "cache-control": "no-store" } });
   try {
@@ -256,10 +265,16 @@ export async function handleSponsorshipPacket(request: Request, deps: { env: Ops
     const rows = (await env.data.query("biz_packets", {}, 100)) as unknown as { file: { id: string; name: string }; uploadedAt: string }[];
     const newest = [...rows].reverse().sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))[0];
     if (!newest) return fallback();
-    const got = await fundraising.drive(new Ctx(env, VISITOR), { action: "get", id: newest.file.id });
-    const bytes = Uint8Array.from(atob(String(got.data ?? "")), (c) => c.charCodeAt(0));
-    if (!bytes.length) return fallback();
-    return new Response(bytes, { status: 200, headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="Los Al Robotics Sponsorship Packet.pdf"`, "cache-control": "public, max-age=600" } });
+    let bytes = packetCache.get(newest.file.id);
+    if (!bytes || bytes.until < Date.now()) {
+      const got = await fundraising.drive(new Ctx(env, VISITOR), { action: "get", id: newest.file.id });
+      const data = Uint8Array.from(atob(String(got.data ?? "")), (c) => c.charCodeAt(0));
+      if (!data.length) return fallback();
+      bytes = { bytes: data, until: Date.now() + 60 * 60 * 1000 };
+      packetCache.clear();
+      packetCache.set(newest.file.id, bytes);
+    }
+    return new Response(bytes.bytes.slice().buffer as ArrayBuffer, { status: 200, headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="Los Al Robotics Sponsorship Packet.pdf"`, "cache-control": "public, max-age=3600" } });
   } catch (err) {
     console.error("sponsorship packet: using the saved file", err instanceof Error ? err.name : "unknown");
     return fallback();

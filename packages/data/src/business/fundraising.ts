@@ -186,6 +186,7 @@ export function cleanPitch(input: Input, before: Pitch | null): Partial<Pitch> {
   if (!before || isOpen(before.plan)) {
     out.company = text(input, "company", "company", 100, b.company);
     out.contactName = text(input, "contactName", "contact name", 100, b.contactName);
+    out.kind = "kind" in input ? ((GRANT_KINDS as readonly string[]).includes(String(input.kind)) ? (input.kind as GrantKind) : "") : b.kind ?? "";
     out.contactEmail = text(input, "contactEmail", "contact email", 150, b.contactEmail);
     out.contactPhone = text(input, "contactPhone", "phone", 40, b.contactPhone);
     out.method = "method" in input ? ((PITCH_METHODS as readonly string[]).includes(input.method as string) ? (input.method as Pitch["method"]) : "email") : (b.method ?? "email");
@@ -210,9 +211,9 @@ export function cleanPitch(input: Input, before: Pitch | null): Partial<Pitch> {
   return out;
 }
 
-export function pitchPlanProblem(p: Pick<Pitch, "company" | "contactName" | "contactEmail" | "method" | "why">, minWords: number): string {
+export function pitchPlanProblem(p: Pick<Pitch, "company" | "kind" | "contactEmail" | "method" | "why">, minWords: number): string {
   if (!p.company) return "Type the company's name.";
-  if (!p.contactName) return "Type who you will write to.";
+  if (!p.kind) return "Pick the type of funder.";
   if (p.method === "email" && !/.+@.+\..+/.test(p.contactEmail)) return "Type the contact's email.";
   if (wordCount(p.why) < minWords) return `"Why this company fits us" needs at least ${minWords} words (you have ${wordCount(p.why)}).`;
   return "";
@@ -307,9 +308,16 @@ export function progressRows(r: StudentRecords, today: string): ProgressRow[] {
 // ----- email templates -----
 
 /** What a template's [Brackets] are filled with. Anything else in brackets is left as typed. */
+/** Fills [Fields] from `values`. A field left empty stays as written, except an optional one (its name ends in ?), which is filled with nothing. */
 export function fillTemplate(text: string, values: Record<string, string>): string {
-  return text.replace(/\[([^\]]+)\]/g, (whole, name: string) => (name in values && values[name] ? values[name] : whole));
+  return text.replace(/\[([^\]]+)\]/g, (whole, name: string) => (name in values && (values[name] || name.endsWith("?")) ? values[name] : whole));
 }
+
+/** A subject on one line with no doubled or stray spaces (an optional field left empty can leave one). */
+export const tidySubject = (subject: string) => subject.replace(/\s+/g, " ").trim();
+
+/** A funder that is local (school, city, neighbours): its pitch subject says "Local". */
+export const isLocalKind = (kind: string | undefined) => kind === "Local (school, city)";
 
 /** The short line under a student's name on Everyone's status: "Plan sent", "2 of 3", "$45 of $100". */
 export function statusDetail(r: StudentRecords): string {
@@ -410,7 +418,7 @@ export function emailable(sponsors: Sponsor[]): (Sponsor & { to: string; contact
 export const giftOf = (s: Pick<Sponsor, "amount" | "support">): string => (s.support === "In-kind" || !/^\d/.test(s.amount) ? s.amount || "support" : `$${s.amount}`);
 
 export interface EmailValues {
-  sponsor: Pick<Sponsor, "company" | "amount" | "support" | "tier">;
+  sponsor: Pick<Sponsor, "company" | "amount" | "support" | "tier"> & { kind?: Sponsor["kind"] };
   contactName: string;
   yourName: string;
   yourSubteam?: string;
@@ -426,6 +434,7 @@ export interface EmailValues {
 export function composeEmail(template: { subject: string; body: string }, v: EmailValues): { subject: string; paragraphs: string[] } {
   const values: Record<string, string> = {
     Contact: v.contactName || "friend of the team",
+    "Local?": isLocalKind(v.sponsor.kind) ? "Local" : "",
     Company: v.sponsor.company,
     Gift: giftOf(v.sponsor),
     Tier: v.sponsor.tier,
@@ -445,7 +454,7 @@ export function composeEmail(template: { subject: string; body: string }, v: Ema
   const body = template.body.split("\n\n").filter((p) => { const only = p.trim().match(/^\[([^\]]+)\]$/); return !(only && values[only[1]] === ""); }).join("\n\n");
   // "As a [Tier] sponsor" reads "As an Eagle sponsor" when the tier starts with a vowel.
   const article = (text: string) => (/^[AEIOU]/.test(v.sponsor.tier) ? text.replace(new RegExp(`\\ba (${v.sponsor.tier})\\b`, "g"), "an $1") : text);
-  return { subject: article(fillTemplate(template.subject, values)), paragraphs: article(fillTemplate(body, values)).split("\n\n").map((p) => p.trim()).filter(Boolean) };
+  return { subject: tidySubject(article(fillTemplate(template.subject, values))), paragraphs: article(fillTemplate(body, values)).split("\n\n").map((p) => p.trim()).filter(Boolean) };
 }
 
 /** Made-up values for a test send of each template, so it reads like a real one. */

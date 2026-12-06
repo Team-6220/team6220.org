@@ -4,7 +4,7 @@
 //   bizBank / bizBankSave / bizBankRemove   the Answer bank (everyone on the team reads; leads change it)
 import { ATTACHED_IMAGES, LOGO_URL, emailHtml } from "../../business/emailHtml";
 import { COLLECTION_ANSWERS, COLLECTION_EMAILS, COLLECTION_TEMPLATES, OPERATIONS_ADDRESS, cleanAnswer, cleanTemplate, composeEmail, dayLabel, emailQueue, emailable, monthName, sampleValues, templatesWithStarters } from "../../business/fundraising";
-import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, seasonLabel } from "../../business/plan";
+import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, qaOf, seasonLabel } from "../../business/plan";
 import { TEMPLATE_SLOTS, type AnswerRow, type EmailTemplate, type Grant, type SentEmail, type Sponsor } from "../../business/types";
 import type { CalEvent } from "../../calendar/types";
 import { getRecord, type Ctx } from "./context";
@@ -44,7 +44,7 @@ export async function bizBank(ctx: Ctx) {
   const [rows, grants] = await Promise.all([ctx.data.query(COLLECTION_ANSWERS, {}, 500), ctx.data.query(COLLECTION_GRANTS, {}, 1000)]);
   return {
     rows: (rows as unknown as AnswerRow[]).sort((a, b) => a.order - b.order),
-    fromGrants: (grants as unknown as Grant[]).filter((g) => g.questions).map((g) => ({ title: g.title, season: g.season, questions: g.questions })),
+    fromGrants: (grants as unknown as Grant[]).filter((g) => qaOf(g).length).map((g) => ({ title: g.title, season: g.season, qa: qaOf(g) })),
   };
 }
 
@@ -56,6 +56,15 @@ export async function bizBankSave(ctx: Ctx, body: Doc) {
   const order = before?.order ?? (await ctx.data.query(COLLECTION_ANSWERS, {}, 500)).length;
   const saved = await ctx.data.save(COLLECTION_ANSWERS, { ...(before ?? {}), ...clean, order } as unknown as Doc);
   ctx.log({ kind: "biz", id: "bank" }, before ? "updated" : "added", clean.label || "the note");
+  return { row: saved };
+}
+
+/** { question, answer, usedIn? } -> { row }. Anyone on the team can add a question they met on a grant, with the answer. It is always a long answer; leads change or remove it. */
+export async function bizBankAdd(ctx: Ctx, body: Doc) {
+  const clean = plan(() => cleanAnswer({ kind: "long", label: body.question, value: body.answer, usedIn: body.usedIn ?? "" }));
+  const order = (await ctx.data.query(COLLECTION_ANSWERS, {}, 500)).length;
+  const saved = await ctx.data.save(COLLECTION_ANSWERS, { ...clean, order } as unknown as Doc);
+  ctx.log({ kind: "biz", id: "bank" }, "added", `${clean.label} (by ${ctx.actor.name})`);
   return { row: saved };
 }
 

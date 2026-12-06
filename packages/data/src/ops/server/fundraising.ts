@@ -181,8 +181,29 @@ const A = NO_APPROVAL;
 const BLANK: Record<Kind, Doc> = {
   restaurant: { restaurant: "", partner: "", date: "", allDay: false, startTime: "", endTime: "", address: "", miles: 0, link: "", notes: "", plan: A, flyer: null, proof: null, setupNotes: "", setUp: false },
   grant: { title: "", organization: "", link: "", deadline: "", asking: "", amount: "", notes: "", application: null, plan: A, submittedOn: "", finalFile: null, resultNotes: "", result: A, trackerId: "" },
-  pitch: { company: "", contactName: "", contactEmail: "", contactPhone: "", method: "email", why: "", plan: A, visit: { date: "", who: "", what: "" }, template: "", sentOn: "", sentBy: "", followUps: [], reply: "none", result: { status: "", support: "", amount: "", tier: "", expires: false, endDate: "", followUpsDone: false, notes: "" }, resultApproval: A, trackerId: "" },
+  pitch: { company: "", contactName: "", contactEmail: "", contactPhone: "", kind: "", method: "email", why: "", plan: A, visit: { date: "", who: "", what: "" }, template: "", sentOn: "", sentBy: "", followUps: [], reply: "none", result: { status: "", support: "", amount: "", tier: "", expires: false, endDate: "", followUpsDone: false, notes: "" }, resultApproval: A, trackerId: "" },
 };
+
+/** Which approval a step is about. */
+const approvalField = (kind: Kind | "merch", step: unknown) => (kind === "merch" ? "merchDone" : kind === "pitch" && step === "result" ? "resultApproval" : step === "result" ? "result" : "plan");
+
+/** What an approval does: an approved pitch plan puts the company on the Sponsor tracker; an approved pitch result fills in
+ *  how it ended; an approved grant result puts the grant on the Grant tracker. */
+async function applyApproved(ctx: Ctx, kind: Kind | "merch", row: Doc, step: string, student: string): Promise<void> {
+  if (kind === "pitch") {
+    const p = row as unknown as Pitch;
+    if (step === "result") {
+      const r = p.result;
+      row.trackerId = await syncSponsor(ctx, p, student, { status: (RESULT_TO_STATUS[r.status] ?? "2. Pending") as Sponsor["status"], support: r.support as Sponsor["support"], amount: r.amount.replace(/^\$/, ""), tier: r.tier as Sponsor["tier"], notes: r.notes });
+    } else row.trackerId = await syncSponsor(ctx, p, student, { status: "1. Request in progress" });
+  }
+  if (kind === "grant" && step === "result") {
+    const g = row as unknown as StudentGrant;
+    const here = season(ctx);
+    const clean = cleanGrant({ title: g.title, organization: g.organization, kind: g.kind, link: g.link, writer: student, status: "2. Submitted", deadline: g.deadline, notes: g.resultNotes }, null, here);
+    row.trackerId = String((await ctx.data.save(COLLECTION_GRANTS, { ...clean, prior: false, createdAt: now(ctx) } as unknown as Doc))._id);
+  }
+}
 
 /** { kind, id, step: "plan" | "result" | "setup" } -> { item }. Sends the step to Operations. */
 export async function bizItemSend(ctx: Ctx, body: Doc) {
@@ -232,6 +253,15 @@ export async function bizItemSend(ctx: Ctx, body: Doc) {
       label = `a sponsor pitch plan (${p.company})`;
     }
   }
+  // Operations don't wait for each other: what they send is approved on the spot, and moves on to the next step.
+  if (isOps(ctx)) {
+    if (body.step !== "setup") {
+      const field = approvalField(kind, body.step);
+      row[field] = plan(() => decide(row[field] as Approval, "approve", ctx.actor.name, "", at));
+      await applyApproved(ctx, kind, row, String(body.step), ctx.actor.name);
+    }
+    return { item: await ctx.data.save(KINDS[kind], { ...row, touchedAt: at } as Doc) };
+  }
   const saved = await ctx.data.save(KINDS[kind], { ...row, touchedAt: at } as Doc);
   await notify.sendAll(ctx, [notify.rules.bizWaiting(ctx.actor.name, label, await approvers(ctx))]);
   return { item: saved };
@@ -246,11 +276,11 @@ async function syncSponsor(ctx: Ctx, pitch: Pitch, studentName: string, fields: 
   const found = all.find((s) => sameName(s.company, pitch.company));
   const contact = [pitch.contactName, pitch.contactEmail, pitch.contactPhone].filter(Boolean).join(" · ");
   if (found) {
-    const clean = cleanSponsor(fields, found, here);
+    const clean = cleanSponsor({ ...fields, ...(pitch.kind && !found.kind ? { kind: pitch.kind } : {}) }, found, here);
     await ctx.data.save(COLLECTION_SPONSORS, { ...found, ...clean } as unknown as Doc);
     return found._id;
   }
-  const clean = cleanSponsor({ company: pitch.company, studentContact: studentName, contact, ...fields }, null, here);
+  const clean = cleanSponsor({ company: pitch.company, studentContact: studentName, contact, kind: pitch.kind, ...fields }, null, here);
   const saved = await ctx.data.save(COLLECTION_SPONSORS, { ...clean, createdAt: now(ctx) } as unknown as Doc);
   return String(saved._id);
 }
@@ -308,8 +338,10 @@ export async function bizMerchDone(ctx: Ctx) {
   const records = await recordsOf(ctx, ctx.actor.id);
   if (records.choice?.option !== "merch") throw apiError("bad-request", "Pick Merch first.");
   if (merchTotal(records.sales) < MERCH_GOAL) throw apiError("bad-request", `Sell $${MERCH_GOAL} first (you have $${merchTotal(records.sales)}).`);
-  const merchDone = plan(() => sendApproval(records.choice!.merchDone, now(ctx)));
+  let merchDone = plan(() => sendApproval(records.choice!.merchDone, now(ctx)));
+  if (isOps(ctx)) merchDone = plan(() => decide(merchDone, "approve", ctx.actor.name, "", now(ctx))); // Operations approve their own on the spot
   const saved = await ctx.data.save(COLLECTION_CHOICES, { ...records.choice, merchDone, touchedAt: now(ctx) } as unknown as Doc);
+  if (isOps(ctx)) return { choice: saved };
   await notify.sendAll(ctx, [notify.rules.bizWaiting(ctx.actor.name, `merch sales of $${merchTotal(records.sales)}`, await approvers(ctx))]);
   return { choice: saved };
 }
@@ -369,26 +401,12 @@ export async function bizDecide(ctx: Ctx, body: Doc) {
   const kind = body.kind === "merch" ? "merch" : kindOf(body.kind);
   const collection = kind === "merch" ? COLLECTION_CHOICES : KINDS[kind];
   const row = await getRecord(ctx, collection, body.id, "item");
-  const field = kind === "merch" ? "merchDone" : kind === "pitch" && body.step === "result" ? "resultApproval" : body.step === "result" ? "result" : "plan";
+  const field = approvalField(kind, body.step);
   const decided = plan(() => decide(row[field] as Approval, body.decision, ctx.actor.name, body.note, now(ctx)));
   row[field] = decided;
   const approved = decided.status === "approved";
   const student = await nameOf(ctx, String(row.memberId));
-  // An approved pitch plan puts the company on the Sponsor tracker; an approved pitch result fills in how it ended; an
-  // approved grant result puts the grant on the Grant tracker.
-  if (approved && kind === "pitch") {
-    const p = row as unknown as Pitch;
-    if (body.step === "result") {
-      const r = p.result;
-      row.trackerId = await syncSponsor(ctx, p, student, { status: (RESULT_TO_STATUS[r.status] ?? "2. Pending") as Sponsor["status"], support: r.support as Sponsor["support"], amount: r.amount.replace(/^\$/, ""), tier: r.tier as Sponsor["tier"], notes: r.notes });
-    } else row.trackerId = await syncSponsor(ctx, p, student, { status: "1. Request in progress" });
-  }
-  if (approved && kind === "grant" && body.step === "result") {
-    const g = row as unknown as StudentGrant;
-    const here = season(ctx);
-    const clean = cleanGrant({ title: g.title, organization: g.organization, kind: g.kind, link: g.link, writer: student, status: "2. Submitted", deadline: g.deadline, notes: g.resultNotes }, null, here);
-    row.trackerId = String((await ctx.data.save(COLLECTION_GRANTS, { ...clean, prior: false, createdAt: now(ctx) } as unknown as Doc))._id);
-  }
+  if (approved) await applyApproved(ctx, kind, row, String(body.step), student);
   const saved = await ctx.data.save(collection, { ...row, touchedAt: now(ctx) } as Doc);
   const what = kind === "merch" ? "your merch sales" : kind === "restaurant" ? "your restaurant day" : kind === "grant" ? `your grant (${row.title})` : `your sponsor pitch (${row.company})`;
   await notify.sendAll(ctx, [notify.rules.bizDecided(what, approved, decided.note, String(row.memberId))]);
@@ -427,6 +445,11 @@ export async function bizRemind(ctx: Ctx, body: Doc) {
 }
 
 // ----- settings -----
+
+/** {} -> { people }. The team members who are asked to do 1-2-3-100 (the ones shown in the roster), for the exempt list. Business role. */
+export async function bizRoster(ctx: Ctx) {
+  return { people: (await teamMembers(ctx)).map((p) => ({ memberId: p.memberId, name: p.name })).sort((a, b) => a.name.localeCompare(b.name)) };
+}
 
 /** {} -> { settings }. Students read it too: the deadline and the limits. */
 export async function bizGetSettings(ctx: Ctx) {

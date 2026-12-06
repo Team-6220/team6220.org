@@ -1,6 +1,6 @@
 // /apps/business/settings: the 1-2-3-100 deadline, reminders, limits and who is exempt. Leads change them; the other roles can read.
 import { useEffect, useState } from "react";
-import { business, ops, type Me, type Person } from "@team6220/data";
+import { business, type Me } from "@team6220/data";
 import { Btn, Field, Fields, Note, PageHeader, Screen, Section } from "@team6220/ui";
 import { ErrorNote } from "./student";
 
@@ -21,13 +21,13 @@ function whenText(steps: business.BizSettings["reminders"], i: number): string {
 
 export function Settings({ me }: { me: Me }) {
   const [s, setS] = useState<business.BizSettings | null>(null);
-  const [people, setPeople] = useState<Person[]>([]);
+  const [people, setPeople] = useState<{ memberId: string; name: string }[]>([]);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   useEffect(() => {
     void business.settings().then(setS, (e) => setError(e instanceof Error ? e.message : "We couldn't load the settings."));
-    void ops.listPeople().then(setPeople, () => undefined);
+    void business.roster().then(setPeople, () => undefined);
   }, []);
 
   if (!s) return <Screen><PageHeader title="1-2-3-100 settings" />{error ? <ErrorNote message={error} /> : <p className="k-hint" role="status">Loading…</p>}</Screen>;

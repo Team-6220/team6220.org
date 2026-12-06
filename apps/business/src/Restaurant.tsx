@@ -65,14 +65,14 @@ export function Restaurant({ me }: { me: Me }) {
           : <p className="biz-good">✓ About {distance.miles} miles from Los Alamitos High School (calculated from the address)</p>)}
         <Field label="Their fundraiser page or contact (optional)" hint="A link or an email, if they have one"><input className="k-input" value={form.link} onChange={set("link")} disabled={!open || full} /></Field>
         <Field label="Notes or questions for Operations" hint="Optional. Operations sees this when they review"><textarea className="k-input" rows={3} value={form.notes} onChange={set("notes")} disabled={!open || full} /></Field>
-        {open && !full && <div><Btn kind="primary" disabled={busy} onClick={() => void send()}>Send to Operations for approval</Btn></div>}
+        {open && !full && <div><Btn kind="primary" disabled={busy} onClick={() => void send()}>{ops ? "Save and move to step 2" : "Send to Operations for approval"}</Btn></div>}
       </Step>
       <Step n={2} title="Fully set up" state={day?.setUp ? "done" : approved ? "your-turn" : "locked"} note={approved ? "Upload the flyer and your proof, then tell Operations" : "Opens after Operations approves step 1"}>
         <FileDrop label="Flyer" hint="Drop your flyer here, or click to choose" file={day?.flyer ?? null} disabled={!approved || day?.setUp} onFile={(f) => void act(() => business.attach("restaurant", day!._id, "flyer", f))} />
         <FileDrop label="Proof you contacted the restaurant (PDF or screenshot)" hint="Drop a PDF or screenshots of your email or messages with the restaurant" file={day?.proof ?? null} disabled={!approved || day?.setUp} onFile={(f) => void act(() => business.attach("restaurant", day!._id, "proof", f))} />
         <PdfHelp />
         <Field label="Notes or questions for Operations" hint="Optional. Operations sees this when they review"><textarea className="k-input" rows={3} value={form.setupNotes} onChange={set("setupNotes")} disabled={!approved || day?.setUp} /></Field>
-        <div><Btn kind="primary" disabled={!approved || busy || day?.setUp} onClick={() => void act(async () => { await business.itemSave("restaurant", { setupNotes: form.setupNotes }, { id: day!._id }); await business.itemSend("restaurant", day!._id, "setup"); })}>Tell Operations it's all set up</Btn></div>
+        <div><Btn kind="primary" disabled={!approved || busy || day?.setUp} onClick={() => void act(async () => { await business.itemSave("restaurant", { setupNotes: form.setupNotes }, { id: day!._id }); await business.itemSend("restaurant", day!._id, "setup"); })}>{ops ? "Save: it's all set up" : "Tell Operations it's all set up"}</Btn></div>
       </Step>
       <Note>There is no result to approve for restaurant days. Once Operations sees that it is fully set up, you are done.</Note>
       <PeopleList id="biz-people" />

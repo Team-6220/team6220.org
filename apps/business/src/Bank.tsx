@@ -30,7 +30,7 @@ export function Bank({ me }: { me: Me }) {
   const facts = data.rows.filter((r) => r.kind === "fact");
   const longs: Long[] = [
     ...data.rows.filter((r) => r.kind === "long").map((r) => ({ key: r._id, row: r, question: r.label, answer: r.value, usedIn: r.usedIn })),
-    ...data.fromGrants.map((g) => ({ key: `grant:${g.season}:${g.title}`, row: null, question: `Questions from ${g.title}`, answer: g.questions, usedIn: g.title })),
+    ...data.fromGrants.flatMap((g) => g.qa.map((x, i) => ({ key: `grant:${g.season}:${g.title}:${i}`, row: null, question: x.question, answer: x.answer, usedIn: g.title }))),
   ];
   const columns: Column<Long>[] = [
     { key: "question", label: "Question", width: "minmax(0, 1.2fr)", menu: ["text"] },
@@ -71,17 +71,17 @@ export function Bank({ me }: { me: Me }) {
       </Section>
 
       <Section title="Longer answers - use for inspiration">
-        <Note>Copy your answer here if you got a substantially new question in a grant you filled out.</Note>
-        <DataTable columns={columns} rows={longs} rowKey={(r) => r.key} empty="No answers yet."
+        <Note>Got a new question on a grant you filled out? Add it here with your answer, so the next person has it.</Note>
+        <DataTable columns={columns} rows={longs} rowKey={(r) => r.key} actionsWidth="92px" empty="No answers yet."
           actions={(r) => <>{lead && r.row && <Btn icon="edit" title="Change this answer" onClick={() => setDraft(r.row!)} />}<Btn icon="copy" title="Copy the answer" onClick={() => copy(r.answer)} /></>} />
-        {lead && <div><Btn onClick={() => setDraft({ kind: "long", label: "", value: "", usedIn: "" })}>+ Add an answer</Btn></div>}
+        <div><Btn onClick={() => setDraft({ kind: "long", label: "", value: "", usedIn: "" })}>+ Add a question and answer</Btn></div>
         {draft && (
           <div className="k-box biz-box k-form">
             <input className="k-input" placeholder="Question" value={draft.label ?? ""} onChange={(e) => setDraft({ ...draft, label: e.target.value })} />
             <textarea className="k-input" rows={5} placeholder="Answer" value={draft.value ?? ""} onChange={(e) => setDraft({ ...draft, value: e.target.value })} />
             <input className="k-input" placeholder="Used in (optional)" value={draft.usedIn ?? ""} onChange={(e) => setDraft({ ...draft, usedIn: e.target.value })} />
             <div className="biz-row">
-              <Btn kind="primary" onClick={() => void act(async () => { await business.saveAnswer({ ...draft, kind: "long" }); setDraft(null); })}>Save</Btn>
+              <Btn kind="primary" onClick={() => void act(async () => { await (lead || draft._id ? business.saveAnswer({ ...draft, kind: "long" }) : business.addAnswer(draft.label ?? "", draft.value ?? "", draft.usedIn ?? "")); setDraft(null); })}>Save</Btn>
               <Btn onClick={() => setDraft(null)}>Cancel</Btn>
               {draft._id && <Btn icon="remove" title="Remove this answer" onClick={() => void act(async () => { await business.removeAnswer(draft._id!); setDraft(null); })} />}
             </div>

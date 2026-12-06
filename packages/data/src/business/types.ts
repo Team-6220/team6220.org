@@ -21,6 +21,12 @@ export type SupportType = (typeof SUPPORT_TYPES)[number];
 export const SPONSOR_STAGES = ["Needs research", "Request in progress", "Pending", "Discussing", "Decided", "Received"] as const;
 export const GRANT_STAGES = ["Needs research", "Applying", "Submitted", "Follow-up", "Decided", "Received"] as const;
 
+/** A question from a grant application and the answer we gave. */
+export interface QA {
+  question: string;
+  answer: string;
+}
+
 /** One company on the Sponsor tracker (`biz_sponsors`). */
 export interface Sponsor extends Item {
   /** The school year it was added in: "2026–27". */
@@ -36,6 +42,8 @@ export interface Sponsor extends Item {
   amount: string;
   notes: string;
   tier: Tier | "";
+  /** The type of funder: local, corporate, a foundation... (the same list as grants). */
+  kind: GrantKind | "";
   /** Accepted in any earlier season: shown as small grey text under the name. */
   prior: boolean;
   createdAt: string;
@@ -60,6 +68,8 @@ export interface Grant extends Item {
   notes: string;
   /** The application's questions, which also load into the Answer bank. */
   questions: string;
+  /** The application's questions and our answers, one pair each. */
+  qa: QA[];
   /** Received in an earlier season. */
   prior: boolean;
   /** A received grant's giver was added to the Sponsor tracker. */
@@ -203,6 +213,8 @@ export interface Pitch extends Item {
   contactName: string;
   contactEmail: string;
   contactPhone: string;
+  /** The type of funder (required for a pitch). */
+  kind: GrantKind | "";
   method: PitchMethod;
   /** "Why this company fits us": at least the minimum number of words (a setting). */
   why: string;

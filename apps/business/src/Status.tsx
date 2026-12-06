@@ -44,7 +44,7 @@ export function Status({ me }: { me: Me }) {
         { label: "Exempt", value: n("exempt") },
       ]} />
       <Tabs items={[{ id: "all", label: `All ${data.rows.length}` }, ...(["done", "waiting", "inProgress", "notStarted", "exempt"] as const).map((s) => ({ id: s, label: `${LABEL[s].replace(" on Operations", "")} ${n(s)}` }))]} value={tab} onChange={setTab} />
-      <DataTable columns={columns} rows={rows} rowKey={(r) => r.memberId} statusKey="standing" actions={canRemind ? (r) => (r.standing === "done" || r.standing === "exempt" ? null : <Btn small onClick={() => void remind([r.memberId])}>Send reminder</Btn>) : undefined} />
+      <DataTable columns={columns} rows={rows} rowKey={(r) => r.memberId} statusKey="standing" actionsWidth="120px" actions={canRemind ? (r) => (r.standing === "done" || r.standing === "exempt" ? null : <Btn small onClick={() => void remind([r.memberId])}>Send reminder</Btn>) : undefined} />
       <Note>Students who are exempt are not counted and are not reminded. Each student picks one option. Mark someone exempt, or give them a later date, in the 1-2-3-100 settings.</Note>
     </Screen>
   );

@@ -85,6 +85,8 @@ export interface Person extends Item {
   githubLogin?: string;
   subteams: string[];
   active: boolean;
+  /** Shown in the roster. A team member is by default; a lead can turn it off for an alt or test account, which then has everything a member has but isn't asked to fill out what each member does once (1-2-3-100, RSVP). */
+  showInRoster?: boolean;
   /** A parent who supervises (or is doing the paperwork to): see the Calendar's Supervisors screen. */
   supervisor?: SupervisorInfo;
 }

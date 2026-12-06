@@ -1,7 +1,7 @@
 // The Business app's rules, worked out in one place. The server (ops/server/business.ts) and the demo backend (./mock.ts)
 // both use this file, so a rule is written once. No Wix, no network. Plan: https://github.com/Team-6220/team6220.org/wiki/Operations-Business
 import { seasonOf } from "../attendance/stats";
-import { GRANT_KINDS, GRANT_STATUSES, SPONSOR_STATUSES, SUPPORT_TYPES, TIERS, stageOf, type BizStats, type Grant, type GrantPublic, type NewRow, type Sponsor, type SponsorPublic } from "./types";
+import { GRANT_KINDS, GRANT_STATUSES, SPONSOR_STATUSES, SUPPORT_TYPES, TIERS, stageOf, type BizStats, type Grant, type GrantPublic, type NewRow, type QA, type Sponsor, type SponsorPublic } from "./types";
 
 export const COLLECTION_SPONSORS = "biz_sponsors";
 export const COLLECTION_GRANTS = "biz_grants";
@@ -39,7 +39,7 @@ const isMonetary = (support: string, status: string) => support === "Sponsorship
 export function cleanSponsor(input: Input, before: Sponsor | null, season: string): NewRow<Sponsor> {
   const pick = <T extends readonly string[]>(list: T, value: unknown, fallback: T[number] | ""): T[number] | "" => (typeof value === "string" && (list as readonly string[]).includes(value) ? (value as T[number]) : fallback);
   const has = (key: string) => key in input;
-  const base = before ?? { season, company: "", studentContact: "", contact: "", status: SPONSOR_STATUSES[0], support: "" as const, amount: "", notes: "", tier: "" as const, prior: false };
+  const base = before ?? { season, company: "", studentContact: "", contact: "", status: SPONSOR_STATUSES[0], support: "" as const, amount: "", notes: "", tier: "" as const, kind: "" as const, prior: false };
 
   const status = has("status") ? (pick(SPONSOR_STATUSES, input.status, base.status) as Sponsor["status"]) : base.status;
   const support = has("support") ? (pick(SUPPORT_TYPES, input.support, "") as Sponsor["support"]) : base.support;
@@ -62,6 +62,7 @@ export function cleanSponsor(input: Input, before: Sponsor | null, season: strin
     amount,
     notes: has("notes") ? clean(input.notes, "notes", 2000) : base.notes,
     tier,
+    kind: has("kind") ? pick(GRANT_KINDS, input.kind, "") as Sponsor["kind"] : base.kind ?? "",
     prior: base.prior,
   };
 }
@@ -86,7 +87,7 @@ export function importSponsors(from: Sponsor[], here: Sponsor[], everything: Spo
   const out: NewRow<Sponsor>[] = [];
   for (const s of from) {
     if (here.some((h) => sameName(h.company, s.company)) || out.some((o) => sameName(o.company, s.company))) continue;
-    out.push({ ...cleanSponsor({ company: s.company, contact: s.contact, notes: s.notes }, null, season), prior: prior.some((p) => sameName(p, s.company)) });
+    out.push({ ...cleanSponsor({ company: s.company, contact: s.contact, notes: s.notes, kind: s.kind }, null, season), prior: prior.some((p) => sameName(p, s.company)) });
   }
   return out;
 }
@@ -95,7 +96,7 @@ export function importSponsors(from: Sponsor[], here: Sponsor[], everything: Spo
 
 export function cleanGrant(input: Input, before: Grant | null, season: string): NewRow<Grant> {
   const has = (key: string) => key in input;
-  const base = before ?? { season, title: "", organization: "", link: "", writer: "", status: GRANT_STATUSES[0], deadline: "", amount: "", notes: "", questions: "", prior: false, sponsored: false, kind: "" as const };
+  const base = before ?? { season, title: "", organization: "", link: "", writer: "", status: GRANT_STATUSES[0], deadline: "", amount: "", notes: "", questions: "", qa: [], prior: false, sponsored: false, kind: "" as const };
   const status = typeof input.status === "string" && (GRANT_STATUSES as readonly string[]).includes(input.status) ? (input.status as Grant["status"]) : base.status;
   return {
     season: base.season,
@@ -108,11 +109,24 @@ export function cleanGrant(input: Input, before: Grant | null, season: string): 
     amount: has("amount") ? clean(input.amount, "amount", 100) : base.amount,
     notes: has("notes") ? clean(input.notes, "notes", 2000) : base.notes,
     questions: has("questions") ? clean(input.questions, "questions", 6000) : base.questions,
+    qa: has("qa") ? cleanQA(input.qa) : base.qa ?? [],
     kind: has("kind") ? ((GRANT_KINDS as readonly string[]).includes(input.kind as string) ? (input.kind as Grant["kind"]) : "") : base.kind,
     prior: base.prior,
     sponsored: base.sponsored,
   };
 }
+
+/** The question and answer pairs typed on a grant: blank pairs are dropped. */
+export function cleanQA(value: unknown): QA[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .slice(0, 40)
+    .map((x) => ({ question: clean((x as Record<string, unknown>)?.question, "question", 1000), answer: clean((x as Record<string, unknown>)?.answer, "answer", 6000) }))
+    .filter((x) => x.question || x.answer);
+}
+
+/** A grant's questions and answers. A grant saved before they were pairs has its questions as one block of text: that shows as one question. */
+export const qaOf = (g: Pick<Grant, "qa" | "questions">): QA[] => (g.qa?.length ? g.qa : g.questions ? [{ question: g.questions, answer: "" }] : []);
 
 export const publicGrant = (g: Grant): GrantPublic => ({ _id: g._id, season: g.season, title: g.title, link: g.link, status: g.status, deadline: g.deadline, prior: g.prior });
 
@@ -124,7 +138,7 @@ export function importGrants(from: Grant[], here: Grant[], everything: Grant[], 
   const out: NewRow<Grant>[] = [];
   for (const g of from) {
     if (here.some((h) => sameName(h.title, g.title)) || out.some((o) => sameName(o.title, g.title))) continue;
-    out.push({ ...cleanGrant({ title: g.title, organization: g.organization, link: g.link, notes: g.notes, questions: g.questions }, null, season), prior: prior.some((p) => sameName(p, g.title)) });
+    out.push({ ...cleanGrant({ title: g.title, organization: g.organization, link: g.link, notes: g.notes, questions: g.questions, qa: g.qa, kind: g.kind }, null, season), prior: prior.some((p) => sameName(p, g.title)) });
   }
   return out;
 }
@@ -172,4 +186,39 @@ export function statsFor(season: string, sponsors: Sponsor[], grants: Grant[], e
     restaurant: extra.restaurant ?? { used: 0, limit: 3 },
     progress: extra.progress ?? { done: 0, waiting: 0, inProgress: 0, notStarted: 0 },
   };
+}
+
+// ----- importing rows from a CSV file -----
+
+/** Rows from a CSV file for the Sponsor tracker: a company already here (or listed twice) is skipped, and so is a row that can't be used. */
+export function importSponsorRows(lines: Record<string, unknown>[], here: Sponsor[], everything: Sponsor[], season: string): { rows: NewRow<Sponsor>[]; skipped: string[] } {
+  const prior = priorNames(everything, season);
+  const rows: NewRow<Sponsor>[] = [];
+  const skipped: string[] = [];
+  lines.slice(0, 500).forEach((line, i) => {
+    try {
+      const row = cleanSponsor(line, null, season);
+      if (here.some((h) => sameName(h.company, row.company)) || rows.some((o) => sameName(o.company, row.company))) return void skipped.push(`${row.company} (already on the tracker)`);
+      rows.push({ ...row, prior: prior.some((p) => sameName(p, row.company)) });
+    } catch (e) {
+      skipped.push(`Line ${i + 2}: ${e instanceof Error ? e.message : "can't be read"}`);
+    }
+  });
+  return { rows, skipped };
+}
+
+export function importGrantRows(lines: Record<string, unknown>[], here: Grant[], everything: Grant[], season: string): { rows: NewRow<Grant>[]; skipped: string[] } {
+  const prior = priorGrantTitles(everything, season);
+  const rows: NewRow<Grant>[] = [];
+  const skipped: string[] = [];
+  lines.slice(0, 500).forEach((line, i) => {
+    try {
+      const row = cleanGrant(line, null, season);
+      if (here.some((h) => sameName(h.title, row.title)) || rows.some((o) => sameName(o.title, row.title))) return void skipped.push(`${row.title} (already on the tracker)`);
+      rows.push({ ...row, prior: prior.some((p) => sameName(p, row.title)) });
+    } catch (e) {
+      skipped.push(`Line ${i + 2}: ${e instanceof Error ? e.message : "can't be read"}`);
+    }
+  });
+  return { rows, skipped };
 }
