@@ -1,641 +1,800 @@
-/* Styles only Icarus needs. Everything else comes from @team6220/ui. */
-.t-page:has(.icr) {
-  --page-width: 96rem; /* the chart wants all the width it can get */
-}
-.icr,
-.icr__stack {
-  display: grid;
-  gap: var(--space-3);
-}
-.icr > * {
-  min-width: 0; /* lets the chart scroll inside its own box instead of stretching the page */
-}
-.icr__top,
-.icr__buttons,
-.icr__filters,
-.icr__bulk {
+/* Styles only the Icarus app needs. Everything else comes from @team6220/ui. The Gantt chart's own sizes and colours are
+   set where it is drawn (Gantt.tsx), as in the design; what is here is the page around it. */
+
+/* ----- the Gantt chart's page ----- */
+.gnt-project {
   display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-2);
-}
-.icr__filters,
-.icr__buttons {
   align-items: center;
-  margin-bottom: var(--space-2);
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
 }
-.icr__countdown-text {
-  margin: 0 auto 0 0;
-  padding-bottom: var(--space-2);
-  font-weight: 700;
+.gnt-project select {
+  height: 40px;
+  min-width: 240px;
+  padding: 0 10px;
+  border: 1px solid #33333f;
+  border-radius: 4px;
+  background: #000;
+  color: #fff;
+  font: inherit;
 }
-.icr__tabs {
+.gnt-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
-  border-bottom: 1px solid var(--color-border);
+  gap: 8px;
+  align-items: center;
 }
-.icr__tab {
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-bottom: 3px solid transparent;
+.gnt {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.gnt:fullscreen {
+  background: #0b0b0e;
+  padding: 16px;
+  overflow: auto;
+  box-sizing: border-box;
+}
+.gnt-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+}
+.gnt-dates {
+  font-size: 12px;
+  color: #c5c6cd;
+}
+.gnt-toggles {
+  margin-left: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.gnt-toggles .k-toggle {
+  font-size: 12px;
+}
+.gnt-full {
+  height: 30px;
+  width: 34px;
+  border: 1px solid #33333f;
+  border-radius: 4px;
   background: none;
-  color: var(--color-muted);
-  font: inherit;
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.gnt-scroll {
+  border: 1px solid #33333f;
+  border-radius: 8px;
+  background: #0b0b0e;
+  overflow-x: auto;
+  isolation: isolate;
+  user-select: none;
+  /* The chart is dark in the design, whichever theme the page is in. */
+  color: #fff;
+}
+/* "Show time left" writes how long a bar has left on the bar itself. */
+.gnt--lt [data-k="p"]::after,
+.gnt--lt [data-k="t"]::after {
+  content: attr(data-lt);
+}
+.gnt [data-k="t"]::after {
+  padding-left: 6px;
+}
+.gnt-note {
+  margin: 0;
+  font-size: 12px;
+  color: #c5c6cd;
+}
+.gnt-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 10px 14px;
+  border: 1px solid #33333f;
+  border-radius: 8px;
+  background: #121216;
+}
+.gnt-legend > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 150px;
+  flex: 1;
+}
+.gnt-legend-head {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: #c5c6cd;
+  text-transform: uppercase;
+}
+.gnt-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #fff;
+  min-width: 0;
+}
+.gnt-swatch {
+  width: 22px;
+  height: 12px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ----- a button that opens a short list (Export ▾, + New ▾) ----- */
+.ica-menu {
+  position: relative;
+}
+.ica-menu > summary {
+  list-style: none;
   cursor: pointer;
 }
-.icr__tab--on {
-  border-bottom-color: var(--color-gold);
+.ica-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.ica-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 9;
+  min-width: 150px;
+  padding: 4px 0;
+  border: 1px solid #ffa300;
+  border-radius: 6px;
+  background: #1c1c24;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+.ica-menu-list button {
+  display: block;
+  width: 100%;
+  padding: 9px 14px;
+  border: 0;
+  background: none;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+.ica-menu-list button:hover,
+.ica-menu-list button:focus-visible {
+  background: #2a1f05;
+}
+
+.ica__demo {
+  margin-bottom: 12px;
+}
+
+/* ----- small pieces used on several screens ----- */
+.ica-num {
+  color: #ffa300;
+}
+.ica-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.ica-inline--strong {
+  gap: 10px;
+  font-weight: 600;
+}
+.ica-inline select {
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font: inherit;
+}
+.ica-inline--strong select {
+  min-width: 240px;
+}
+.ica-filters {
+  display: flex;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.ica-tag {
+  display: inline-block;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 1px 5px;
+  margin-right: 8px;
+  border-radius: 3px;
+  color: #000;
+}
+
+/* ----- the Kanban board ----- */
+.ica-board {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ica-board h3 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.ica-board-grid {
+  display: grid;
+  gap: 10px;
+}
+.ica-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  min-width: 0;
+  align-self: start;
+}
+.ica-col header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ica-col strong {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.ica-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.ica-count {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.ica-card {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  padding: 6px 9px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.ica-card[draggable="true"] {
+  cursor: grab;
+}
+.ica-card-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.ica-card-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--color-muted);
+}
+.ica-card-done {
+  flex: none;
+  height: 24px;
+  width: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: none;
+  color: #9be0a9;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ica-pitbox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 12px;
+  border: 2px solid;
+  border-radius: 8px;
+}
+@media (max-width: 760px) {
+  .ica-board-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* ----- a task's page ----- */
+.ica-split {
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+.ica-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ica-title {
+  flex: 1;
+  height: 44px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.ica-title-num {
+  color: #ffa300;
+  font-size: 18px;
+}
+.ica-gap {
+  height: 8px;
+}
+.ica-editor-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ica-editor {
+  position: relative;
+  overflow: hidden;
+}
+.ica-editor-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+}
+.ica-editor-tab {
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-right: 1px solid var(--color-border);
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+.ica-editor-tab[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--color-border) 40%, var(--color-bg));
   color: var(--color-ink);
 }
-.icr__link {
-  padding: 0;
+.ica-tools {
+  display: flex;
+  gap: 2px;
+  padding: 0 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.ica-tools button {
+  height: 28px;
+  min-width: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+.ica-tools button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-border) 40%, var(--color-bg));
+}
+.ica-editor textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.ica-preview {
+  padding: 12px 14px;
+  min-height: 120px;
+}
+.ica-editor-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--color-border);
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.ica-editor-foot > span {
+  flex: 1;
+}
+.ica-attach {
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ica-editor-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.ica-suggest {
+  position: absolute;
+  z-index: 9;
+  left: 12px;
+  top: 120px;
+  min-width: 260px;
+  max-height: 240px;
+  overflow: auto;
+  padding: 4px 0;
+  border: 1px solid #ffa300;
+  border-radius: 6px;
+  background: #1c1c24;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  font-size: 13px;
+}
+.ica-suggest-group {
+  padding: 4px 12px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #c5c6cd;
+}
+.ica-suggest button {
+  display: block;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.ica-suggest button:hover {
+  background: #2a1f05;
+}
+.ica-files {
+  list-style: none;
+  margin: 0;
+  padding: 6px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 13px;
+}
+.ica-files button:not(.k-link) {
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+.ica-md p {
+  margin: 6px 0;
+}
+.ica-md .ica-h {
+  font-weight: 700;
+  margin: 10px 0 4px;
+}
+.ica-quote {
+  border-left: 3px solid #4e4a5b;
+  padding-left: 10px;
+  color: var(--color-muted);
+}
+.ica-code {
+  background: #22222a;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+.ica-mention {
+  color: #8fb4ff;
+}
+.ica-check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid #22222a;
+}
+.ica-check input {
+  accent-color: #ffa300;
+}
+.ica-check > span {
+  flex: 1;
+}
+.ica-mini {
+  border: 1px solid var(--color-border);
+  background: none;
+  color: var(--color-ink);
+  border-radius: 4px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.ica-mini:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.ica-comment header {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 13px;
+  color: var(--color-muted);
+}
+.ica-comment header b {
+  color: var(--color-ink);
+}
+.ica-comment-body {
+  padding: 4px 14px 10px;
+  background: var(--color-bg);
+  border-radius: 0 0 8px 8px;
+}
+.ica-history {
+  font-size: 13px;
+}
+
+/* ----- the task page's sidebar ----- */
+.ica-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ica-side-section {
+  padding: 12px 0;
+  border-top: 1px solid #22222a;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ica-side-section:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.ica-side-head {
+  display: flex;
+  align-items: center;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.ica-side-head span {
+  flex: 1;
+}
+.ica-side-head button {
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  font-size: 14px;
+}
+.ica-side-head button[aria-expanded="true"] {
+  color: #ffa300;
+}
+.ica-side-body {
+  font-size: 13px;
+}
+.ica-label {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  margin: 0 4px 4px 0;
+}
+.ica-label button,
+.ica-x {
   border: 0;
   background: none;
   color: inherit;
-  font: inherit;
-  text-decoration: underline;
   cursor: pointer;
-}
-.icr__number {
-  color: var(--color-gold);
-  font-weight: 700;
-}
-.icr__overdue {
-  color: var(--color-error);
-  font-weight: 700;
-}
-.icr__small {
-  margin-left: var(--space-2);
-  padding: 0.15rem 0.5rem;
-  font-size: 0.8rem;
-}
-
-/* ----- the Gantt chart ----- */
-.icr__gantt {
-  --day: 1.6rem; /* the width of one day column */
-  overflow-x: auto;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-}
-.icr__chart {
-  border-collapse: separate; /* "collapse" breaks the pinned column in some browsers */
-  border-spacing: 0;
-  font-size: 0.85rem;
-  white-space: nowrap;
-}
-.icr__chart th,
-.icr__chart td {
-  padding: 0.2rem 0.5rem;
-  border-bottom: 1px solid var(--color-border);
-  text-align: left;
-  font-weight: 500;
-}
-.icr__chart thead th {
-  color: var(--color-muted);
-  font-size: 0.75rem;
-}
-/* The task column stays put while the days scroll. */
-.icr__pin {
-  position: sticky;
-  left: 0;
-  z-index: 2;
-  min-width: 13rem;
-  max-width: 20rem;
-  overflow: hidden;
-  background: var(--color-surface);
-  text-overflow: ellipsis;
-}
-.icr__chart .icr__day,
-.icr__chart .icr__span {
-  padding: 0.2rem 0;
-  text-align: center;
-}
-.icr__chart .icr__day {
-  width: var(--day);
-  min-width: var(--day);
-  max-width: var(--day);
-}
-.icr__span {
-  border-left: 1px solid var(--color-border);
-}
-.icr__day--saturday {
-  background: color-mix(in srgb, var(--color-gold) 14%, transparent);
-}
-.icr__chart .icr__day--today {
-  background: var(--color-gold);
-  color: var(--color-on-gold);
-  font-weight: 700;
-}
-.icr__countdown th {
-  font-variant-numeric: tabular-nums;
-}
-.icr__group th,
-.icr__group td {
-  background: var(--brand-panel-2, var(--color-surface));
-  color: var(--color-gold);
-  font-family: var(--font-title);
-  text-transform: uppercase;
-}
-/* One long cell per row; bars and lines are placed inside it by day. Saturdays are tinted with a background
-   that repeats every 7 days; --first-saturday (set on the cell) says which day column the first one is. */
-.icr__chart .icr__track {
-  position: relative;
-  height: 1.9rem;
-  min-width: calc(var(--days) * var(--day));
+  margin-left: 4px;
   padding: 0;
-  --s: var(--first-saturday, 0);
-  background: repeating-linear-gradient(
-    90deg,
-    transparent 0 calc(var(--s) * var(--day)),
-    color-mix(in srgb, var(--color-gold) 9%, transparent) calc(var(--s) * var(--day)) calc((var(--s) + 1) * var(--day)),
-    transparent calc((var(--s) + 1) * var(--day)) calc(7 * var(--day))
-  );
 }
-.icr__chart .icr__track--labels {
-  height: 1.6rem;
-  background: none;
-}
-.icr__bar {
-  position: absolute;
-  top: 0.35rem;
-  height: 1.2rem;
-  border-radius: var(--radius);
-  background: var(--brand-grey-light);
-}
-.icr__bar--in-progress {
-  background: var(--brand-blue);
-}
-.icr__bar--done {
-  background: var(--color-ok);
-  opacity: 0.75;
-}
-.icr__bar--cancelled {
-  background: repeating-linear-gradient(135deg, var(--color-border) 0 6px, transparent 6px 12px);
-}
-.icr__bar--overdue {
-  outline: 2px solid var(--color-error);
-}
-.icr__mark {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  pointer-events: none;
-}
-.icr__mark--today {
-  border-left: 2px solid var(--color-gold);
-}
-.icr__mark--event {
-  background: color-mix(in srgb, var(--color-error) 30%, transparent);
-}
-.icr__mark--milestone {
-  border-left: 2px dashed var(--color-muted);
-}
-.icr__line-label {
-  position: absolute;
-  top: 0.15rem;
-  padding: 0 0.3rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-.icr__line-label--event {
-  color: var(--color-error);
-}
-.icr__milestone {
-  position: absolute;
-  top: 0.25rem;
-  color: var(--color-ink);
-  font-family: var(--font-body);
-  font-size: 0.75rem;
-  text-transform: none;
-  transform: translateX(0.3rem);
-}
-.icr__task-button {
-  max-width: 100%;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-ink);
-  font: inherit;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.icr__task-button:hover {
-  text-decoration: underline;
-}
-.icr__empty {
-  color: var(--color-muted);
-  font-style: italic;
-}
-
-/* ----- lists and forms ----- */
-.icr__list,
-.icr__sublist,
-.icr__plain,
-.icr__preview {
-  margin: 0 0 var(--space-3);
-  padding: 0;
-  list-style: none;
-}
-.icr__plain li,
-.icr__preview li {
-  padding: var(--space-1) 0;
-  border-bottom: 1px solid var(--color-border);
-}
-.icr__preview-sub {
-  padding-left: var(--space-4) !important;
-}
-.icr__list-item {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr);
-  gap: var(--space-1) var(--space-3);
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-bottom: 1px solid var(--color-border);
-  background: none;
-  color: var(--color-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.icr__list-item:hover {
-  background: var(--color-surface);
-}
-.icr__fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  gap: 0 var(--space-3);
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.icr__wide {
-  grid-column: 1 / -1;
-}
-.icr__people {
-  max-height: 9rem;
-  overflow-y: auto;
-}
-.icr__scroll {
-  overflow-x: auto;
-}
-.icr__qty {
-  width: 5rem;
-}
-.icr__toggle {
-  font-weight: 600;
-}
-
-@media (max-width: 700px) {
-  .icr__list-item {
-    grid-template-columns: 1fr; /* one thing per line on a phone */
-  }
-  .icr__pin {
-    min-width: 9rem;
-    max-width: 11rem;
-  }
-}
-
-/* Printing the chart: only the chart, as wide as it needs. */
-@media print {
-  .icr__top,
-  .icr__tabs,
-  .icr__buttons,
-  .t-header,
-  .t-demo {
-    display: none;
-  }
-  .icr__gantt {
-    overflow: visible;
-    border: 0;
-  }
-  .icr__pin {
-    position: static;
-  }
-}
-
-/* ----- clicking the chart to add things ----- */
-.icr__chart .icr__track--clickable {
-  cursor: copy;
-}
-.icr__bar[role="button"] {
-  cursor: pointer;
-}
-.icr__gantt-hint {
-  margin: var(--space-1) var(--space-2);
-}
-.icr__menu-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  border: 0;
-  background: transparent;
-}
-.icr__menu {
-  position: fixed;
-  z-index: 21;
-  display: grid;
-  min-width: 13rem;
-  padding: var(--space-1);
-  border: 1px solid var(--color-gold);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-  box-shadow: var(--shadow);
-}
-.icr__menu-title {
-  margin: 0;
-  padding: var(--space-1) var(--space-2);
-  color: var(--color-muted);
-  font-size: 0.8rem;
-}
-.icr__menu button {
-  padding: var(--space-2);
-  border: 0;
-  background: none;
-  color: var(--color-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.icr__menu button:hover,
-.icr__menu button:focus-visible {
-  background: var(--color-bg);
-}
-
-/* ----- a task, laid out like a GitHub issue ----- */
-.icr__issue-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--color-border);
-}
-.icr__issue-title {
-  flex: 1 1 20rem;
-  margin: 0;
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-bg);
-  color: var(--color-ink);
-  font: 600 1.5rem/1.3 var(--font-body);
-  text-transform: none;
-}
-h2.icr__issue-title {
-  border-color: transparent;
-  background: none;
-}
-.icr__issue-number {
-  color: var(--color-muted);
-  font-size: 1.5rem;
-}
-.icr__issue-state {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-}
-.icr__issue-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(15rem, 20rem);
-  gap: var(--space-4);
-  padding-top: var(--space-3);
-}
-.icr__issue-side {
-  display: grid;
-  align-content: start;
-  gap: var(--space-3);
-}
-.icr__issue-side > * {
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--color-border);
-}
-.icr__side-label {
-  display: block;
-  margin-bottom: var(--space-1);
-  color: var(--color-muted);
-  font-size: 0.8rem;
-  font-weight: 700;
-}
-.icr__dates {
+.ica-dates {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-2);
+  gap: 8px;
 }
-.icr__plainset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.icr__chips {
+.ica-dates label {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-bottom: var(--space-1);
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--color-muted);
 }
-.icr__chip-x {
-  margin-left: var(--space-1);
-  padding: 0 0.2rem;
+.ica-pick {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  max-height: 200px;
+  overflow: auto;
+}
+.ica-pick button {
   border: 0;
   background: none;
-  color: var(--color-muted);
-  font: inherit;
+  color: var(--color-ink);
+  text-align: left;
+  padding: 6px 10px;
   cursor: pointer;
+  font: inherit;
 }
-.icr__mention-box {
-  position: relative;
+.ica-pick button:hover {
+  background: color-mix(in srgb, var(--color-border) 40%, var(--color-bg));
 }
-.icr__mention-box input {
-  width: 100%;
-  box-sizing: border-box;
+.ica-sub {
+  color: var(--color-ink);
+  text-decoration: none;
+  padding-left: 12px;
 }
-.icr__suggestions {
-  position: absolute;
-  z-index: 5;
-  left: 0;
-  right: 0;
-  margin: 0;
-  padding: var(--space-1);
-  list-style: none;
+.ica-issue {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ica-sync {
+  /* Fixed in the top right corner so it never takes part in the page's layout (it was being squeezed to a few pixels). */
+  position: fixed;
+  top: calc(var(--frame-top, 0px) + 8px);
+  right: calc(var(--frame-right, 0px) + 16px);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  padding: 4px 10px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: 999px;
   background: var(--color-surface);
-  box-shadow: var(--shadow);
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--color-muted);
+  pointer-events: none;
 }
-.icr__suggestion {
-  display: block;
-  width: 100%;
-  padding: var(--space-1) var(--space-2);
-  border: 0;
-  background: none;
-  color: var(--color-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+.ica-sync button {
+  pointer-events: auto;
 }
-.icr__suggestion--on {
-  background: var(--color-bg);
+.ica-sync-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #3ecf63;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #3ecf63 25%, transparent);
 }
-.icr__relation-add {
-  display: grid;
-  gap: var(--space-1);
+.ica-sync.is-busy .ica-sync-dot {
+  background: var(--color-gold);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-gold) 25%, transparent);
+  animation: ica-pulse 1s ease-in-out infinite;
 }
-.icr__comments {
-  margin: 0 0 var(--space-2);
-  padding: 0;
-  list-style: none;
+.ica-sync.is-bad .ica-sync-dot {
+  background: #ff5a4f;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #ff5a4f 25%, transparent);
 }
-.icr__comments li {
-  margin-bottom: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+.ica-sync.is-bad {
+  color: var(--color-danger);
 }
-.icr__comments p {
-  margin: var(--space-1) 0 0;
-  white-space: pre-wrap;
+@keyframes ica-pulse {
+  50% {
+    opacity: 0.35;
+  }
 }
-.icr__comment-box {
-  display: grid;
-  gap: var(--space-1);
-  justify-items: end;
-}
-.icr__comment-box textarea {
-  width: 100%;
-  box-sizing: border-box;
-}
-.icr__history {
-  margin-top: var(--space-3);
-}
-.icr__danger {
-  margin-left: auto;
-  color: var(--color-error);
+@media (prefers-reduced-motion: reduce) {
+  .ica-sync.is-busy .ica-sync-dot {
+    animation: none;
+  }
 }
 
-/* ----- the list of tasks, like GitHub's issue list ----- */
-.icr__issue-tabs {
-  display: flex;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-bottom: 0;
-  border-radius: var(--radius) var(--radius) 0 0;
-  background: var(--color-bg);
+/* ----- the Gantt chart's right-click menu and the new-task ghost ----- */
+.gnt-ghost {
+  position: absolute;
+  border-radius: 3px;
+  background: rgba(255, 163, 0, 0.35);
+  border: 1px dashed #ffa300;
+  pointer-events: none;
 }
-.icr__issue-tab {
-  padding: 0;
+.ica-ctx {
+  position: fixed;
+  z-index: 60;
+}
+.ica-ctx-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
   border: 0;
   background: none;
-  color: var(--color-muted);
-  font: inherit;
-  cursor: pointer;
+  cursor: default;
 }
-.icr__issue-tab--on {
-  color: var(--color-ink);
+.ica-menu-list button.is-danger {
+  color: #ff6b61;
+}
+
+/* The green "mark as done" button on a task's page. */
+.ica-done-btn {
+  height: 38px;
+  min-width: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: #2f9e57;
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ica-done-btn:hover {
+  background: #37b363;
+}
+
+/* A sidebar heading that opens its editor: the words and the gear are one button. */
+.ica-side-head--edit {
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
   font-weight: 700;
-}
-.icr__issues .icr__list {
-  border: 1px solid var(--color-border);
-  border-radius: 0 0 var(--radius) var(--radius);
-}
-.icr__issue-row {
-  display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
-  gap: var(--space-2);
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-bottom: 1px solid var(--color-border);
-  background: none;
-  color: var(--color-ink);
-  font: inherit;
   text-align: left;
-  cursor: pointer;
 }
-.icr__issue-row:hover {
-  background: var(--color-bg);
+.ica-side-head--edit:hover,
+.ica-side-head--edit[aria-expanded="true"] {
+  color: #ffa300;
 }
-.icr__issue-main-line .t-pill {
-  margin-left: var(--space-1);
+.ica-side-head--edit > span:last-child {
+  flex: none;
+  font-size: 14px;
 }
-.icr__issue-meta {
-  display: block;
-  color: var(--color-muted);
-  font-size: 0.85rem;
+
+.ica-codeblock {
+  position: relative;
+  margin: 8px 0;
 }
-.icr__issue-people {
-  color: var(--color-muted);
-  font-size: 0.85rem;
-}
-.icr__empty-list {
-  padding: var(--space-3);
+.ica-codeblock pre {
+  margin: 0;
+  padding: 10px 12px;
+  background: #0b0b0e;
   border: 1px solid var(--color-border);
+  border-radius: 6px;
+  overflow-x: auto;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+  color: #fff;
+}
+.ica-codeblock .ica-mini {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: #1c1c24;
+  color: #fff;
 }
 
-@media (max-width: 800px) {
-  .icr__issue-body {
-    grid-template-columns: 1fr; /* details go under the description on a phone */
-  }
-  .icr__issue-row {
-    grid-template-columns: 1.5rem minmax(0, 1fr);
-  }
-  .icr__issue-people {
-    grid-column: 2;
-  }
+/* The "delete this season" confirmation. */
+.ica-danger {
+  padding: 14px;
+  border: 2px solid #ff5a4f;
+  border-radius: 8px;
+  background: color-mix(in srgb, #ff5a4f 8%, var(--color-surface));
 }
-
-/* The @mention box, the comment box and the relation and filter dropdowns are not inside a .t-field label,
-   so give them the same look as the shared form fields. */
-.icr__mention-box input,
-.icr__comment-box textarea,
-.icr__relation-add select,
-.icr__filters input,
-.icr__filters select,
-.icr__buttons select,
-.icr__buttons input {
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-bg);
-  color: var(--color-ink);
-  font: inherit;
-}
-.icr__mention-box input:focus-visible,
-.icr__comment-box textarea:focus-visible {
-  outline: 2px solid var(--color-gold);
-  outline-offset: 1px;
-}
-.icr__issue-side .icr__link {
-  justify-self: start;
-}
-
-/* An input with a button beside it (event code + Look up). */
-.icr__inline {
-  display: flex;
-  gap: var(--space-1);
-}
-.icr__inline input {
-  flex: 1;
-  min-width: 0;
-}
-.icr__team-events {
-  margin-top: var(--space-3);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-border);
-}
-
-/* A project's GitHub repository, under its row in Projects. */
-.icr__repo {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0 0.75rem 0.5rem;
-  font-size: 0.9em;
+.ica-danger p {
+  margin: 0;
 }

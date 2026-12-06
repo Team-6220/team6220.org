@@ -13,7 +13,7 @@ const KINDS: Record<string, { collection: string; fields: Record<string, string>
     collection: "icarus_events",
     fields: { code: "text", displayName: "text", officialName: "text?", startDate: "date", endDate: "date", location: "text?", source: "text?" },
   },
-  season: { collection: "icarus_seasons", fields: { name: "text", startDate: "date", endDate: "date", eventIds: "list" } },
+  season: { collection: "icarus_seasons", fields: { name: "text", startDate: "date", endDate: "date", eventIds: "list", current: "bool", githubRepo: "repo" } },
   template: { collection: "icarus_templates", fields: { name: "text", tasks: "list", milestones: "list" } },
 };
 
@@ -28,6 +28,12 @@ function field(type: string, value: unknown, name: string): unknown {
   const base = optional ? type.slice(0, -1) : type;
   if (base === "subteams") return mockWantedSubteams(value);
   if (base === "list") return Array.isArray(value) ? value : [];
+  if (base === "bool") return value === true;
+  if (base === "repo") {
+    const repo = typeof value === "string" ? value.trim() : "";
+    if (repo && !/^Team-6220\/[A-Za-z0-9._-]+$/.test(repo)) throw new OpsError("bad-request", "Only repositories in the Team-6220 organization can be linked, like Team-6220/robot-2027.");
+    return repo;
+  }
   const s = typeof value === "string" ? value.trim() : "";
   if (!s && !optional) throw new OpsError("bad-request", `Missing ${name}.`);
   if (base === "date" && !isDate(s)) throw new OpsError("bad-request", `${name} must be a date (yyyy-mm-dd).`);
@@ -49,6 +55,24 @@ function demoTbaEvents(year: number): Draft<TeamEvent>[] {
 }
 
 mockActions({
+  uploadTaskFile: {
+    who: "team",
+    run: (request) => {
+      const name = String(request.name ?? "file");
+      if (!/\.(pdf|png|jpg|jpeg|gif|webp|txt|md|csv|xlsx|docx|zip|stl|step|stp|dxf|svg|3mf|c2d|nc|gcode)$/i.test(name)) throw new OpsError("bad-request", "That kind of file can't be attached. Pictures, PDFs, text, spreadsheets, documents and zip files can.");
+      return { file: { name, url: `drive:demo-${name}` } };
+    },
+  },
+  getTaskFile: {
+    who: "viewer",
+    run: (request, _actor, db) => {
+      const task = db.rows<Task>("icarus_tasks").find((t) => t._id === request.taskId);
+      const on = [task, ...db.rows<{ _id: string; taskId: string; files?: { name: string; url: string }[] }>("icarus_comments").filter((c) => c.taskId === request.taskId)].flatMap((r) => r?.files ?? []);
+      const file = on.find((f) => f.url === request.url);
+      if (!file) throw new OpsError("bad-request", "That file isn't on this task.");
+      return { name: file.name, mime: "text/plain", data: btoa(`Demo file: ${file.name}`) };
+    },
+  },
   lookupEvent: {
     who: "team",
     run: (request) => {
@@ -75,6 +99,34 @@ mockActions({
         orderedNotReceived: lines.filter((l) => l.orderedAt && Number(l.receivedQty) < Number(l.quantity)).map((l) => ({ _id: l._id, name: l.name })),
         partsPendingSetup: db.rows<Record<string, unknown> & { _id: string }>("production_parts").filter((p) => p.status === "pending-setup").map((p) => ({ _id: p._id, number: p.number, partName: p.partName })),
       };
+    },
+  },
+  // Demo GitHub: a few made-up issues for any Team-6220 repository.
+  listGithubIssues: {
+    who: "team",
+    run: (request) => {
+      if (!/^Team-6220\/[A-Za-z0-9._-]+$/.test(String(request.repo ?? ""))) throw new OpsError("bad-request", "Only repositories in the Team-6220 organization can be read, like Team-6220/robot-2027.");
+      return { issues: [{ number: 229, title: "Kanban board", state: "open" }, { number: 231, title: "Gantt chart", state: "open" }, { number: 148, title: "Apollo", state: "open" }, { number: 41, title: "Wire the climber", state: "closed" }] };
+    },
+  },
+  // Demo GitHub: links an issue number you give it, without calling GitHub.
+  linkGithubIssue: {
+    who: "team",
+    run: (request, _actor, db) => {
+      const task = existing(db, "icarus_tasks", request.taskId, "task") as Task;
+      if (task.githubIssue) throw new OpsError("conflict", "This task already has a GitHub issue.");
+      const project = db.rows<{ _id: string; githubRepo: string }>("ops_projects").find((p) => p._id === task.projectId);
+      if (!project || !/^Team-6220\/[A-Za-z0-9._-]+$/.test(project.githubRepo)) {
+        throw new OpsError("bad-request", "Put the task in a project that is connected to a GitHub repository first.");
+      }
+      const number = Math.floor(Number(request.number));
+      if (!(number >= 1)) throw new OpsError("bad-request", "Give the issue's number.");
+      const taken = db.rows<Task>("icarus_tasks").find((t) => t.githubIssue?.repo === project.githubRepo && t.githubIssue.number === number);
+      if (taken) throw new OpsError("conflict", `That issue is already linked to t${taken.number}.`);
+      const now = new Date().toISOString();
+      const saved: Task = { ...task, updatedAt: now, githubIssue: { repo: project.githubRepo, number, url: `https://github.com/${project.githubRepo}/issues/${number}`, updatedAt: now, syncedAt: now, closed: false } };
+      db.save("icarus_tasks", saved);
+      return { task: saved };
     },
   },
   // Demo GitHub: links a made-up issue number and never calls GitHub.
@@ -119,6 +171,7 @@ mockActions({
         throw new OpsError("bad-request", "The end date is before the start date.");
       }
       const saved = db.save(kind.collection, record);
+      if (request.kind === "season" && saved.current) for (const other of db.rows<{ _id: string; current?: boolean }>("icarus_seasons")) if (other._id !== saved._id && other.current) db.save("icarus_seasons", { ...other, current: false });
       db.writeHistory(actor, { kind: String(request.kind), id: saved._id }, old ? "updated" : "created", String(saved.name ?? saved.displayName ?? ""));
       return { record: saved };
     },
@@ -128,6 +181,15 @@ mockActions({
     run: (request, actor, db) => {
       const kind = kindOf(request.kind);
       const record = existing(db, kind.collection, request.id, String(request.kind));
+      if (request.kind === "season") {
+        const tasks = db.rows<Task>("icarus_tasks").filter((t) => t.seasonId === record._id);
+        const taskIds = new Set(tasks.map((t) => t._id));
+        for (const c of db.rows<{ _id: string; taskId: string }>("icarus_comments")) if (taskIds.has(c.taskId)) db.remove("icarus_comments", c._id);
+        for (const t of tasks) db.remove("icarus_tasks", t._id);
+        for (const m of db.rows<Milestone>("icarus_milestones")) if (m.seasonId === record._id) db.remove("icarus_milestones", m._id);
+        const others = db.rows<Season>("icarus_seasons").filter((x) => x._id !== record._id);
+        for (const eventId of (record as unknown as Season).eventIds ?? []) if (!others.some((o) => o.eventIds.includes(eventId))) db.remove("icarus_events", eventId);
+      }
       db.remove(kind.collection, record._id);
       db.writeHistory(actor, { kind: String(request.kind), id: record._id }, "removed", String(record.name ?? record.displayName ?? ""));
       return {};
@@ -188,4 +250,37 @@ seedMock((db) => {
   for (const m of plan.milestones) {
     db.save<Milestone>("icarus_milestones", { name: m.name, date: m.date, subteams: m.subteams, seasonId: season._id, eventId: "" });
   }
+
+  // Super Pit is a project in two subteams, with a task in each, so the chart shows a project box under both.
+  const pit = db.rows<{ _id: string; name: string }>("ops_projects").find((p) => p.name === "Super Pit");
+  if (pit) {
+    Object.assign(pit, { subteams: ["Design", "Operations"], startDate: addDays(now, 2), endDate: addDays(now, 20) });
+    const pitTask = (title: string, subteam: string, owner: string, from: number, to: number) =>
+      db.save<Task>("icarus_tasks", {
+        number: String(db.takeNumber("task")), parentId: "", title, description: "", projectId: pit._id, subteams: [subteam], ownerIds: [owner],
+        status: "not-started", startDate: addDays(now, from), dueDate: addDays(now, to), notes: "", seasonId: season._id, blockedBy: [],
+        related: [], needs: [], labels: ["pit"], createdBy: "demo-lead",
+      });
+    pitTask("Pit layout", "Design", "p-hedy", 2, 9);
+    pitTask("Pit banners", "Operations", "p-katherine", 11, 16);
+  }
+  // Some history and a comment, so the Log has days to show.
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3600 * 1000).toISOString();
+  const history = (key: string, actor: [string, string], action: string, hours: number) => {
+    const t = db.rows<Task>("icarus_tasks").find((row) => row._id === ids.get(key))!;
+    db.save("ops_history", { recordKind: "task", recordId: t._id, actorId: actor[0], actorName: actor[1], actorIsAgent: false, action, summary: `t${t.number} ${t.title}`, at: hoursAgo(hours) });
+    return t;
+  };
+  history("cad-drive", ["p-hedy", "Hedy Lamarr"], "started", 24 * 9);
+  history("cad-drive", ["p-hedy", "Hedy Lamarr"], "marked done", 3);
+  history("cad", ["p-hedy", "Hedy Lamarr"], "edited description", 5);
+  history("swerve", ["demo-member", "Demo Member"], "reopened", 6);
+  history("wire", ["p-nikola", "Nikola Tesla"], "started", 30);
+  history("pit", ["p-katherine", "Katherine Johnson"], "edited title", 33);
+  history("awards", ["demo-lead", "Demo Lead"], "cancelled", 40);
+  history("auto", ["p-ada", "Ada Lovelace"], "edited", 60);
+  const cad = db.rows<Task>("icarus_tasks").find((row) => row._id === ids.get("cad"))!;
+  db.save("icarus_comments", { taskId: cad._id, authorId: "p-nikola", authorName: "Nikola Tesla", body: "Pit layout t14 is in p3, and this task (t3) is part of the season.", at: hoursAgo(4) });
+  // A couple of tags, so the Board's "group by label" and the Tasks table have something to show.
+  for (const [key, labels] of [["cad", ["cad", "high priority"]], ["swerve", ["code"]]] as const) db.rows<Task>("icarus_tasks").find((t) => t._id === ids.get(key))!.labels = [...labels];
 });

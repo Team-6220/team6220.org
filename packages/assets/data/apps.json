@@ -74,7 +74,8 @@
           {
             "name": "My shifts",
             "icon": "user",
-            "view": "myshifts"
+            "view": "myshifts",
+            "for": "supervisor"
           },
           {
             "name": "Open shifts",
@@ -84,12 +85,14 @@
           {
             "name": "Supervisors",
             "icon": "people",
-            "view": "supervisors"
+            "view": "supervisors",
+            "for": "scheduler"
           },
           {
             "name": "Become a supervisor",
             "icon": "shield",
-            "view": "become"
+            "view": "become",
+            "unless": "team"
           }
         ]
       },
@@ -99,22 +102,26 @@
           {
             "name": "New event",
             "icon": "plus",
-            "view": "new"
+            "view": "new",
+            "for": "scheduler"
           },
           {
             "name": "Meeting schedule",
             "icon": "clock",
-            "view": "schedule"
+            "view": "schedule",
+            "for": "scheduler"
           },
           {
             "name": "Assign meetings",
             "icon": "people",
-            "view": "assign"
+            "view": "assign",
+            "for": "lead"
           },
           {
             "name": "View as a member",
             "icon": "eye",
-            "view": "member"
+            "view": "member",
+            "for": "lead"
           }
         ]
       }
@@ -141,7 +148,7 @@
           {
             "name": "Gantt chart",
             "icon": "gantt",
-            "view": "gantt"
+            "view": ""
           },
           {
             "name": "Kanban board",
@@ -180,7 +187,8 @@
           }
         ]
       }
-    ]
+    ],
+    "ready": true
   },
   {
     "id": "attendance",
