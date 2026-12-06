@@ -492,6 +492,17 @@ test.describe("production ?demo= modes (mock build)", () => {
     expect(collected.errors).toEqual([]);
   });
 
+  test("a part planned on stock shows its real cut plan: the stock piece drawn with its reserved spot", async ({ page, collected }) => {
+    await page.goto("apps/production?demo=lead");
+    await settle(page);
+    await page.getByRole("link", { name: "Gusset plate" }).click();
+    await expect(page).toHaveURL(/\/apps\/production\/part\/?\?p=/);
+    await expect(page.getByRole("heading", { level: 1, name: "Gusset plate" })).toBeVisible();
+    await expect(page.getByText(/1 reserved spot/)).toBeVisible();
+    await expect(page.locator(".prod__piece svg")).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
   test("a lead requests a Shapeoko part, and it waits in Shapeoko pending", async ({ page, collected }) => {
     await page.goto("apps/production/request?demo=lead");
     await settle(page);

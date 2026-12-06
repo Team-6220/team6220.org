@@ -5,7 +5,7 @@
    (quick rectangle, or traced from a photo), and the photo tracer.
      Trace flow: photo → tap the corners → confirm (photo is thrown away) →
      type each edge's length → the outline is redrawn true to size.
-   The Cut planner tab lives in JsPlanner.html.
+   team6220.org: the Cut planner is in the Production app now (/apps/production/planner), so there is no planner tab here.
    ========================================================================== */
 'use strict';
 
@@ -58,7 +58,8 @@ function rawCard(r, openEditor) {
 function rawTabs(active) {
   return el('div', { class: 'tabs raw-tabs' },
     el('button', { class: active === 'stock' ? 'on' : '', type: 'button', text: 'Stock pieces', onClick: function () { RawView.tab = 'stock'; App.go('rawMaterials', true); } }),
-    el('button', { class: active === 'planner' ? 'on' : '', type: 'button', text: 'Cut planner', onClick: function () { RawView.tab = 'planner'; App.go('rawMaterials', true); } }));
+    // team6220.org: the Cut planner moved to the Production app; this opens it.
+    el('a', { href: '/apps/production/planner', text: 'Plan cuts in Production →' }));
 }
 
 const RawStock = sectionView({
@@ -104,9 +105,9 @@ const RawStock = sectionView({
 const RawView = {
   title: 'Raw Materials',
   tab: 'stock',
-  current: function () { return this.tab === 'planner' ? Planner : RawStock; },
+  current: function () { return RawStock; },
   render: function (main) { this.current().render(main); },
-  leave: function () { if (RawStock.refs) RawStock.leave(); if (Planner.refs) Planner.leave(); },
+  leave: function () { if (RawStock.refs) RawStock.leave(); },
   onData: function (keys) { const v = this.current(); if (v.onData) v.onData(keys); },
   refreshRow: function (id) { if (this.tab === 'stock') RawStock.refreshRow(id); },
   cfg: RawStock.cfg

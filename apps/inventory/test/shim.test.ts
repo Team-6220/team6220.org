@@ -9,13 +9,15 @@ import { BOOT_JSON, UI_INCLUDES, assembleIndex, uiName } from "../shim/assemble.
 const here = fileURLToPath(new URL(".", import.meta.url));
 const uiDir = join(here, "../ui");
 const original = join(here, "../../../backend/apps-script/inventory");
+/** Files of the original Apps Script project that the new site no longer has (their job moved to /apps/production). */
+const REMOVED = ["JsPlanner.html"];
 const readUi = (dir: string) => Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith(".html")).map((f) => [f, readFileSync(join(dir, f), "utf8")]));
 
 describe("original UI files", () => {
   it("are copies of the Apps Script project's HTML files (team6220.org changes are marked)", () => {
     const ui = readUi(uiDir);
     const src = readUi(original);
-    expect(Object.keys(ui).sort()).toEqual(Object.keys(src).sort());
+    expect(Object.keys(ui).sort()).toEqual(Object.keys(src).filter((f) => !REMOVED.includes(f)).sort());
     for (const [name, text] of Object.entries(ui)) {
       // Any change made for the new site must carry a "team6220.org:" comment (see apps/inventory/README.md).
       if (text !== src[name]) expect(text, `${name} differs from the original without a team6220.org: note`).toContain("team6220.org:");

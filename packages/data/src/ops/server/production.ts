@@ -213,6 +213,34 @@ export async function savePrint(ctx: Ctx, body: Doc) {
   return { part: saved };
 }
 
+/**
+ * { status?, method?, unclaimed?, dueWithinDays? } -> { parts, counts }. For Apollo (and anyone on the team): a short list of parts, so it can
+ * answer "what is unclaimed and due this week?". `unclaimed`: open or paused with nobody working on it (prints go through the Print queue and are
+ * left out). `dueWithinDays`: due that many days from today or sooner, overdue included; finished and cancelled parts are skipped.
+ */
+export async function listParts(ctx: Ctx, body: Doc) {
+  const all = (await ctx.data.query(COLLECTION_PARTS, {}, 5000)) as unknown as (Part & Doc)[];
+  const statuses = Array.isArray(body.status) ? (body.status as unknown[]).map(String) : typeof body.status === "string" && body.status ? [body.status] : [];
+  const days = Number(body.dueWithinDays);
+  const limit = Number.isFinite(days) && days >= 0 ? new Date(ctx.env.now().getTime() + days * 864e5).toISOString().slice(0, 10) : "";
+  const shown = all
+    .filter((p) => !statuses.length || statuses.includes(p.status))
+    .filter((p) => !body.method || p.method === body.method)
+    .filter((p) => !body.unclaimed || ((p.status === "open" || p.status === "paused") && p.method !== "print" && !rules.currentWorkers(p).length))
+    .filter((p) => !limit || (p.dueDate && p.dueDate <= limit && p.status !== "done" && p.status !== "cancelled"))
+    .sort(rules.byUrgency)
+    .slice(0, 100);
+  const counts: Record<string, number> = {};
+  for (const p of all) counts[p.status] = (counts[p.status] ?? 0) + 1;
+  return {
+    parts: shown.map((p) => ({
+      id: p._id, number: rules.partLabel(p), name: p.partName, quantity: p.quantity, method: p.method, material: p.material, status: p.status, subassembly: p.subassembly,
+      priority: p.priority, dueDate: p.dueDate, requestedBy: p.designerName, workingOnIt: rules.currentWorkers(p).map((w) => w.name), location: p.location,
+    })),
+    counts,
+  };
+}
+
 /** { partId, text } -> { event }. Anyone on the team. */
 export async function addPartComment(ctx: Ctx, body: Doc) {
   const part = await getRecord(ctx, COLLECTION_PARTS, body.partId, "part");

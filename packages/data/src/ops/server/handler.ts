@@ -86,6 +86,7 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   requestParts: { who: "team", agent: true, run: production.requestParts },
   partStep: { who: "team", run: production.partStep },
   savePart: { who: "team", agent: true, run: production.savePart },
+  listParts: { who: "team", agent: true, run: production.listParts },
   uploadPartFile: { who: "team", run: production.uploadPartFile },
   getPartFile: { who: "team", run: production.getPartFile },
   savePrint: { who: "team", run: production.savePrint },
