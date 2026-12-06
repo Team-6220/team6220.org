@@ -10,7 +10,9 @@ type Question = Pick<AskProps, "title" | "label" | "confirm"> & { ask: (answer: 
 
 function claimers(part: Part): string {
   const now = production.currentWorkers(part).map((w) => w.name);
-  return now.length ? now.join(", ") : "Nobody yet";
+  if (now.length) return now.join(", ");
+  const before = [...new Set(part.work.map((w) => w.name))];
+  return before.length ? (part.status === "done" ? `Made by ${before.join(", ")}` : `Started by ${before.join(", ")}`) : "Nobody yet";
 }
 
 /** One part: what it is, who has it, and the buttons that fit the moment. */

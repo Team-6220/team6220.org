@@ -134,7 +134,6 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
     <div className="prod__planner">
       <Message message={app.message} />
       <section className="t-panel prod__no-print">
-        <h2>Cut planner</h2>
         <p className="t-muted">
           Picks the Inventory stock that wastes the least: offcuts before full sheets, and pieces already being cut before new ones.
           Adds {method === "handmade" ? '1/4"' : thickness >= 0.25 ? '3/4"' : '1"'} of extra stock around each part ({method === "handmade" ? "handmade" : "Shapeoko"} rule).

@@ -44,7 +44,7 @@
 }
 .prod__fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
   gap: 0 var(--space-3);
 }
 .prod__wide {
@@ -176,7 +176,7 @@
   fill: var(--color-ink);
   font-family: var(--font-body);
 }
-.prod__bar {
+.prod__piecebar {
   margin: 0 0 var(--space-3);
 }
 .prod__bar svg {
@@ -257,5 +257,11 @@
 .prod__history li { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 12px; font-size: 14px; }
 .prod__comment { display: grid; gap: 8px; justify-items: start; }
 .prod__comment textarea { width: 100%; }
-.prod__bar { height: 26px; border-radius: 4px; background: var(--color-surface-2, #22222a); position: relative; display: flex; gap: 2%; padding: 0 1%; align-items: stretch; }
-.prod__bar span { background: var(--color-gold); border-radius: 4px; }
+.prod__piecebar { height: 26px; border-radius: 4px; background: var(--color-surface-2, #22222a); position: relative; display: flex; gap: 2%; padding: 0 1%; align-items: stretch; }
+.prod__piecebar span { background: var(--color-gold); border-radius: 4px; }
+
+.prod__planner, .prod__optimizer { min-width: 0; display: grid; gap: var(--space-3); }
+.prod__picker { border: 1px solid var(--color-border); border-radius: 6px; padding: 8px 12px; }
+.prod__picker summary { cursor: pointer; font-weight: 600; }
+.prod__planner > section { min-width: 0; overflow-x: auto; }
+.prod__submit { margin-top: 14px; }

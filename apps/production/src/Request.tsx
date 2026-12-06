@@ -161,7 +161,7 @@ export function Request({ data }: { data: ProductionData }) {
           <Field label="Notes" wide><textarea className="k-input" rows={3} value={draft.details} onChange={(e) => set({ details: e.target.value })} /></Field>
         </Fields>
         {method === "shapeoko" && <Note tone="blue">Shapeoko parts go to Shapeoko pending first. Manufacturing is notified to set the stock and toolpath; then the part shows as Open in the Tracker.</Note>}
-        <div><Btn kind="primary" onClick={() => void submit()} disabled={busy}>Request part</Btn></div>
+        <div className="prod__submit"><Btn kind="primary" onClick={() => void submit()} disabled={busy}>Request part</Btn></div>
       </Box>
     </Screen>
   );

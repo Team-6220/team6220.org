@@ -20,7 +20,7 @@ export function Requests({ data }: { data: ProductionData }) {
     { key: "material", label: "Material", width: "minmax(0, 1.4fr)", menu: ["text", "group"], value: (p) => `${p.material} ${p.thickness}`.trim(), render: (p) => <EditCell value={`${p.material} ${p.thickness}`.trim()} disabled hint="Material changes: cancel and request again" /> },
     { key: "quantity", label: "Qty", width: "70px", menu: ["num"], render: (p) => <EditCell number value={p.quantity} disabled={!canEdit(p)} onSave={(v) => save(p, { quantity: Math.floor(Number(v)) })} /> },
     {
-      key: "status", label: "Status", width: "minmax(0, 1.2fr)", menu: ["text", "group"], divider: true, value: (p) => statusLabel(p.status),
+      key: "status", label: "Status", width: "minmax(9rem, 1.3fr)", menu: ["text", "group"], divider: true, value: (p) => statusLabel(p.status),
       render: (p) => {
         const options = [{ label: statusLabel(p.status), tone: STATUS_TONES[p.status] }, ...(canEdit(p) && ["open", "in-progress", "paused", "pending-setup"].includes(p.status) ? [{ label: "Cancel requested", tone: STATUS_TONES["cancel-requested"] }] : [])];
         return (

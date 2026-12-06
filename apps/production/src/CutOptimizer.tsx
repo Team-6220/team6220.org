@@ -1,6 +1,7 @@
 // Manufacturing > Cut optimizer: the planner's engine on its own. Type stock and parts, get a layout and a cut list.
 // Nothing is saved and Inventory isn't touched, so it is for quick questions ("will these fit on one sheet?").
-import { useState, type ClipboardEvent } from "react";
+import { useEffect, useState, type ClipboardEvent } from "react";
+import { cutting, type Part } from "@team6220/data";
 import { formatInches, planLinear, planSheets, rect, stockExtra, roundUpToEighth, type LinearPlan, type SheetPlan, type Stock } from "@team6220/cut-engine";
 import { PieceDrawing } from "./PieceDrawing";
 
@@ -13,6 +14,27 @@ const EXTRAS: { label: string; value: number }[] = [
   { label: 'Shapeoko, thin stock: +1"', value: stockExtra("shapeoko", 0.125) },
   { label: 'Shapeoko, 1/4" and thicker: +3/4"', value: stockExtra("shapeoko", 0.25) },
 ];
+
+/** "Choose from Inventory" / "Import from Production": a checklist whose ticked items become table rows. */
+function Picker({ title, hint, items, onAdd }: { title: string; hint: string; items: { id: string; label: string; row: Row }[]; onAdd: (rows: Row[]) => void }) {
+  const [ticked, setTicked] = useState<string[]>([]);
+  return (
+    <details className="prod__picker">
+      <summary>{title} <span className="t-hint">({items.length})</span></summary>
+      <p className="t-hint">{hint}</p>
+      {items.length === 0 ? <p className="t-muted">Nothing to choose from.</p> : (
+        <ul className="prod__choose">
+          {items.map((item) => (
+            <li key={item.id}>
+              <label><input type="checkbox" checked={ticked.includes(item.id)} onChange={() => setTicked(ticked.includes(item.id) ? ticked.filter((t) => t !== item.id) : [...ticked, item.id])} /> {item.label}</label>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button type="button" className="t-button t-button--quiet" disabled={!ticked.length} onClick={() => { onAdd(items.filter((i) => ticked.includes(i.id)).map((i) => i.row)); setTicked([]); }}>Add selected</button>
+    </details>
+  );
+}
 
 /** An editable table of rows. Pasting rows copied from a spreadsheet (Ctrl+V on the table) fills it in. */
 function Rows({ columns, rows, onChange, blank }: { columns: [string, string][]; rows: Row[]; onChange: (rows: Row[]) => void; blank: Row }) {
@@ -57,7 +79,7 @@ function Rows({ columns, rows, onChange, blank }: { columns: [string, string][];
 const num = (v: string | undefined) => Number(String(v ?? "").replace(/[",\s]|in$/g, ""));
 const count = (v: string | undefined) => Math.max(0, Math.min(200, Math.floor(num(v)) || 0));
 
-export function CutOptimizer() {
+export function CutOptimizer({ parts = [] }: { parts?: Part[] }) {
   const [mode, setMode] = useState<Mode>("sheets");
   const [sheetStock, setSheetStock] = useState<Row[]>([{ length: "48", width: "24", quantity: "1" }]);
   const [sheetParts, setSheetParts] = useState<Row[]>([{ name: "", length: "", width: "", quantity: "1" }]);
@@ -67,6 +89,17 @@ export function CutOptimizer() {
   const [kerf, setKerf] = useState("0.125");
   const [sheetPlan, setSheetPlan] = useState<SheetPlan | null>(null);
   const [tubePlan, setTubePlan] = useState<LinearPlan | null>(null);
+  // What Inventory has (read once; the optimizer still works by hand when it can't be read).
+  const [sheetPieces, setSheetPieces] = useState<cutting.StockPiece[]>([]);
+  const [barPieces, setBarPieces] = useState<cutting.LinearPiece[]>([]);
+  useEffect(() => {
+    cutting.load().then((l) => setSheetPieces(l.pieces), () => undefined);
+    cutting.linearPieces().then(setBarPieces, () => undefined);
+  }, []);
+  const open = parts.filter((p) => ["pending-setup", "open", "paused"].includes(p.status) && p.method !== "print");
+  const flatParts = open.filter((p) => p.length > 0 && p.width > 0);
+  const linearParts = open.filter((p) => p.length > 0 && !(p.width > 0) && /tube|shaft|angle/i.test(p.material));
+  const addTo = (set: (rows: Row[]) => void, current: Row[], blank: Row) => (rows: Row[]) => set([...current.filter((r) => Object.values(r).some((v) => v && v !== blank.quantity)), ...rows]);
 
   function planTheSheets() {
     const stocks: Stock[] = sheetStock.flatMap((r, i) =>
@@ -103,7 +136,6 @@ export function CutOptimizer() {
   return (
     <div className="prod__planner">
       <section className="t-panel prod__no-print">
-        <h2>Cut optimizer</h2>
         <p className="t-muted">Type the stock you have and the parts you need. Nothing is saved and Inventory isn't changed.</p>
         <div className="prod__buttons" role="tablist">
           <button type="button" role="tab" aria-selected={mode === "sheets"} className={mode === "sheets" ? "t-button" : "t-button t-button--quiet"} onClick={() => setMode("sheets")}>Sheets and plates</button>
@@ -113,8 +145,10 @@ export function CutOptimizer() {
         {mode === "sheets" ? (
           <>
             <h3>Stock sheets</h3>
+            <Picker title="Choose from Inventory" hint="Raw materials in stock" items={sheetPieces.map((p) => { const [, , c] = p.points; return { id: p.id, label: `${p.material} ${formatInches(p.thicknessIn)} · ${formatInches(c[0])} × ${formatInches(c[1])} · ${p.quantity} in stock`, row: { length: String(c[0]), width: String(c[1]), quantity: String(p.quantity) } }; })} onAdd={addTo(setSheetStock, sheetStock, { quantity: "1" })} />
             <Rows columns={[["length", "Length (in)"], ["width", "Width (in)"], ["quantity", "How many"]]} rows={sheetStock} onChange={setSheetStock} blank={{ length: "", width: "", quantity: "1" }} />
             <h3>Parts</h3>
+            <Picker title="Import from Production" hint="Flat parts still to make" items={flatParts.map((p) => ({ id: p._id, label: `${p.partName} · ${formatInches(p.length)} × ${formatInches(p.width)} · ${p.quantity} needed`, row: { name: p.partName, length: String(p.length), width: String(p.width), quantity: String(p.quantity) } }))} onAdd={addTo(setSheetParts, sheetParts, { quantity: "1" })} />
             <Rows columns={[["name", "Name"], ["length", "Length (in)"], ["width", "Width (in)"], ["quantity", "Qty"]]} rows={sheetParts} onChange={setSheetParts} blank={{ name: "", length: "", width: "", quantity: "1" }} />
             <label className="t-field prod__narrow">
               Extra stock around each part
@@ -127,8 +161,10 @@ export function CutOptimizer() {
         ) : (
           <>
             <h3>Stock lengths</h3>
+            <Picker title="Choose from Inventory" hint="Tube and shaft in stock" items={barPieces.map((p) => ({ id: p.id, label: `${p.material}${p.description ? ` ${p.description}` : ""} · ${formatInches(p.length)} · ${p.quantity} in stock`, row: { length: String(p.length), quantity: String(p.quantity) } }))} onAdd={addTo(setTubeStock, tubeStock, { quantity: "1" })} />
             <Rows columns={[["length", "Length (in)"], ["quantity", "How many"]]} rows={tubeStock} onChange={setTubeStock} blank={{ length: "", quantity: "1" }} />
             <h3>Cuts</h3>
+            <Picker title="Import from Production" hint="Tube and shaft parts still to make" items={linearParts.map((p) => ({ id: p._id, label: `${p.partName} · ${formatInches(p.length)} · ${p.quantity} needed`, row: { name: p.partName, length: String(p.length), quantity: String(p.quantity) } }))} onAdd={addTo(setTubeParts, tubeParts, { quantity: "1" })} />
             <Rows columns={[["name", "Name"], ["length", "Length (in)"], ["quantity", "Qty"]]} rows={tubeParts} onChange={setTubeParts} blank={{ name: "", length: "", quantity: "1" }} />
             <label className="t-field prod__narrow">
               Saw blade width (in)
@@ -149,7 +185,7 @@ export function CutOptimizer() {
                 parts={sheetPlan.placed.filter((p) => p.stock === stock).map((p) => ({ placement: p.placement, label: p.part.name, kind: "new" }))} />
             ))}
           </div>
-          <button type="button" className="t-button t-button--quiet prod__no-print" onClick={() => window.print()}>Print</button>
+          <button type="button" className="t-button t-button--quiet prod__no-print" onClick={() => window.print()}>Export PDF</button>
         </section>
       )}
 
@@ -171,7 +207,7 @@ export function CutOptimizer() {
               </ol>
             </figure>
           ))}
-          <button type="button" className="t-button t-button--quiet prod__no-print" onClick={() => window.print()}>Print</button>
+          <button type="button" className="t-button t-button--quiet prod__no-print" onClick={() => window.print()}>Export PDF</button>
         </section>
       )}
     </div>

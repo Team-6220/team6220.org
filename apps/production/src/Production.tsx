@@ -55,8 +55,8 @@ function pageFor(screen: Screen, data: ProductionData): ReactNode {
     case "all": return <Requests data={data} />;
     case "print": return <Prints data={data} />;
     case "shapeoko": return <Shapeoko data={data} />;
-    case "planner": return <CutPlanner data={data} />;
-    case "optimizer": return <CutOptimizer />;
+    case "planner": return <Page><PageHeader title="Cut planner" sub="On Inventory's real stock · reserves spots so nobody cuts them twice" /><CutPlanner data={data} /></Page>;
+    case "optimizer": return <Page><PageHeader title="Cut optimizer" sub="Quick layouts for anything. Nothing is saved." /><CutOptimizer parts={data.parts} /></Page>;
     case "log": return <Log data={data} />;
     case "part": return <PartPage data={data} />;
     default: return <Tracker data={data} />;
