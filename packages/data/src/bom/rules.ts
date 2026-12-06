@@ -1,14 +1,19 @@
 // Small pure helpers about BOM records, used by the screens, the export and the demo backend.
 // The rules that decide who may do what are enforced in backend/apps-script/ops-api/Bom.gs.
 import type { Project } from "../ops/types";
-import type { Line, LineState, Order, Section } from "./types";
+import type { Line, LineState, Order, Preference, Section } from "./types";
 
 export const SIGNATURES_NEEDED = 2;
 
-/** The vendor sections a new order starts with (the headings of the team's BOM Template sheet). */
-export const DEFAULT_VENDORS = [
-  "Amazon", "McMaster-Carr", "AndyMark", "REV Robotics", "The ThriftyBot", "WestCoast Products",
-  "Ganahl Lumber (in-person)", "Single Items",
+/** The team's usual suppliers, which Vendor preferences starts with. */
+export const STARTING_VENDORS = ["AndyMark", "Amazon", "REV Robotics", "WestCoast Products", "The Thrifty Bot", "McMaster-Carr", "CTR Electronics"];
+/** The item types Vendor preferences starts with, each with the vendor it usually goes to. */
+export const STARTING_TYPES: [string, string][] = [
+  ["Fasteners (screws, nuts, washers)", "McMaster-Carr"],
+  ["Motors and motor controllers", "REV Robotics"],
+  ["Electrical connectors", "Amazon"],
+  ["Consumables (zip ties, tape, gloves)", "Amazon"],
+  ["Belts, bearings, and gears", "WestCoast Products"],
 ];
 
 /** Money is added in whole cents so $0.10 + $0.20 is exactly $0.30. */
@@ -66,4 +71,68 @@ export function orderName(order: Pick<Order, "customName" | "projectId" | "seque
 
 export function bySortOrder(a: Section, b: Section): number {
   return a.sortOrder - b.sortOrder;
+}
+
+/** An item name compared without caring about capitals, spacing or punctuation: "Spark  Flex!" matches "spark flex". */
+export const nameKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Lines in the order they are shown: by position, and lines from before positions existed keep the order they came in. */
+export function byLineOrder<T extends object>(lines: T[]): T[] {
+  const place = (line: T, i: number) => (line as { sortOrder?: number }).sortOrder ?? i;
+  return lines.map((line, i) => ({ line, i })).sort((a, b) => place(a.line, a.i) - place(b.line, b.i) || a.i - b.i).map((x) => x.line);
+}
+
+/** Orders from before "finalize" existed have no value and count as finalized, so signing keeps working on them. */
+export const isFinalized = (order: Pick<Order, "finalizedAt">) => order.finalizedAt !== "";
+
+/**
+ * The vendor a placeholder should go to, and why: a preference for that exact item first, then one for its item type.
+ * Returns null when nobody has said yet.
+ */
+export function preferredVendor(preferences: Pick<Preference, "kind" | "key" | "vendor">[], item: { name: string; itemType?: string }): { vendor: string; why: string } | null {
+  const exact = preferences.find((p) => p.kind === "item" && nameKey(p.key) === nameKey(item.name));
+  if (exact) return { vendor: exact.vendor, why: "Preferred vendor for this item" };
+  const type = item.itemType ? preferences.find((p) => p.kind === "type" && p.key === item.itemType) : undefined;
+  return type ? { vendor: type.vendor, why: `Preferred vendor for ${type.key.replace(/ \(.*\)$/, "").toLowerCase()}` } : null;
+}
+
+/** What old orders suggest while typing an item name: the newest line for each name, with how often it was bought and where. */
+export interface ItemSuggestion { name: string; link: string; unitCost: number; vendor: string; times: number }
+export function itemSuggestions(lines: Pick<Line, "sectionId" | "name" | "link" | "unitCost">[], vendorOfSection: (sectionId: string) => string): ItemSuggestion[] {
+  const byName = new Map<string, ItemSuggestion>();
+  for (const line of lines) {
+    const key = nameKey(line.name);
+    if (!key) continue;
+    const seen = byName.get(key);
+    byName.set(key, { name: line.name, link: line.link, unitCost: line.unitCost, vendor: vendorOfSection(line.sectionId), times: (seen?.times ?? 0) + 1 });
+  }
+  return [...byName.values()].sort((a, b) => b.times - a.times || a.name.localeCompare(b.name));
+}
+
+/** Suggestions that start with, or have a word that starts with, what was typed. Nothing for fewer than 2 letters. */
+export function matchSuggestions(all: ItemSuggestion[], typed: string, limit = 6): ItemSuggestion[] {
+  const q = nameKey(typed);
+  if (q.length < 2) return [];
+  const starts = all.filter((s) => nameKey(s.name).startsWith(q));
+  const words = all.filter((s) => !starts.includes(s) && nameKey(s.name).split(" ").some((w) => w.startsWith(q)));
+  return [...starts, ...words].filter((s) => nameKey(s.name) !== q).slice(0, limit);
+}
+
+/** The vendor each item was bought from most often in old orders, for "Suggested from old orders". */
+export function vendorHistory(lines: Pick<Line, "sectionId" | "name">[], vendorOfSection: (sectionId: string) => string): { name: string; vendor: string; times: number }[] {
+  const counts = new Map<string, Map<string, number>>();
+  const names = new Map<string, string>();
+  for (const line of lines) {
+    const key = nameKey(line.name);
+    const vendor = vendorOfSection(line.sectionId);
+    if (!key || !vendor) continue;
+    names.set(key, line.name);
+    const byVendor = counts.get(key) ?? new Map<string, number>();
+    byVendor.set(vendor, (byVendor.get(vendor) ?? 0) + 1);
+    counts.set(key, byVendor);
+  }
+  return [...counts].map(([key, byVendor]) => {
+    const [vendor, times] = [...byVendor].sort((a, b) => b[1] - a[1])[0];
+    return { name: names.get(key)!, vendor, times };
+  }).sort((a, b) => b.times - a.times || a.name.localeCompare(b.name));
 }

@@ -4,6 +4,7 @@
 // If a rule is changed in one and not the other, the matching test fails for one of them.
 import { beforeEach, describe, expect, it } from "vitest";
 import "../src/bom"; // registers the demo actions
+import { byLineOrder } from "../src/bom/rules";
 import { mockDb, mockTransport, resetMock } from "../src/ops/mock";
 import { makeOps } from "./helpers/ops-server";
 
@@ -11,6 +12,8 @@ type Answer = Record<string, any>;
 interface Backend {
   /** Sends one action as a role: "lead", "member", "mentor", "booster" or "supervisor". */
   send(role: string, action: string, args?: Record<string, unknown>): Promise<Answer>;
+  /** What is stored in a collection, to check things the answers don't show. */
+  rows(collection: string): Record<string, unknown>[];
 }
 
 function realBackend(): Backend {
@@ -28,14 +31,14 @@ function realBackend(): Backend {
     [tokens.booster]: { id: "m-booster", status: "APPROVED", badges: ["b-booster"] },
     [tokens.supervisor]: { id: "m-supervisor", status: "APPROVED", badges: ["b-supervisor"] },
   });
-  return { send: async (role, action, args = {}) => script.post({ action, token: tokens[role], ...args }) };
+  return { send: async (role, action, args = {}) => script.post({ action, token: tokens[role], ...args }), rows: (collection) => script.rows(collection) };
 }
 
 function demoBackend(): Backend {
   resetMock();
   // Start from empty BOM collections so both backends see the same thing.
-  for (const collection of ["bom_boms", "bom_orders", "bom_sections", "bom_lines"]) mockDb().rows(collection).length = 0;
-  return { send: (role, action, args = {}) => mockTransport({ action, token: `mock:${role}`, ...args }) };
+  for (const collection of ["bom_boms", "bom_orders", "bom_sections", "bom_lines", "bom_placeholders", "bom_vendors", "bom_preferences"]) mockDb().rows(collection).length = 0;
+  return { send: (role, action, args = {}) => mockTransport({ action, token: `mock:${role}`, ...args }), rows: (collection) => mockDb().rows(collection) as unknown as Record<string, unknown>[] };
 }
 
 describe.each([
@@ -44,6 +47,14 @@ describe.each([
 ])("BOM rules: %s", (_name, makeBackend) => {
   let b: Backend;
   let sectionId: string;
+  let orderId: string;
+
+  /** Enters the order total and ticks the lines as ordered, the way the Order tab does. */
+  async function placeOrder(role: string, lineIds: string[], finalTotal = 42): Promise<Answer> {
+    const total = await b.send(role, "setTotal", { sectionId, finalTotal, orderDate: "2027-01-12" });
+    if (!total.ok) return total;
+    return b.send(role, "setOrdered", { lineIds, ordered: true });
+  }
 
   /** Adds a line as a team member and returns it. */
   async function addLine(name = "NEO Vortex", unitCost = 90, quantity = 4): Promise<Answer> {
@@ -56,9 +67,12 @@ describe.each([
     b = makeBackend();
     const { bom } = await b.send("lead", "saveBom", { bom: { name: "2027 Competition BOM", season: "2027" } });
     const created = await b.send("lead", "createOrder", { order: { bomId: bom._id } });
-    expect(created.order).toMatchObject({ sequence: 1, projectId: "" });
-    expect(created.sections.map((s: Answer) => s.vendor)).toContain("REV Robotics");
-    sectionId = created.sections.find((s: Answer) => s.vendor === "REV Robotics")._id;
+    expect(created.order).toMatchObject({ sequence: 1, projectId: "", finalizedAt: "" });
+    expect(created.sections).toEqual([]);
+    orderId = created.order._id;
+    sectionId = (await b.send("member", "addSection", { orderId, vendor: "REV Robotics" })).section._id;
+    // Mentors and Boosters can only sign once the people building the order say it is ready.
+    expect(await b.send("member", "finalizeOrder", { orderId })).toMatchObject({ ok: true, order: { finalizedBy: { name: expect.any(String) } } });
   });
 
   it("only lets leads create BOMs and orders, and numbers orders per project", async () => {
@@ -78,7 +92,9 @@ describe.each([
       ["removeLine", { lineId: line._id }],
       ["signLines", { lineIds: [line._id] }],
       ["approveSection", { sectionId }],
-      ["markOrdered", { sectionId, orderDate: "2027-01-12", finalTotal: 1 }],
+      ["setTotal", { sectionId, finalTotal: 1 }],
+      ["setOrdered", { lineIds: [line._id], ordered: true }],
+      ["finalizeOrder", { orderId }],
       ["receiveLines", { items: [{ lineId: line._id, quantity: 1 }] }],
     ] as const) {
       expect(await b.send("supervisor", action, args), action).toMatchObject({ ok: false, error: "forbidden" });
@@ -130,30 +146,120 @@ describe.each([
     expect(await b.send("member", "removeLine", { lineId: line._id })).toMatchObject({ ok: true });
   });
 
-  it("orders only fully signed lines, after Approval to Order, and only for mentors and boosters", async () => {
+  it("orders only fully signed lines, after Approval to Order and the order total, and only for mentors and boosters", async () => {
     const ready = await addLine("Ready", 10, 1);
     const half = await addLine("Signed once", 10, 1);
     await b.send("mentor", "signLines", { lineIds: [ready._id, half._id] });
     await b.send("booster", "signLines", { lineIds: [ready._id] });
-    const order = { sectionId, orderDate: "2027-01-12", finalTotal: 11.37 };
 
-    expect(await b.send("mentor", "markOrdered", order)).toMatchObject({ ok: false, error: "conflict" }); // no approval yet
+    expect(await b.send("mentor", "setOrdered", { lineIds: [ready._id], ordered: true })).toMatchObject({ ok: false, error: "conflict" }); // no approval yet
     expect(await b.send("member", "approveSection", { sectionId })).toMatchObject({ ok: false, error: "forbidden" });
     expect(await b.send("booster", "approveSection", { sectionId })).toMatchObject({ ok: true, section: { approval: { name: expect.any(String) } } });
-    expect(await b.send("member", "markOrdered", order)).toMatchObject({ ok: false, error: "forbidden" });
+    expect(await b.send("mentor", "setOrdered", { lineIds: [ready._id], ordered: true })).toMatchObject({ ok: false, error: "conflict", message: expect.stringContaining("order total") });
+    expect(await b.send("member", "setTotal", { sectionId, finalTotal: 11.37 })).toMatchObject({ ok: false, error: "forbidden" });
+    expect(await b.send("mentor", "setTotal", { sectionId, finalTotal: 11.37, orderDate: "2027-01-12" })).toMatchObject({ ok: true, section: { finalTotal: 11.37, orderDate: "2027-01-12" } });
+    expect(await b.send("member", "setOrdered", { lineIds: [ready._id], ordered: true })).toMatchObject({ ok: false, error: "forbidden" });
+    expect(await b.send("mentor", "setOrdered", { lineIds: [half._id], ordered: true })).toMatchObject({ ok: false, error: "conflict", message: expect.stringContaining("two signatures") });
 
-    const answer = await b.send("mentor", "markOrdered", order);
-    expect(answer).toMatchObject({ ok: true, notReady: 1, section: { finalTotal: 11.37, orderDate: "2027-01-12" } });
-    expect(answer.ordered.map((l: Answer) => l.name)).toEqual(["Ready"]);
+    const answer = await b.send("mentor", "setOrdered", { lineIds: [ready._id], ordered: true });
+    expect(answer.lines.map((l: Answer) => [l.name, !!l.orderedAt])).toEqual([["Ready", true]]);
     // An ordered line is frozen.
     expect(await b.send("member", "saveLine", { line: { ...ready, unitCost: 1 } })).toMatchObject({ ok: false, error: "conflict" });
+    // Unticking is fine until something arrives.
+    expect((await b.send("mentor", "setOrdered", { lineIds: [ready._id], ordered: false })).lines[0].orderedAt).toBe("");
   });
 
-  it("refuses to order a section where no line has two signatures", async () => {
+  it("refuses to tick a line whose box has no Approval to Order", async () => {
     const line = await addLine();
     await b.send("mentor", "signLines", { lineIds: [line._id] });
+    await b.send("booster", "signLines", { lineIds: [line._id] });
+    await b.send("mentor", "setTotal", { sectionId, finalTotal: 5 });
+    expect(await b.send("mentor", "setOrdered", { lineIds: [line._id], ordered: true })).toMatchObject({ ok: false, error: "conflict" });
+  });
+
+  it("only lets signing start once the order is finalized, and finalizing is undone only by the person who did it or a lead", async () => {
+    const fresh = (await b.send("lead", "createOrder", { order: { bomId: (await b.send("lead", "saveBom", { bom: { name: "Other" } })).bom._id } })).order;
+    const box = (await b.send("member", "addSection", { orderId: fresh._id, vendor: "Amazon" })).section;
+    const line = (await b.send("member", "saveLine", { line: { sectionId: box._id, name: "Gloves", unitCost: 5, quantity: 1 } })).line;
+    expect(await b.send("mentor", "signLines", { lineIds: [line._id] })).toMatchObject({ ok: true, signed: [], skipped: [{ reason: expect.stringContaining("finalized") }] });
+    expect(await b.send("member", "finalizeOrder", { orderId: fresh._id })).toMatchObject({ ok: true });
+    expect(await b.send("member", "finalizeOrder", { orderId: fresh._id })).toMatchObject({ ok: false, error: "conflict" });
+    expect((await b.send("mentor", "signLines", { lineIds: [line._id] })).signed).toHaveLength(1);
+    expect(await b.send("booster", "reopenOrder", { orderId: fresh._id })).toMatchObject({ ok: false, error: "forbidden" });
+    expect(await b.send("lead", "reopenOrder", { orderId: fresh._id })).toMatchObject({ ok: true, order: { finalizedAt: "" } });
+  });
+
+  it("keeps the order of the lines, and puts a new line or pasted rows after the one asked for", async () => {
+    const a = await addLine("A", 1, 1);
+    const c = await addLine("C", 1, 1);
+    const inserted = (await b.send("member", "saveLine", { line: { sectionId, name: "B", unitCost: 1, quantity: 1, afterLineId: a._id } })).line;
+    const pasted = await b.send("member", "addLines", { sectionId, afterLineId: inserted._id, lines: [{ name: "B2", unitCost: 1, quantity: 1 }, { name: "B3", unitCost: 1, quantity: 1 }] });
+    expect(pasted.lines.map((l: Answer) => l.name)).toEqual(["B2", "B3"]);
+    const lines = (await b.send("member", "moveLines", { lineIds: [c._id], orderId })).lines; // same order: stays put
+    expect(lines).toEqual([]);
+    expect(await listLines()).toEqual(["A", "B", "B2", "B3", "C"]);
+  });
+
+  /** The names of the lines in the vendor box, in the order they are shown. */
+  async function listLines(): Promise<string[]> {
+    return byLineOrder(b.rows("bom_lines").filter((l) => l.sectionId === sectionId)).map((l) => String(l.name));
+  }
+
+  it("moves unordered lines to another order, into the box for the same vendor", async () => {
+    const line = await addLine("Moving", 1, 1);
+    const other = (await b.send("lead", "createOrder", { order: { bomId: (await b.send("lead", "saveBom", { bom: { name: "Next" } })).bom._id } })).order;
+    expect(await b.send("supervisor", "moveLines", { lineIds: [line._id], orderId: other._id })).toMatchObject({ ok: false, error: "forbidden" });
+    const moved = await b.send("member", "moveLines", { lineIds: [line._id], orderId: other._id });
+    expect(moved.lines).toMatchObject([{ name: "Moving" }]);
+    expect(moved.lines[0].sectionId).not.toBe(sectionId);
+    // An ordered line can't move.
+    const ready = await addLine("Ready", 1, 1);
+    await b.send("mentor", "signLines", { lineIds: [ready._id] });
+    await b.send("booster", "signLines", { lineIds: [ready._id] });
     await b.send("mentor", "approveSection", { sectionId });
-    expect(await b.send("mentor", "markOrdered", { sectionId, orderDate: "2027-01-12", finalTotal: 5 })).toMatchObject({ ok: false, error: "conflict" });
+    await placeOrder("mentor", [ready._id]);
+    expect(await b.send("member", "moveLines", { lineIds: [ready._id], orderId: other._id })).toMatchObject({ ok: false, error: "conflict" });
+  });
+
+  it("names a box 'Untitled vendor' when no vendor is chosen, renames it, and only removes an empty one", async () => {
+    const one = (await b.send("member", "addSection", { orderId })).section;
+    const two = (await b.send("member", "addSection", { orderId })).section;
+    expect([one.vendor, two.vendor]).toEqual(["Untitled vendor", "Untitled vendor 2"]);
+    expect(await b.send("member", "addSection", { orderId, vendor: "rev robotics" })).toMatchObject({ ok: false, error: "bad-request" });
+    expect((await b.send("member", "renameSection", { sectionId: one._id, vendor: "Mouser" })).section.vendor).toBe("Mouser");
+    expect(await b.send("member", "removeSection", { sectionId: one._id })).toMatchObject({ ok: true });
+    await addLine("Keeps the box");
+    expect(await b.send("member", "removeSection", { sectionId })).toMatchObject({ ok: false, error: "conflict" });
+  });
+
+  it("keeps a waiting list of placeholders: asking again adds up, approving sends one to a vendor's box", async () => {
+    const asked = await b.send("member", "addPlaceholder", { name: "Camera lens wipes", quantity: 1, source: "parts", sourceNote: "Added from Parts" });
+    expect(asked).toMatchObject({ ok: true, merged: false, placeholder: { name: "Camera lens wipes", quantity: 1, source: "parts" } });
+    const again = await b.send("member", "addPlaceholder", { name: "camera  LENS wipes", quantity: 2 });
+    expect(again).toMatchObject({ merged: true, placeholder: { quantity: 3 } });
+    expect(await b.send("supervisor", "addPlaceholder", { name: "x" })).toMatchObject({ ok: false, error: "forbidden" });
+    const fixed = await b.send("member", "savePlaceholder", { placeholder: { ...asked.placeholder, quantity: 3, unitCost: 4.5, note: "Soft ones" } });
+    expect(fixed.placeholder).toMatchObject({ unitCost: 4.5, note: "Soft ones" });
+    const sent = await b.send("member", "approvePlaceholder", { placeholderId: asked.placeholder._id, orderId, vendor: "Amazon" });
+    expect(sent).toMatchObject({ ok: true, line: { name: "Camera lens wipes", quantity: 3, unitCost: 4.5, comments: "Soft ones", signatures: [] }, section: { vendor: "Amazon" } });
+    expect(await b.send("member", "removePlaceholder", { placeholderId: asked.placeholder._id })).toMatchObject({ ok: false, error: "bad-request" }); // already gone
+  });
+
+  it("lets leads keep the vendor list and where things usually go", async () => {
+    const vendor = (await b.send("lead", "saveVendor", { vendor: { name: "CTR Electronics" } })).vendor;
+    expect(await b.send("member", "saveVendor", { vendor: { name: "Nope" } })).toMatchObject({ ok: false, error: "forbidden" });
+    expect(await b.send("lead", "saveVendor", { vendor: { name: "ctr electronics" } })).toMatchObject({ ok: false, error: "bad-request" });
+    expect(await b.send("lead", "saveVendor", { vendor: { _id: vendor._id, name: "CTR Electronics", icon: "javascript:alert(1)" } })).toMatchObject({ ok: false, error: "bad-request" });
+    const icon = "data:image/png;base64,iVBORw0KGgo=";
+    expect((await b.send("lead", "saveVendor", { vendor: { _id: vendor._id, name: "CTR Electronics", icon } })).vendor.icon).toBe(icon);
+    expect(await b.send("lead", "savePreference", { preference: { kind: "type", key: "Motors", vendor: "Not listed" } })).toMatchObject({ ok: false, error: "bad-request" });
+    const pref = (await b.send("lead", "savePreference", { preference: { kind: "type", key: "Motor controllers", vendor: "ctr electronics" } })).preference;
+    expect(pref).toMatchObject({ kind: "type", key: "Motor controllers", vendor: "CTR Electronics" });
+    // The same key again changes it instead of listing it twice.
+    expect((await b.send("lead", "savePreference", { preference: { kind: "type", key: "motor controllers", vendor: "CTR Electronics" } })).preference._id).toBe(pref._id);
+    expect(await b.send("lead", "removeVendor", { vendorId: vendor._id })).toMatchObject({ ok: false, error: "conflict" });
+    expect(await b.send("lead", "removePreference", { preferenceId: pref._id })).toMatchObject({ ok: true });
+    expect(await b.send("lead", "removeVendor", { vendorId: vendor._id })).toMatchObject({ ok: true });
   });
 
   it("receives ordered lines, in parts, and never more than was ordered", async () => {
@@ -163,7 +269,7 @@ describe.each([
     await b.send("mentor", "signLines", { lineIds: [line._id] });
     await b.send("booster", "signLines", { lineIds: [line._id] });
     await b.send("mentor", "approveSection", { sectionId });
-    await b.send("mentor", "markOrdered", { sectionId, orderDate: "2027-01-12", finalTotal: 42 });
+    await placeOrder("mentor", [line._id]);
 
     expect((await receive(2)).lines[0]).toMatchObject({ receivedQty: 2, receivedBy: { name: expect.any(String) } });
     expect(await receive(2)).toMatchObject({ ok: false, error: "bad-request" });
@@ -185,7 +291,7 @@ describe.each([
     await b.send("mentor", "signLines", { lineIds: [line._id] });
     await b.send("booster", "signLines", { lineIds: [line._id] });
     await b.send("mentor", "approveSection", { sectionId });
-    await b.send("mentor", "markOrdered", { sectionId, orderDate: "2027-01-12", finalTotal: 42 });
+    await placeOrder("mentor", [line._id]);
     const first = await b.send("member", "receiveLines", { items: [{ lineId: line._id, quantity: 1, inventoryItemId: "PT-1" }] });
     expect(first.lines[0]).toMatchObject({ receivedQty: 1, inventoryItemId: "PT-1" });
     // Receiving more without naming a part keeps the link.

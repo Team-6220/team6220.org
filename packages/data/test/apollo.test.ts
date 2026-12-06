@@ -45,8 +45,9 @@ describe("Apollo through the ops API", () => {
   it("receives a BOM line into a linked Inventory part, but won't guess an unlinked one", async () => {
     // A line that is ordered, set up with the real actions as a lead and two approvers would.
     const { bom } = await s.post({ action: "saveBom", token: lead, bom: { name: "2027" } });
-    const { sections } = await s.post({ action: "createOrder", token: lead, order: { bomId: bom._id } });
-    const sectionId = sections[0]._id;
+    const { order } = await s.post({ action: "createOrder", token: lead, order: { bomId: bom._id } });
+    const sectionId = (await s.post({ action: "addSection", token: lead, orderId: order._id, vendor: "Amazon" })).section._id;
+    await s.post({ action: "finalizeOrder", token: lead, orderId: order._id });
     const line = (await s.post({ action: "saveLine", token: lead, line: { sectionId, name: "NEO Vortex", unitCost: 90, quantity: 4 } })).line;
     const ordered = { ...line, signatures: [{ memberId: "a", name: "A", at: "" }, { memberId: "b", name: "B", at: "" }], orderedAt: "2027-01-12T00:00:00Z" };
     s.rows("bom_lines").splice(0, 1, ordered);
@@ -62,7 +63,7 @@ describe("Apollo through the ops API", () => {
   });
 
   it("is refused everything not opened to it", async () => {
-    for (const action of ["signLines", "approveSection", "markOrdered", "saveProject", "setSubteams", "removeLine", "saveIcarusRecord"]) {
+    for (const action of ["signLines", "approveSection", "setTotal", "setOrdered", "saveProject", "setSubteams", "removeLine", "saveIcarusRecord"]) {
       expect(await apollo(action), action).toMatchObject({ ok: false, error: "forbidden" });
     }
   });
