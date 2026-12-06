@@ -50,8 +50,11 @@ function doPost(e) {
 }
 
 /** { action: "check" } -> { ok, folder, mail, web } : what works, in words (used by "Check the helper" on Email templates). */
+/** Goes up when the script gains something the website needs (3: attachments and CC). The website refuses to send a pitch to an older script. */
+const HELPER_VERSION = 3;
+
 function check_() {
-  const out = { ok: true };
+  const out = { ok: true, version: HELPER_VERSION };
   try {
     out.folder = "Drive folder: " + DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty("ROOT_FOLDER_ID")).getName();
   } catch (err) { out.folder = "Drive folder: NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
@@ -116,7 +119,7 @@ function mail_(call) {
       failed.push(String(message.to || ""));
     }
   });
-  return { ok: true, failed: failed };
+  return { ok: true, failed: failed, attached: base.attachments ? base.attachments.length : 0 };
 }
 
 /** A picture from the website, kept for a few hours so a batch of emails doesn't fetch it again each time. Only the team's own site. */
