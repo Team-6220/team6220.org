@@ -536,6 +536,7 @@
   },
   {
     "id": "production",
+    "ready": true,
     "name": "Production",
     "description": "Request parts, see what to make next, and run the print queue.",
     "href": "/apps/production",
@@ -570,7 +571,7 @@
           {
             "name": "Tracker",
             "icon": "list",
-            "view": "tracker"
+            "view": ""
           },
           {
             "name": "Shapeoko pending",

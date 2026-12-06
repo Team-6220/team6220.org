@@ -10,7 +10,7 @@ export function PartPage({ data }: { data: ProductionData }) {
   const part = data.parts.find((p) => p._id === id);
   const [comment, setComment] = useState("");
   if (!part) {
-    return <Screen><PageHeader title="Part" back={{ label: "Tracker", href: "/apps/production/tracker" }} /><Note>That part doesn't exist any more.</Note></Screen>;
+    return <Screen><PageHeader title="Part" back={{ label: "Tracker", href: "/apps/production" }} /><Note>That part doesn't exist any more.</Note></Screen>;
   }
   const { me } = data;
   const mine = production.currentWorkers(part).some((w) => w.memberId === me.id);
@@ -48,7 +48,7 @@ export function PartPage({ data }: { data: ProductionData }) {
     <Screen>
       <PageHeader
         title={part.partName}
-        back={{ label: "Tracker", href: "/apps/production/tracker" }}
+        back={{ label: "Tracker", href: "/apps/production" }}
         sub={<>{production.partLabel(part)} · requested by {part.designerName} on {shortDate(part.createdAt)}{project ? ` · ${project.name}` : ""} <StatusPill status={part.status} /></>}
         actions={
           <>
