@@ -52,6 +52,12 @@ export function useSelection(ids: string[]) {
     selected,
     press,
     dragOver,
+    /** Choose only this row (a click on the row's empty space), and let a drag from here pick the rows it passes over. */
+    only: (id: string) => {
+      setSelected(new Set([id]));
+      anchor.current = id;
+      dragging.current = true;
+    },
     /** Tick these rows (for "Select section" and "Select all"). */
     add: (more: string[]) => set(more.filter((id) => ids.includes(id)), true),
     clear: () => setSelected(new Set()),

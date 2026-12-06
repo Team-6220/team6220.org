@@ -205,6 +205,25 @@ describe.each([
     return byLineOrder(b.rows("bom_lines").filter((l) => l.sectionId === sectionId)).map((l) => String(l.name));
   }
 
+  it("drags a row to a new place inside its box (top, after another row, bottom), and puts a new row at the top", async () => {
+    const a = await addLine("A", 1, 1);
+    const c = await addLine("C", 1, 1);
+    const d = await addLine("D", 1, 1);
+    await b.send("member", "reorderLine", { lineId: d._id, afterLineId: a._id });
+    expect(await listLines()).toEqual(["A", "D", "C"]);
+    await b.send("member", "reorderLine", { lineId: d._id, afterLineId: "^" });
+    expect(await listLines()).toEqual(["D", "A", "C"]);
+    await b.send("member", "reorderLine", { lineId: d._id, afterLineId: "" });
+    expect(await listLines()).toEqual(["A", "C", "D"]);
+    const first = (await b.send("member", "saveLine", { line: { sectionId, name: "First", unitCost: 1, quantity: 1, afterLineId: "^" } })).line;
+    expect(first.name).toBe("First");
+    expect(await listLines()).toEqual(["First", "A", "C", "D"]);
+    expect(await b.send("supervisor", "reorderLine", { lineId: c._id, afterLineId: "" })).toMatchObject({ ok: false, error: "forbidden" });
+    const other = (await b.send("member", "addSection", { orderId, vendor: "Amazon" })).section;
+    const elsewhere = (await b.send("member", "saveLine", { line: { sectionId: other._id, name: "X", unitCost: 1, quantity: 1 } })).line;
+    expect(await b.send("member", "reorderLine", { lineId: c._id, afterLineId: elsewhere._id })).toMatchObject({ ok: false, error: "bad-request" });
+  });
+
   it("moves unordered lines to another order, into the box for the same vendor", async () => {
     const line = await addLine("Moving", 1, 1);
     const other = (await b.send("lead", "createOrder", { order: { bomId: (await b.send("lead", "saveBom", { bom: { name: "Next" } })).bom._id } })).order;

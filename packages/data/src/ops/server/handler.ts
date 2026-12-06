@@ -80,6 +80,7 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   finalizeOrder: { who: "team", run: bom.finalizeOrder },
   reopenOrder: { who: "team", run: bom.reopenOrder },
   moveLines: { who: "team", run: bom.moveLines },
+  reorderLine: { who: "team", run: bom.reorderLine },
   addPlaceholder: { who: "team", agent: true, run: bom.addPlaceholder },
   savePlaceholder: { who: "team", run: bom.savePlaceholder },
   removePlaceholder: { who: "team", run: bom.removePlaceholder },

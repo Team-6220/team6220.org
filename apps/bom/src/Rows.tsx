@@ -18,6 +18,8 @@ export interface RowContext {
   /** The lines that are picked (by the ⋮⋮ handle in Edit, the box in Review). */
   selected: Set<string>;
   press: (id: string, shiftKey: boolean) => void;
+  /** Choose only this row. */
+  only: (id: string) => void;
   dragOver: (id: string) => void;
   /** Lines this person can still approve. */
   signable: Set<string>;
@@ -37,7 +39,13 @@ async function saveLine(ctx: RowContext, section: BomSection, fields: { _id?: st
   return id;
 }
 
-export function LineRow({ line, section, row, ctx, onAddBelow }: { line: BomLine; section: BomSection; row: number; ctx: RowContext; onAddBelow: (afterId: string) => void }) {
+/** The row being dragged by its ⋮⋮, so the vendor box knows where it may be dropped (the same box only). */
+export const dragging: { id: string; sectionId: string } = { id: "", sectionId: "" };
+
+/** A click that isn't on a box, button or link: the empty space of the row. */
+const onEmptySpace = (e: React.PointerEvent) => !(e.target as HTMLElement).closest("input, button, a, select, textarea, details, label, .bo-handle, .bo-suggest");
+
+export function LineRow({ line, section, row, ctx, onAddBelow, onMove, canUp, canDown }: { line: BomLine; section: BomSection; row: number; ctx: RowContext; onAddBelow: (afterId: string) => void; onMove: (dir: -1 | 1) => void; canUp: boolean; canDown: boolean }) {
   const [name, setName] = useState(line.name);
   const [link, setLink] = useState(line.link);
   const [unitCost, setUnitCost] = useState(line.unitCost);
@@ -65,13 +73,29 @@ export function LineRow({ line, section, row, ctx, onAddBelow }: { line: BomLine
   const orderReady = !!section.approval && section.finalTotal !== null && line.signatures.length >= bom.SIGNATURES_NEEDED;
 
   return (
-    <div className={`bo-row bo-row--${mode}${picked ? " is-picked" : ""}`} data-line={line._id} onPointerEnter={() => ctx.dragOver(line._id)}>
-      {(mode === "edit" || (mode === "review" && canApprove)) && (
-        <span className="bo-handle" title={mode === "edit" ? "Click to pick this row. Shift-click or drag to pick many." : "Click to pick this line. Shift-click or drag to pick many."}
+    <div className={`bo-row bo-row--${mode}${picked ? " is-picked" : ""}`} data-line={line._id} onPointerEnter={() => ctx.dragOver(line._id)}
+      // Edit: click the empty space of a row to pick it (Shift for a range, Ctrl or Cmd to add one), like a spreadsheet.
+      onPointerDown={(e) => {
+        if (mode !== "edit" || frozen || e.button !== 0 || !onEmptySpace(e)) return;
+        if (e.shiftKey) ctx.press(line._id, true);
+        else if (e.ctrlKey || e.metaKey) ctx.press(line._id, false);
+        else ctx.only(line._id);
+      }}>
+      {mode === "edit" && (
+        <span className="bo-handle">
+          <span className="bo-drag" draggable title="Drag to move this row up or down" aria-label={`Drag ${line.name}`}
+            onDragStart={(e) => { dragging.id = line._id; dragging.sectionId = section._id; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", line.name); const rowEl = (e.target as HTMLElement).closest(".bo-row"); if (rowEl) e.dataTransfer.setDragImage(rowEl, 20, 20); }}
+            onDragEnd={() => { dragging.id = ""; dragging.sectionId = ""; }}>⋮⋮</span>
+          {/* On a phone there is no drag and no empty space to tap, so a box picks the row. */}
+          {!frozen && <input className="bo-check" type="checkbox" checked={picked} onChange={() => ctx.press(line._id, false)} aria-label={`Pick ${line.name}`} />}
+        </span>
+      )}
+      {mode === "review" && canApprove && (
+        <span className="bo-handle" title="Click to pick this line. Shift-click or drag to pick many."
           onPointerDown={(e) => { e.preventDefault(); ctx.press(line._id, e.shiftKey); }}
           role="checkbox" aria-checked={picked} aria-label={`Pick ${line.name}`} tabIndex={0}
           onKeyDown={(e) => { if (e.key === " ") { e.preventDefault(); ctx.press(line._id, e.shiftKey); } }}>
-          {mode === "edit" ? "⋮⋮" : <input type="checkbox" checked={picked} readOnly tabIndex={-1} />}
+          <input type="checkbox" checked={picked} readOnly tabIndex={-1} />
         </span>
       )}
       {mode === "review" && !canApprove && <span className="bo-handle" aria-hidden="true" />}
@@ -138,6 +162,8 @@ export function LineRow({ line, section, row, ctx, onAddBelow }: { line: BomLine
               <summary className="k-btn k-btn--small k-btn--icon" aria-label={`More for ${line.name}`} title="More"><Icon name="more" /></summary>
               <div className="k-menu k-menu--right" role="menu">
                 <button type="button" role="menuitem" onClick={(e) => { (e.target as HTMLElement).closest("details")?.removeAttribute("open"); onAddBelow(line._id); }}>Add item below</button>
+                <button type="button" role="menuitem" disabled={!canUp} onClick={(e) => { (e.target as HTMLElement).closest("details")?.removeAttribute("open"); onMove(-1); }}>Move up</button>
+                <button type="button" role="menuitem" disabled={!canDown} onClick={(e) => { (e.target as HTMLElement).closest("details")?.removeAttribute("open"); onMove(1); }}>Move down</button>
                 <button type="button" role="menuitem" onClick={(e) => { (e.target as HTMLElement).closest("details")?.removeAttribute("open"); setNoting(true); }}>{note ? "Edit the note" : "Add a note"}</button>
                 {line.link && <a role="menuitem" href={bom.fullLink(line.link)} target="_blank" rel="noreferrer">Open item link in new tab</a>}
                 {ctx.otherOrders.length > 0 && (

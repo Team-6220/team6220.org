@@ -64,7 +64,7 @@ export function Order({ data, orderId, bomName }: { data: BomData; orderId: stri
   const name = bom.orderName(order, projects);
   const requested = bom.totalCost(orderLines);
   const paid = boxes.reduce((sum, s) => sum + (s.finalTotal ?? 0), 0);
-  const ctx: RowContext = { data, mode, suggestions, selected: selection.selected, press: selection.press, dragOver: selection.dragOver, signable, otherOrders, receive: setReceiving };
+  const ctx: RowContext = { data, mode, suggestions, selected: selection.selected, press: selection.press, only: selection.only, dragOver: selection.dragOver, signable, otherOrders, receive: setReceiving };
   const inOrder = new Set(boxes.map((s) => s.vendor.toLowerCase()));
   const finalizer = order.finalizedBy;
   const canReopen = finalized && (finalizer?.memberId === me.id || me.roles.lead) && !orderLines.some((l) => l.orderedAt);

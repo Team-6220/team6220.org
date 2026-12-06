@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { bom, type BomLine, type BomSection } from "@team6220/data";
 import { Icon } from "@team6220/ui";
-import { DraftRow, LineRow, type RowContext } from "./Rows";
+import { DraftRow, LineRow, dragging, type RowContext } from "./Rows";
 
 /** A vendor's name; in Edit mode it can be typed over (the "other" boxes start as Untitled vendor). */
 function VendorName({ section, editable, ctx }: { section: BomSection; editable: boolean; ctx: RowContext }) {
@@ -65,6 +65,13 @@ export function VendorBox({ section, lines, ctx, orderName }: { section: BomSect
     await data.act(async () => `Added ${(await bom.addLines(section._id, pasted.lines, afterLineId)).length} rows to ${section.vendor}.`);
   };
   const addBelow = (afterId: string) => setDraftAfter(afterId);
+  // A row being dragged over another: drop it above or below.
+  const [drop, setDrop] = useState<{ id: string; below: boolean } | null>(null);
+  const afterOf = (index: number) => (index < 0 ? "^" : lines[index]._id);
+  const moveTo = (lineId: string, afterId: string) => void data.act(async () => void (await bom.reorderLine(lineId, afterId)));
+  const gap = (afterId: string, key: string) => mode === "edit" && team ? (
+    <button key={key} type="button" className="bo-gap" aria-label="Add an item here" title="Click to add an item here" onClick={() => setDraftAfter(afterId)} />
+  ) : null;
 
   const subtitle = section.approval
     ? `approved by ${section.approval.name}${section.orderDate ? ` · ordered ${shortDay(section.orderDate)}` : ""}`
@@ -124,10 +131,31 @@ export function VendorBox({ section, lines, ctx, orderName }: { section: BomSect
         {mode !== "edit" && <span>Approved by</span>}
         {mode !== "order" && <span />}
       </div>
+      {draftAfter === "^" && <DraftRow section={section} row={-1} afterLineId="^" ctx={ctx} onDone={(id, more) => setDraftAfter(more && id ? id : null)} />}
+      {lines.length > 0 && gap("^", "gap-top")}
       {lines.map((line, i) => (
-        <div key={line._id}>
-          <LineRow line={line} section={section} row={i} ctx={ctx} onAddBelow={addBelow} />
+        <div key={line._id}
+          className={drop?.id === line._id ? (drop.below ? "is-drop-below" : "is-drop-above") : undefined}
+          onDragOver={(e) => {
+            // Only a row of this same box can be dropped here.
+            if (!dragging.id || dragging.sectionId !== section._id || dragging.id === line._id) return;
+            e.preventDefault();
+            const box = e.currentTarget.getBoundingClientRect();
+            setDrop({ id: line._id, below: e.clientY > box.top + box.height / 2 });
+          }}
+          onDragLeave={() => setDrop((d) => (d?.id === line._id ? null : d))}
+          onDrop={(e) => {
+            if (!dragging.id || dragging.sectionId !== section._id) return;
+            e.preventDefault();
+            const below = e.clientY > e.currentTarget.getBoundingClientRect().top + e.currentTarget.getBoundingClientRect().height / 2;
+            const moved = dragging.id;
+            setDrop(null);
+            moveTo(moved, below ? line._id : afterOf(i - 1));
+          }}>
+          <LineRow line={line} section={section} row={i} ctx={ctx} onAddBelow={addBelow}
+            canUp={i > 0} canDown={i < lines.length - 1} onMove={(dir) => moveTo(line._id, dir < 0 ? afterOf(i - 2) : lines[i + 1]._id)} />
           {draftAfter === line._id && <DraftRow section={section} row={i + 1} afterLineId={line._id} ctx={ctx} onDone={(id, more) => setDraftAfter(more && id ? id : null)} />}
+          {draftAfter !== line._id && gap(line._id, `gap-${line._id}`)}
         </div>
       ))}
       {draftAfter === "" && <DraftRow section={section} row={lines.length} afterLineId="" ctx={ctx} onDone={(id, more) => setDraftAfter(more && id ? id : null)} />}

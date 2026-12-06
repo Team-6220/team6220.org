@@ -398,11 +398,36 @@ test.describe("bom ?demo= modes (mock build)", () => {
     await expect(page.getByRole("option", { name: /Safety work gloves, 12 pairs/ })).toBeVisible();
     await page.keyboard.press("Tab");
     await expect(name).toHaveValue("Safety work gloves, 12 pairs");
-    // The link shows without https://www.
+    // Tab took the suggestion and went on to the next box, like a spreadsheet.
+    await expect(page.getByRole("textbox", { name: "Link for the new item" })).toBeFocused();
+    // Inside the box the whole link shows; once you leave it, it shows without https://www.
+    await page.keyboard.press("Enter");
     await expect(page.getByRole("textbox", { name: "Link for the new item" })).toHaveValue("amazon.com/dp/EXAMPLE1");
-    for (let i = 0; i < 4; i++) await page.keyboard.press("Enter");
+    for (let i = 0; i < 3; i++) await page.keyboard.press("Enter");
     await expect(page.getByRole("textbox", { name: "Item name" }).filter({ hasText: "" })).not.toHaveCount(0);
     await expect(page.locator(".bo-box").nth(2).locator(".bo-row")).toHaveCount(4); // two old rows, the new one, and the next empty one
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("clicking a row's empty space picks it, the line between rows adds an item there, and ⋮⋮ drags a row", async ({ page, collected }) => {
+    await page.goto("apps/bom/order?demo=lead");
+    await settle(page);
+    const rev = page.locator(".bo-box").nth(1);
+    const names = () => rev.locator(".bo-row .bo-in[aria-label='Item name']").evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+    // Empty space (the Cost column) picks the row; the bar appears.
+    await rev.locator(".bo-row").first().locator(".bo-c-cost").click();
+    await expect(page.getByText(/^1 row picked/)).toBeVisible();
+    // The thin line under the first row adds an item right there.
+    await rev.getByRole("button", { name: "Add an item here" }).nth(1).click();
+    await page.getByRole("textbox", { name: "New item name" }).fill("Between rows");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("Enter"); // name, link, cost, then the quantity saves it
+    await expect.poll(names).toEqual(["NEO Vortex brushless motor", "Between rows", "SPARK Flex motor controller", "MAXSpline shaft, 12 in"]);
+    // Dragging the last row's handle onto the first row's top edge moves it to the top.
+    const handle = rev.locator(".bo-row").last().locator(".bo-drag");
+    const first = rev.locator(".bo-row").first();
+    const box = await first.boundingBox();
+    await handle.dragTo(first, { targetPosition: { x: 40, y: Math.max(2, (box?.height ?? 40) / 4) } });
+    await expect.poll(names).toEqual(["MAXSpline shaft, 12 in", "NEO Vortex brushless motor", "Between rows", "SPARK Flex motor controller"]);
     expect(collected.errors).toEqual([]);
   });
 

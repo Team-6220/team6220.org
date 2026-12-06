@@ -89,8 +89,8 @@ function placeLines(db: MockDb, sectionId: string, ids: string[], afterLineId: s
   const all = db.rows<Line>("bom_lines").filter((l) => l.sectionId === sectionId);
   const others = byLineOrder(all.filter((l) => !ids.includes(l._id)));
   const added = ids.map((id) => all.find((l) => l._id === id)).filter((l): l is Line => !!l);
-  const at = afterLineId ? others.findIndex((l) => l._id === afterLineId) : -1;
-  const ordered = at === -1 ? [...others, ...added] : [...others.slice(0, at + 1), ...added, ...others.slice(at + 1)];
+  const at = afterLineId && afterLineId !== "^" ? others.findIndex((l) => l._id === afterLineId) : -1;
+  const ordered = afterLineId === "^" ? [...added, ...others] : at === -1 ? [...others, ...added] : [...others.slice(0, at + 1), ...added, ...others.slice(at + 1)];
   ordered.forEach((l, i) => {
     if (l.sortOrder !== i + 1) db.save<Line>("bom_lines", { ...l, sortOrder: i + 1 });
   });
@@ -332,6 +332,17 @@ mockActions({
       }
       db.writeHistory(actor, { kind: "order", id: target._id }, "moved lines in", `${moved.length} lines`);
       return { lines: db.rows<Line>("bom_lines").filter((l) => moved.includes(l._id)) };
+    },
+  },
+  reorderLine: {
+    who: "team",
+    run: (request, _actor, db) => {
+      const line = get<Line>(db, "bom_lines", request.lineId, "line");
+      const after = typeof request.afterLineId === "string" ? request.afterLineId : "";
+      if (after === line._id) return { line };
+      if (after && after !== "^" && get<Line>(db, "bom_lines", after, "line").sectionId !== line.sectionId) throw new OpsError("bad-request", "A row can only be moved inside its own vendor box. Use Move to… for another order.");
+      const [placed] = placeLines(db, line.sectionId, [line._id], after);
+      return { line: placed ?? line };
     },
   },
   addPlaceholder: {

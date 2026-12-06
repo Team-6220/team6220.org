@@ -89,6 +89,11 @@ export async function reopenOrder(orderId: string): Promise<Order> {
   return (await callOps<{ order: Order }>("reopenOrder", { orderId })).order;
 }
 
+/** Team members. Drags a row to a new place in its vendor box: after another row, "^" for the top, "" for the bottom. */
+export async function reorderLine(lineId: string, afterLineId: string): Promise<Line> {
+  return (await callOps<{ line: Line }>("reorderLine", { lineId, afterLineId })).line;
+}
+
 /** Team members. Moves lines that aren't ordered to another order (into its box for the same vendor). */
 export async function moveLines(lineIds: string[], orderId: string): Promise<Line[]> {
   return (await callOps<{ lines: Line[] }>("moveLines", { lineIds, orderId })).lines;

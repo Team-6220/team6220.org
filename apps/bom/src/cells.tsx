@@ -69,7 +69,8 @@ export function NameInput({ value, onChange, onCommit, onPick, suggestions, at, 
         onFocus={() => setOpen(true)}
         onBlur={() => { setOpen(false); onCommit(); }}
         onKeyDown={(e) => {
-          if (matches.length && e.key === "Tab" && !e.shiftKey) { e.preventDefault(); pick(matches[Math.min(at_, matches.length - 1)]); return; }
+          // Tab takes the suggestion and goes on to the next box, like Tab in a spreadsheet.
+          if (matches.length && e.key === "Tab" && !e.shiftKey) { e.preventDefault(); pick(matches[Math.min(at_, matches.length - 1)]); setTimeout(() => focusCell({ ...at, col: "link" }), 0); return; }
           if (matches.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); setAt((a) => (a + (e.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length); return; }
           if (e.key === "Escape") { setOpen(false); return; }
           if (matches.length && e.key === "Enter" && at_ > 0) { e.preventDefault(); pick(matches[at_]); return; }
@@ -104,7 +105,7 @@ export function LinkInput({ value, onChange, onCommit, at, disabled, label, addB
         onBlur={() => { setFocused(false); onCommit(); }}
         onKeyDown={(e) => moveKeys(e, at, onCommit, addBelow, across)}
       />
-      {full && <a className="bo-open" href={full} target="_blank" rel="noreferrer" aria-label={`Open ${label}`} title="Open in a new tab">↗</a>}
+      {full && <a className="bo-open" tabIndex={-1} href={full} target="_blank" rel="noreferrer" aria-label={`Open ${label}`} title="Open in a new tab">↗</a>}
     </span>
   );
 }

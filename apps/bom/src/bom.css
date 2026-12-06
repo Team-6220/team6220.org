@@ -167,3 +167,18 @@ span.bo-note { display: block; }
   .bo-trow--head { display: none; }
   .bo-addpref { grid-template-columns: 1fr; }
 }
+
+/* ⋮⋮ drags a row; the empty space of a row picks it; the thin line between rows adds an item there. */
+.bo-drag { cursor: grab; padding: 2px 4px; }
+.bo-drag:active { cursor: grabbing; }
+.bo-handle { cursor: default; }
+.bo-row--edit { cursor: default; user-select: none; }
+.bo-row--edit input, .bo-row--edit .bo-suggest { user-select: text; }
+.bo-check { display: none; accent-color: var(--color-gold); width: 18px; height: 18px; }
+@media (pointer: coarse), (max-width: 760px) { .bo-check { display: inline-block; } .bo-drag { display: none; } }
+.bo-gap { display: block; width: 100%; height: 6px; margin: -3px 0; padding: 0; border: 0; background: none; position: relative; z-index: 1; cursor: pointer; }
+.bo-gap:hover, .bo-gap:focus-visible { background: linear-gradient(var(--color-gold), var(--color-gold)) center / 100% 2px no-repeat; outline: none; }
+@media (pointer: coarse) { .bo-gap { display: none; } }
+.is-drop-above > .bo-row { box-shadow: inset 0 3px 0 var(--color-gold); }
+.is-drop-below > .bo-row { box-shadow: inset 0 -3px 0 var(--color-gold); }
+.bo-menu .k-menu button[disabled] { opacity: 0.4; cursor: default; }

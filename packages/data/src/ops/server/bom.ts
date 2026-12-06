@@ -228,11 +228,25 @@ async function placeLines(ctx: Ctx, sectionId: string, ids: string[], afterLineI
   const moving = new Set(ids);
   const others = byLineOrder(all.filter((l) => !moving.has(String(l._id))));
   const added = ids.map((id) => all.find((l) => l._id === id)).filter((l): l is Doc => !!l);
-  const at = afterLineId ? others.findIndex((l) => l._id === afterLineId) : -1;
-  const ordered = at === -1 ? [...others, ...added] : [...others.slice(0, at + 1), ...added, ...others.slice(at + 1)];
+  // "^" puts them first, a line's id puts them after it, and anything else ("") puts them last.
+  const at = afterLineId && afterLineId !== "^" ? others.findIndex((l) => l._id === afterLineId) : -1;
+  const ordered = afterLineId === "^" ? [...added, ...others] : at === -1 ? [...others, ...added] : [...others.slice(0, at + 1), ...added, ...others.slice(at + 1)];
   const numbered = ordered.map((l, i) => ({ ...l, sortOrder: i + 1 }));
   const saved = await ctx.data.saveMany(COLLECTION_LINES, numbered.filter((l, i) => ordered[i].sortOrder !== i + 1));
   return ids.map((id) => saved.find((l) => l._id === id) ?? all.find((l) => l._id === id)).filter((l): l is Doc => !!l);
+}
+
+/** { lineId, afterLineId } -> { line }. Drags a line to a new place in its vendor box: after another line, "^" for the top, "" for the bottom. */
+export async function reorderLine(ctx: Ctx, body: Doc) {
+  const line = await getRecord(ctx, COLLECTION_LINES, body.lineId, "line");
+  const after = typeof body.afterLineId === "string" ? body.afterLineId : "";
+  if (after === line._id) return { line };
+  if (after && after !== "^") {
+    const target = await getRecord(ctx, COLLECTION_LINES, after, "line");
+    if (target.sectionId !== line.sectionId) throw apiError("bad-request", "A row can only be moved inside its own vendor box. Use Move to… for another order.");
+  }
+  const [placed] = await placeLines(ctx, String(line.sectionId), [String(line._id)], after);
+  return { line: placed ?? line };
 }
 
 /** { lineIds, orderId } -> { lines }. Moves unordered lines to another order, into its box for the same vendor (made if missing). Signatures stay. */
