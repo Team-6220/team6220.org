@@ -51,7 +51,7 @@ export function Packet({ me }: { me: Me }) {
         </Section>
       )}
       <Section title="History">
-        <DataTable columns={columns} rows={data.history} rowKey={(r) => r._id} sort={{ key: "uploadedAt", dir: "desc" }} actions={(r) => <Btn small onClick={() => open(r._id)}>Download</Btn>} empty="Nothing uploaded yet." />
+        <DataTable columns={columns} rows={data.history} rowKey={(r) => r._id} sort={{ key: "uploadedAt", dir: "desc" }} actionsWidth="110px" actions={(r) => <Btn small onClick={() => open(r._id)}>Download</Btn>} empty="Nothing uploaded yet." />
       </Section>
     </Screen>
   );

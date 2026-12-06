@@ -22,7 +22,7 @@ seedMock((db) => {
   const season = seasonLabel(today());
   const last = lastSeason();
   const sponsor = (s: Partial<Sponsor> & Pick<Sponsor, "company">, when = season) =>
-    db.save<Sponsor>(COLLECTION_SPONSORS, { season: when, studentContact: "", contact: "", status: "0. Needs research", support: "", amount: "", notes: "", tier: "", prior: false, createdAt: new Date().toISOString(), ...s });
+    db.save<Sponsor>(COLLECTION_SPONSORS, { season: when, studentContact: "", contact: "", status: "0. Needs research", support: "", amount: "", notes: "", tier: "", kind: "", prior: false, createdAt: new Date().toISOString(), ...s });
   sponsor({ company: "Discovery Cube", studentContact: "Maya Chen", contact: "Jordan Lee · jordan@example.com · (555) 010-0101", status: "3. Discussing", notes: "Interested in a workshop visit." });
   sponsor({ company: "Boeing", studentContact: "Sam", contact: "Bruce Wayne · bruce@example.com · (555) 010-0102", status: "5. Received monetary", support: "Sponsorship (money)", amount: "3,000", tier: "Griffin", prior: true });
   sponsor({ company: "Raytheon", studentContact: "Ada", contact: "Pat Kim · pat@example.com", status: "5. Received monetary", support: "Sponsorship (money)", amount: "1,500", tier: "Eagle", prior: true });
@@ -33,7 +33,7 @@ seedMock((db) => {
   sponsor({ company: "Wix Website", status: "5. Received in-kind", amount: "Website hosting", tier: "Lion", support: "In-kind" }, last);
   sponsor({ company: "Old Tool Supply", status: "4. Declined", contact: "Lou", notes: "Not sponsoring this year." }, last);
   const grant = (g: Partial<Grant> & Pick<Grant, "title">, when = season) =>
-    db.save<Grant>(COLLECTION_GRANTS, { season: when, organization: "", link: "", writer: "", status: "0. Needs research", deadline: "Rolling", amount: "", notes: "", questions: "", prior: false, sponsored: false, kind: "", createdAt: new Date().toISOString(), ...g });
+    db.save<Grant>(COLLECTION_GRANTS, { season: when, organization: "", link: "", writer: "", status: "0. Needs research", deadline: "Rolling", amount: "", notes: "", questions: "", qa: [], prior: false, sponsored: false, kind: "", createdAt: new Date().toISOString(), ...g });
   grant({ title: "PTSA Innovation Grant", organization: "LAHS PTSA", link: "https://example.com/ptsa", writer: "Hedy", kind: "Local (school, city)", status: "1. Applying", amount: "986.15 + 78.89 tax" });
   grant({ title: "SWYFT Robotics", organization: "SWYFT", writer: "Ada", kind: "FIRST / FRC-specific", status: "2. Submitted", deadline: "Jan 17, 2027" });
   grant({ title: "REV Robotics", organization: "REV Robotics", status: "5. Received", amount: "1,000", writer: "Nikola", kind: "FIRST / FRC-specific" });

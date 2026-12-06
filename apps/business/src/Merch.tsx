@@ -78,11 +78,11 @@ export function Merch({ me }: { me: Me }) {
         <div><Btn kind="primary" disabled={busy || locked} onClick={() => void add()}>Add this sale</Btn></div>
       </Section>
       <Section title="Your sales">
-        <DataTable columns={columns} rows={my.records.sales} rowKey={(s) => s._id} actions={locked ? undefined : (s) => <Btn icon="remove" title="Remove this sale" onClick={() => void act(() => business.merchRemove(s._id))} />} empty="No sales yet." />
+        <DataTable columns={columns} rows={my.records.sales} rowKey={(s) => s._id} actionsWidth="44px" actions={locked ? undefined : (s) => <Btn icon="remove" title="Remove this sale" onClick={() => void act(() => business.merchRemove(s._id))} />} empty="No sales yet." />
       </Section>
       <Step pill={false} title={`When you reach $${business.MERCH_GOAL}`} state={locked ? "approved" : confirmed === "waiting" ? "waiting" : confirmed === "sent-back" ? "sent-back" : sold >= business.MERCH_GOAL ? "your-turn" : "locked"} note="Tell Operations so you are marked done">
         {confirmed === "sent-back" && <Note tone="warn">Operations sent it back: {merchDone.note}</Note>}
-        <div><Btn kind="primary" disabled={busy || sold < business.MERCH_GOAL || confirmed === "waiting" || locked} onClick={() => void act(() => business.merchDone())}>Tell Operations I'm done</Btn></div>
+        <div><Btn kind="primary" disabled={busy || sold < business.MERCH_GOAL || confirmed === "waiting" || locked} onClick={() => void act(() => business.merchDone())}>{ops ? "Save: I'm done" : "Tell Operations I'm done"}</Btn></div>
       </Step>
     </Screen>
   );

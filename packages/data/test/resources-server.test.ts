@@ -51,10 +51,10 @@ describe("answer bank", () => {
     expect(fact).toMatchObject({ kind: "fact", label: "Team number", value: "6220", order: 0 });
     await s.post({ action: "bizBankSave", token: lead, row: { kind: "long", label: "Philosophy", value: "Students lead.", usedIn: "Website" } });
     await s.post({ action: "bizBankSave", token: lead, row: { _id: fact._id, kind: "fact", label: "Team number", value: "6220!" } });
-    s.rows("biz_grants").push({ _id: "g1", season: "2026–27", title: "PTSA Grant", questions: "What will you buy?", status: "1. Applying" });
+    s.rows("biz_grants").push({ _id: "g1", season: "2026–27", title: "PTSA Grant", qa: [{ question: "What will you buy?", answer: "A workbench" }], status: "1. Applying" });
     const bank = await s.post({ action: "bizBank", token: ada });
     expect(bank.rows.map((r: { value: string }) => r.value)).toEqual(["6220!", "Students lead."]);
-    expect(bank.fromGrants).toEqual([{ title: "PTSA Grant", season: "2026–27", questions: "What will you buy?" }]);
+    expect(bank.fromGrants).toEqual([{ title: "PTSA Grant", season: "2026–27", qa: [{ question: "What will you buy?", answer: "A workbench" }] }]);
     expect((await s.post({ action: "bizBankSave", token: lead, row: { kind: "long", label: "", value: "x" } })).message).toContain("question");
     await s.post({ action: "bizBankRemove", token: lead, id: fact._id });
     expect((await s.post({ action: "bizBank", token: ada })).rows).toHaveLength(1);

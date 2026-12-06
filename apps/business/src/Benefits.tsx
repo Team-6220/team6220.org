@@ -107,7 +107,7 @@ export function Benefits({ me }: { me: Me }) {
                 <span className="biz-grow" /><span className="k-hint">Logo</span>
                 <StatusChip label={`${s.company} logo`} value={s.logo} options={LOGO} onChange={(v) => void act(() => business.setLogo(s._id, v))} />
               </div>
-              <div className="biz-meter" role="img" aria-label={`${given} of ${wanted.length} given`}><span style={{ width: `${wanted.length ? (100 * given) / wanted.length : 0}%` }} /></div>
+              <div className="biz-progress" role="img" aria-label={`${given} of ${wanted.length} given`}><span style={{ width: `${wanted.length ? (100 * given) / wanted.length : 0}%` }} /></div>
               <span className="k-hint">{given} of {wanted.length} given</span>
               {s.lines.map((l) => (
                 <div key={l.id} className="biz-benefit">

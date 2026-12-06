@@ -64,7 +64,7 @@ export function StudentGrants({ me }: { me: Me }) {
       </div>
       <ErrorNote message={error} />
       <Step n={1} title="Plan and review" state={grant ? stateOf(grant.plan.status) : "your-turn"} note={grant?.plan.status === "sent-back" ? `Operations sent it back: ${grant.plan.note}` : "Type it in, add your application, then send it to Operations."}>
-        {planOpen && <p className="biz-warn"><b>Do not submit it to the grant yet.</b> DO NOT SUBMIT THE APPLICATION YET. Only upload it here, so Operations can review it. Wait until Operations approves step 1. Then submit it to the grant and come back for step 2.</p>}
+        {planOpen && <p className="biz-warn"><b>DO NOT SUBMIT THE APPLICATION YET.</b> Only upload it here, so Operations can review it. Wait until Operations approves step 1. Then come back for step 2.</p>}
         {planOpen && <QuickAnswers />}
         <Fields cols={2}>
           <Field label="Grant title"><input className="k-input" value={form.title} onChange={set("title")} disabled={!planOpen} /></Field>
@@ -79,7 +79,7 @@ export function StudentGrants({ me }: { me: Me }) {
         <PdfHelp />
         <p className="k-hint">This is for Operations to review. It is not kept once you send the finished version in step 2.</p>
         <Field label="Notes or questions for Operations" hint="Optional. Operations sees this when they review"><textarea className="k-input" rows={3} value={form.notes} onChange={set("notes")} disabled={!planOpen} /></Field>
-        {planOpen && <div><Btn kind="primary" disabled={busy} onClick={() => void act(async () => { const g = await save(); await business.itemSend("grant", g._id, "plan"); })}>Send to Operations for approval</Btn></div>}
+        {planOpen && <div><Btn kind="primary" disabled={busy} onClick={() => void act(async () => { const g = await save(); await business.itemSend("grant", g._id, "plan"); })}>{ops ? "Save and move to step 2" : "Send to Operations for approval"}</Btn></div>}
       </Step>
       <Step n={2} title="Submit and send the final version" state={grant?.result.status === "approved" ? "done" : approved ? stateOf(grant!.result.status) : "locked"} note={approved ? "Submit it, then send the submitted version here" : "Opens after approval. Submit it only after Operations approves step 1"}>
         <Fields cols={2}>
@@ -88,7 +88,7 @@ export function StudentGrants({ me }: { me: Me }) {
         <FileDrop label="The submitted application (PDF is best, or screenshots)" hint="Drop the final PDF here, or screenshots of every page" file={grant?.finalFile ?? null} disabled={!resultOpen} onFile={(f) => void act(() => business.attach("grant", grant!._id, "finalFile", f))} />
         <PdfHelp />
         <Field label="Notes or questions for Operations" hint="Optional. Operations sees this when they review"><textarea className="k-input" rows={3} value={form.resultNotes} onChange={set("resultNotes")} disabled={!resultOpen} /></Field>
-        <div><Btn kind="primary" disabled={!resultOpen || busy} onClick={() => void act(async () => { await business.itemSave("grant", { submittedOn: form.submittedOn, resultNotes: form.resultNotes }, { id: grant!._id }); await business.itemSend("grant", grant!._id, "result"); })}>Send to Operations</Btn></div>
+        <div><Btn kind="primary" disabled={!resultOpen || busy} onClick={() => void act(async () => { await business.itemSave("grant", { submittedOn: form.submittedOn, resultNotes: form.resultNotes }, { id: grant!._id }); await business.itemSend("grant", grant!._id, "result"); })}>{ops ? "Save and finish" : "Send to Operations"}</Btn></div>
         <p className="k-hint">When you finish, this grant is added to the Grant tracker for you. The outcome and amount are filled in there when the grant answers.</p>
       </Step>
       <PeopleList id="biz-people" />

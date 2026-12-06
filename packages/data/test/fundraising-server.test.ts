@@ -100,7 +100,7 @@ describe("sponsor pitches", () => {
   beforeEach(async () => {
     s = team();
     await pick(s, ada, "sponsor");
-    id = (await s.post({ action: "bizItemSave", token: ada, kind: "pitch", slot: 1, fields: { company: "Discovery Cube", contactName: "Mr. Adams", contactEmail: "outreach@example.com", method: "email", why: "too short" } })).item._id;
+    id = (await s.post({ action: "bizItemSave", token: ada, kind: "pitch", slot: 1, fields: { company: "Discovery Cube", kind: "Corporate", contactName: "Mr. Adams", contactEmail: "outreach@example.com", method: "email", why: "too short" } })).item._id;
   });
 
   it("needs enough words, then walks plan, sent, reply and result, and writes the Sponsor tracker", async () => {
@@ -213,7 +213,7 @@ describe("reminders", () => {
     const s = team();
     await s.post({ action: "bizSaveSettings", token: lead, settings: { deadline: "2026-12-06" } }); // two weeks away: reminded every week, counted back from the deadline, so today
     await pick(s, ada, "sponsor");
-    const id = (await s.post({ action: "bizItemSave", token: ada, kind: "pitch", slot: 1, fields: { company: "Boeing", contactName: "Bruce", contactEmail: "b@example.com", why: WORDS } })).item._id;
+    const id = (await s.post({ action: "bizItemSave", token: ada, kind: "pitch", slot: 1, fields: { company: "Boeing", kind: "Corporate", contactName: "Bruce", contactEmail: "b@example.com", why: WORDS } })).item._id;
     await s.post({ action: "bizItemSend", token: ada, kind: "pitch", id, step: "plan" });
     await s.post({ action: "bizDecide", token: ops, kind: "pitch", id, step: "plan", decision: "approve" });
     await s.post({ action: "bizPitchSent", token: ada, id, sentOn: "2026-11-15" }); // follow-up 1 was due Nov 22: today

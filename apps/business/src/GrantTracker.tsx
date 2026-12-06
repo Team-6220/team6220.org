@@ -133,7 +133,7 @@ export function GrantTracker({ me }: { me: Me }) {
         {canEdit ? " Click any text to change it. Grant titles stay as links." : ""}
       </PrivateNote>
       <div className={`biz-table${wrap ? " biz-wrap" : ""}`}>
-        <DataTable columns={columns} rows={shown} rowKey={(r) => r._id} statusKey="status" rowExtra={offer} actions={canEdit ? (r) => <Btn icon="edit" title={`Edit ${r.title}`} onClick={() => setEditing(r._id)} /> : undefined} empty={rows.length ? "Nothing at this stage." : "No grants yet this season. Add one above."} />
+        <DataTable columns={columns} rows={shown} rowKey={(r) => r._id} statusKey="status" rowExtra={offer} actionsWidth="44px" actions={canEdit ? (r) => <Btn icon="edit" title={`Edit ${r.title}`} onClick={() => setEditing(r._id)} /> : undefined} empty={rows.length ? "Nothing at this stage." : "No grants yet this season. Add one above."} />
       </div>
       {canEdit && editRow && isFull(editRow) && <EditGrant key={editRow._id} grant={editRow} onSave={async (fields) => { await change(editRow, fields); setEditing(null); }} />}
       <Stages stages={business.GRANT_STAGES} notes={STAGE_NOTES} footer="A student's grant writes a row here after Operations approves it. The live grant list (grants we can apply to) stays in its spreadsheet." />

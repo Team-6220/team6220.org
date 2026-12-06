@@ -213,6 +213,8 @@ export interface DataTableProps<R> {
   /** Rows can be put in order by dragging (and with arrows): for tables with no sorting, like a queue. */
   onReorder?: (rows: R[]) => void;
   actions?: (row: R) => ReactNode;
+  /** Width of the actions column. Give it when the buttons differ from row to row, so every row and the header line up. */
+  actionsWidth?: string;
   /** The column whose pill shows on the phone card. */
   statusKey?: string;
   empty?: ReactNode;
@@ -228,7 +230,7 @@ function cellValue<R>(c: Column<R>, r: R): string | number {
   return typeof v === "number" ? v : v == null ? "" : String(v);
 }
 
-export function DataTable<R>({ columns, rows, rowKey, sort: initialSort, onRowClick, onReorder, actions, statusKey, empty, rowAttrs, rowExtra }: DataTableProps<R>) {
+export function DataTable<R>({ columns, rows, rowKey, sort: initialSort, onRowClick, onReorder, actions, actionsWidth, statusKey, empty, rowAttrs, rowExtra }: DataTableProps<R>) {
   const [sort, setSort] = useState(initialSort ?? null);
   const [groupBy, setGroupBy] = useState<string | null>(null);
   const drag = useRef<string | null>(null);
@@ -258,7 +260,7 @@ export function DataTable<R>({ columns, rows, rowKey, sort: initialSort, onRowCl
   }, [sorted, groupBy, columns]);
 
   const hasActions = !!actions;
-  const grid = [onReorder ? "34px 40px" : "", ...columns.map((c) => c.width ?? "minmax(0, 1fr)"), hasActions ? "auto" : ""].filter(Boolean).join(" ");
+  const grid = [onReorder ? "34px 40px" : "", ...columns.map((c) => c.width ?? "minmax(0, 1fr)"), hasActions ? actionsWidth ?? "auto" : ""].filter(Boolean).join(" ");
 
   const move = (key: string, to: number) => {
     if (!onReorder) return;

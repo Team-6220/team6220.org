@@ -9,7 +9,7 @@ import {
   OPS_MAX_SLOTS, COLLECTION_ANSWERS, COLLECTION_EMAILS, cleanAnswer, composeEmail, dayLabel, emailQueue, emailable, monthName, cleanPitch, cleanRestaurant, cleanTemplate, templatesWithStarters, cleanSale, cleanSettings, cleanStudentGrant, decide, defaultSettings, followUpsFor, grantPlanProblem, isApproved, isReply, merchTotal, pickOption,
   pitchPlanProblem, pitchesByMonth, progressRows, restaurantDaysUsed, restaurantProblem, sendApproval, standingCounts, standingOf, statusDetail, type StudentRecords,
 } from "./fundraising";
-import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, sameName, seasonLabel, statsFor } from "./plan";
+import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, cleanGrant, cleanSponsor, qaOf, sameName, seasonLabel, statsFor } from "./plan";
 import { NO_APPROVAL, TEMPLATE_SLOTS, type AnswerRow, type Approval, type BizSettings, type Choice, type EmailTemplate, type MerchSale, type Pitch, type RestaurantDay, type SentEmail, type Sponsor, type StudentGrant } from "./types";
 import type { CalEvent } from "../calendar/types";
 import { BENEFIT_STATUSES, COLLECTION_BENEFITS, COLLECTION_PACKETS, COLLECTION_POSTS, COLLECTION_SOCIAL, LOGO_STATES, benefitsView, socialWith, withBenefits, type BenefitRow, type PacketRow, type PostRow, type SocialTemplate } from "./benefits";
@@ -72,7 +72,7 @@ seedMock((db) => {
   db.save(COLLECTION_SETTINGS, { ...defaultSettings(here), deadline: shiftDay(today(), 56), restaurantListUrl: "https://example.com/restaurants", grantListUrl: "https://example.com/grants" });
   const choice = (memberId: string, option: Choice["option"], merchDone: Approval = NO_APPROVAL) => db.save<Choice>(COLLECTION_CHOICES, { season: here, memberId, option, merchDone, touchedAt: new Date().toISOString() });
   const pitch = (memberId: string, slot: number, p: Partial<Pitch>) =>
-    db.save<Pitch>(COLLECTION_PITCHES, { season: here, memberId, slot, company: "", contactName: "", contactEmail: "", contactPhone: "", method: "email", why: WORDS, plan: NO_APPROVAL, visit: { date: "", who: "", what: "" }, template: "Main", sentOn: "", sentBy: "", followUps: [], reply: "none", result: { status: "", support: "", amount: "", tier: "", expires: false, endDate: "", followUpsDone: false, notes: "" }, resultApproval: NO_APPROVAL, trackerId: "", touchedAt: new Date().toISOString(), ...p });
+    db.save<Pitch>(COLLECTION_PITCHES, { season: here, memberId, slot, company: "", contactName: "", contactEmail: "", contactPhone: "", kind: "", method: "email", why: WORDS, plan: NO_APPROVAL, visit: { date: "", who: "", what: "" }, template: "Main", sentOn: "", sentBy: "", followUps: [], reply: "none", result: { status: "", support: "", amount: "", tier: "", expires: false, endDate: "", followUpsDone: false, notes: "" }, resultApproval: NO_APPROVAL, trackerId: "", touchedAt: new Date().toISOString(), ...p });
   // The demo member is doing Sponsor pitches: Boeing is sent and waiting on a reply, a second plan has been approved.
   choice("demo-member", "sponsor");
   pitch("demo-member", 1, { company: "Boeing", contactName: "Bruce Wayne", contactEmail: "bruce@example.com", plan: approved(), sentOn: shiftDay(today(), -19), sentBy: "email", followUps: followUpsFor(shiftDay(today(), -19), 2) });
@@ -134,7 +134,7 @@ const isOps = (actor: { badges: readonly string[] }) => rolesFor(actor.badges).b
 const BLANK: Record<Kind, Record<string, unknown>> = {
   restaurant: { restaurant: "", partner: "", date: "", allDay: false, startTime: "", endTime: "", address: "", miles: 0, link: "", notes: "", plan: NO_APPROVAL, flyer: null, proof: null, setupNotes: "", setUp: false },
   grant: { title: "", organization: "", kind: "", link: "", deadline: "", asking: "", amount: "", notes: "", application: null, plan: NO_APPROVAL, submittedOn: "", finalFile: null, resultNotes: "", result: NO_APPROVAL, trackerId: "" },
-  pitch: { company: "", contactName: "", contactEmail: "", contactPhone: "", method: "email", why: "", plan: NO_APPROVAL, visit: { date: "", who: "", what: "" }, template: "", sentOn: "", sentBy: "", followUps: [], reply: "none", result: { status: "", support: "", amount: "", tier: "", expires: false, endDate: "", followUpsDone: false, notes: "" }, resultApproval: NO_APPROVAL, trackerId: "" },
+  pitch: { company: "", contactName: "", contactEmail: "", contactPhone: "", kind: "", method: "email", why: "", plan: NO_APPROVAL, visit: { date: "", who: "", what: "" }, template: "", sentOn: "", sentBy: "", followUps: [], reply: "none", result: { status: "", support: "", amount: "", tier: "", expires: false, endDate: "", followUpsDone: false, notes: "" }, resultApproval: NO_APPROVAL, trackerId: "" },
 };
 
 function ownRow(db: MockDb, kind: Kind, id: unknown, memberId: string): Record<string, any> & { _id: string } {
@@ -147,12 +147,24 @@ function ownRow(db: MockDb, kind: Kind, id: unknown, memberId: string): Record<s
 function syncSponsor(db: MockDb, pitch: Pitch, studentName: string, fields: Partial<Sponsor>): string {
   const here = season();
   const found = q<Sponsor>(db, COLLECTION_SPONSORS).find((s) => s.season === here && sameName(s.company, pitch.company));
-  if (found) return db.save<Sponsor>(COLLECTION_SPONSORS, { ...found, ...cleanSponsor(fields, found, here) })._id;
+  if (found) return db.save<Sponsor>(COLLECTION_SPONSORS, { ...found, ...cleanSponsor({ ...fields, ...(pitch.kind && !found.kind ? { kind: pitch.kind } : {}) }, found, here) })._id;
   const contact = [pitch.contactName, pitch.contactEmail, pitch.contactPhone].filter(Boolean).join(" · ");
-  return db.save<Sponsor>(COLLECTION_SPONSORS, { ...cleanSponsor({ company: pitch.company, studentContact: studentName, contact, ...fields }, null, here), createdAt: new Date().toISOString() } as Sponsor)._id;
+  return db.save<Sponsor>(COLLECTION_SPONSORS, { ...cleanSponsor({ company: pitch.company, studentContact: studentName, contact, kind: pitch.kind, ...fields }, null, here), createdAt: new Date().toISOString() } as Sponsor)._id;
 }
 
 const RESULT_TO_STATUS: Record<string, string> = { pending: "2. Pending", discussing: "3. Discussing", accepted: "4. Accepted", declined: "4. Declined", money: "5. Received monetary", inkind: "5. Received in-kind" };
+
+/** What an approval does (the same as the server's): the pitch's company reaches the Sponsor tracker, a grant result the Grant tracker. */
+function applyApproved(db: MockDb, kind: string, row: Record<string, any>, step: string, student: string) {
+      if (kind === "pitch") {
+        row.trackerId = step === "result"
+          ? syncSponsor(db, row as Pitch, student, { status: (RESULT_TO_STATUS[row.result.status] ?? "2. Pending") as Sponsor["status"], support: row.result.support, amount: row.result.amount.replace(/^\$/, ""), tier: row.result.tier, notes: row.result.notes })
+          : syncSponsor(db, row as Pitch, student, { status: "1. Request in progress" });
+      }
+      if (kind === "grant" && step === "result") {
+        row.trackerId = db.save(COLLECTION_GRANTS, { ...cleanGrant({ title: row.title, organization: row.organization, kind: row.kind, link: row.link, writer: student, status: "2. Submitted", deadline: row.deadline, notes: row.resultNotes }, null, season()), prior: false, sponsored: false, createdAt: new Date().toISOString() } as never)._id;
+      }
+}
 
 mockActions({
   bizMy: {
@@ -226,6 +238,12 @@ mockActions({
         if (problem) throw new OpsError("bad-request", problem);
         row.plan = plan(() => sendApproval(row.plan, at));
       }
+      // Operations don't wait for each other: what they send is approved on the spot.
+      if (isOps(actor) && request.step !== "setup") {
+        const field = kind === "pitch" && request.step === "result" ? "resultApproval" : request.step === "result" ? "result" : "plan";
+        row[field] = plan(() => decide(row[field], "approve", actor.name, "", at));
+        applyApproved(db, kind, row, String(request.step), actor.name);
+      }
       return { item: db.save(KINDS[kind], { ...row, touchedAt: at } as never) };
     },
   },
@@ -293,7 +311,9 @@ mockActions({
       const r = recordsOf(db, actor.id);
       if (r.choice?.option !== "merch") throw new OpsError("bad-request", "Pick Merch first.");
       if (merchTotal(r.sales) < MERCH_GOAL) throw new OpsError("bad-request", `Sell $${MERCH_GOAL} first (you have $${merchTotal(r.sales)}).`);
-      return { choice: db.save<Choice>(COLLECTION_CHOICES, { ...r.choice, merchDone: plan(() => sendApproval(r.choice!.merchDone, new Date().toISOString())) }) };
+      const sent = plan(() => sendApproval(r.choice!.merchDone, new Date().toISOString()));
+      const merchDone = isOps(actor) ? plan(() => decide(sent, "approve", actor.name, "", new Date().toISOString())) : sent; // Operations approve their own on the spot
+      return { choice: db.save<Choice>(COLLECTION_CHOICES, { ...r.choice, merchDone }) };
     },
   },
   bizApprovals: {
@@ -333,14 +353,7 @@ mockActions({
       const decided = plan(() => decide(row[field], request.decision, actor.name, request.note, new Date().toISOString()));
       row[field] = decided;
       const student = nameOf(db, row.memberId);
-      if (decided.status === "approved" && kind === "pitch") {
-        row.trackerId = request.step === "result"
-          ? syncSponsor(db, row as Pitch, student, { status: (RESULT_TO_STATUS[row.result.status] ?? "2. Pending") as Sponsor["status"], support: row.result.support, amount: row.result.amount.replace(/^\$/, ""), tier: row.result.tier, notes: row.result.notes })
-          : syncSponsor(db, row as Pitch, student, { status: "1. Request in progress" });
-      }
-      if (decided.status === "approved" && kind === "grant" && request.step === "result") {
-        row.trackerId = db.save(COLLECTION_GRANTS, { ...cleanGrant({ title: row.title, organization: row.organization, kind: row.kind, link: row.link, writer: student, status: "2. Submitted", deadline: row.deadline, notes: row.resultNotes }, null, season()), prior: false, sponsored: false, createdAt: new Date().toISOString() } as never)._id;
-      }
+      if (decided.status === "approved") applyApproved(db, kind, row, String(request.step), student);
       return { item: db.save(collection, { ...row, touchedAt: new Date().toISOString() } as never) };
     },
   },
@@ -465,7 +478,7 @@ mockActions({
     who: "team",
     run: (_r, _a, db) => ({
       rows: q<AnswerRow>(db, COLLECTION_ANSWERS).sort((a, b) => a.order - b.order),
-      fromGrants: q<import("./types").Grant>(db, COLLECTION_GRANTS).filter((g) => g.questions).map((g) => ({ title: g.title, season: g.season, questions: g.questions })),
+      fromGrants: q<import("./types").Grant>(db, COLLECTION_GRANTS).filter((g) => qaOf(g).length).map((g) => ({ title: g.title, season: g.season, qa: qaOf(g) })),
     }),
   },
   bizBankSave: {

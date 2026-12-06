@@ -4,7 +4,7 @@
 //   bizBank / bizBankSave / bizBankRemove   the Answer bank (everyone on the team reads; leads change it)
 import { ATTACHED_IMAGES, LOGO_URL, emailHtml } from "../../business/emailHtml";
 import { COLLECTION_ANSWERS, COLLECTION_EMAILS, COLLECTION_TEMPLATES, OPERATIONS_ADDRESS, cleanAnswer, cleanTemplate, composeEmail, dayLabel, emailQueue, emailable, monthName, sampleValues, templatesWithStarters } from "../../business/fundraising";
-import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, seasonLabel } from "../../business/plan";
+import { BizError, COLLECTION_GRANTS, COLLECTION_SPONSORS, qaOf, seasonLabel } from "../../business/plan";
 import { TEMPLATE_SLOTS, type AnswerRow, type EmailTemplate, type Grant, type SentEmail, type Sponsor } from "../../business/types";
 import type { CalEvent } from "../../calendar/types";
 import { getRecord, type Ctx } from "./context";
@@ -44,7 +44,7 @@ export async function bizBank(ctx: Ctx) {
   const [rows, grants] = await Promise.all([ctx.data.query(COLLECTION_ANSWERS, {}, 500), ctx.data.query(COLLECTION_GRANTS, {}, 1000)]);
   return {
     rows: (rows as unknown as AnswerRow[]).sort((a, b) => a.order - b.order),
-    fromGrants: (grants as unknown as Grant[]).filter((g) => g.questions).map((g) => ({ title: g.title, season: g.season, questions: g.questions })),
+    fromGrants: (grants as unknown as Grant[]).filter((g) => qaOf(g).length).map((g) => ({ title: g.title, season: g.season, qa: qaOf(g) })),
   };
 }
 

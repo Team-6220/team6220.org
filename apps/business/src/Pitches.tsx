@@ -23,13 +23,13 @@ export function Pitches({ me }: { me: Me }) {
     if (my && !slot) setSlot(String(pitches.find((p) => !business.isApproved(p.resultApproval))?.slot ?? (pitches.length < 3 ? pitches.length + 1 : 1)));
   }, [my]);
   const pitch = pitches.find((p) => p.slot === Number(slot)) ?? null;
-  const [form, setForm] = useState({ company: "", contactName: "", contactEmail: "", contactPhone: "", method: "email" as business.Pitch["method"], why: "" });
+  const [form, setForm] = useState({ company: "", contactName: "", contactEmail: "", contactPhone: "", kind: "" as business.Pitch["kind"], method: "email" as business.Pitch["method"], why: "" });
   const [visit, setVisit] = useState({ date: "", who: "", what: "" });
   const [template, setTemplate] = useState("Main");
   const [sent, setSent] = useState({ on: calendar.today(), by: "email" });
   const [result, setResult] = useState({ status: "pending", support: "Sponsorship (money)", amount: "", tier: "", expires: false, endDate: "", followUpsDone: false, notes: "" });
   useEffect(() => {
-    setForm(pitch ? { company: pitch.company, contactName: pitch.contactName, contactEmail: pitch.contactEmail, contactPhone: pitch.contactPhone, method: pitch.method, why: pitch.why } : { company: "", contactName: "", contactEmail: "", contactPhone: "", method: "email", why: "" });
+    setForm(pitch ? { company: pitch.company, contactName: pitch.contactName, contactEmail: pitch.contactEmail, contactPhone: pitch.contactPhone, kind: pitch.kind ?? "", method: pitch.method, why: pitch.why } : { company: "", contactName: "", contactEmail: "", contactPhone: "", kind: "", method: "email", why: "" });
     setVisit(pitch?.visit ?? { date: "", who: "", what: "" });
     setResult(pitch && pitch.result.status ? { ...pitch.result } : { status: "pending", support: "Sponsorship (money)", amount: "", tier: "", expires: false, endDate: "", followUpsDone: false, notes: "" });
   }, [pitch?._id, pitch?.plan.status, pitch?.resultApproval.status, slot]);
@@ -47,7 +47,7 @@ export function Pitches({ me }: { me: Me }) {
   const resultOpen = !!pitch && (sentOn || !!pitch.visit.date) && business.isOpen(pitch.resultApproval);
   const save = () => business.itemSave("pitch", form, pitch ? { id: pitch._id } : { slot: Number(slot) });
   const filled = pitch ? business.fillTemplate(mail.templates.find((t) => t.name === template)?.body ?? "", { Contact: pitch.contactName, Company: pitch.company, "Why this company fits us": pitch.why, "Your name": me.name, "Your subteam": me.subteams[0] ?? "" }) : "";
-  const subject = pitch ? business.fillTemplate(mail.templates.find((t) => t.name === template)?.subject ?? "", { Company: pitch.company }) : "";
+  const subject = pitch ? business.tidySubject(business.fillTemplate(mail.templates.find((t) => t.name === template)?.subject ?? "", { Company: pitch.company, "Local?": business.isLocalKind(pitch.kind) ? "Local" : "" })) : "";
   const gmail = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(pitch?.contactEmail ?? "")}&cc=${encodeURIComponent(mail.cc)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(filled)}`;
   const mailto = `mailto:${pitch?.contactEmail ?? ""}?cc=${encodeURIComponent(mail.cc)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(filled)}`;
   const copyRich = () => {
@@ -71,7 +71,8 @@ export function Pitches({ me }: { me: Me }) {
       <Step n={1} title="Research and plan" state={pitch ? stateOf(pitch.plan.status) : "your-turn"} note={pitch?.plan.status === "approved" ? `Operations approved this plan${pitch.plan.decidedAt ? ` on ${shortDate(pitch.plan.decidedAt)}` : ""}` : pitch?.plan.status === "sent-back" ? `Operations sent it back: ${pitch.plan.note}` : pitch?.plan.status === "waiting" ? "Operations is reading it" : "Type it in, then send it to Operations"}>
         <Fields cols={2}>
           <Field label="Company" hint="Check the Sponsor tracker first, or type a new one"><input className="k-input" value={form.company} onChange={set("company")} disabled={!planOpen} /></Field>
-          <Field label="Contact name" hint="Someone in charge of business or outreach"><input className="k-input" value={form.contactName} onChange={set("contactName")} disabled={!planOpen} /></Field>
+          <Field label="Type of funder" hint="Required. Local means a school, city or neighbor"><select className="k-input" value={form.kind} onChange={set("kind")} disabled={!planOpen}><option value="">Pick one</option>{business.GRANT_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}</select></Field>
+          <Field label="Contact name (optional)" hint="Someone in charge of business or outreach, if you know who"><input className="k-input" value={form.contactName} onChange={set("contactName")} disabled={!planOpen} /></Field>
           <Field label="Contact email"><input className="k-input" type="email" value={form.contactEmail} onChange={set("contactEmail")} disabled={!planOpen} /></Field>
           <Field label="Phone"><input className="k-input" type="tel" value={form.contactPhone} onChange={set("contactPhone")} disabled={!planOpen} /></Field>
         </Fields>
@@ -86,7 +87,7 @@ export function Pitches({ me }: { me: Me }) {
         </Field>
         <p className="biz-words"><b className={words >= minWords ? "is-ok" : ""}>{words} words</b> of at least {minWords} needed (leads can change this in the settings). Ideas: how local they are, which of our pillars they share, what we love about their work.</p>
         <div className="k-chips">{PILLARS.map((p) => <span key={p} className="k-chip">{p}</span>)}</div>
-        {planOpen && <div><Btn kind="primary" disabled={busy} onClick={() => void act(async () => { const p = await save(); await business.itemSend("pitch", p._id, "plan"); })}>Send plan to Operations</Btn></div>}
+        {planOpen && <div><Btn kind="primary" disabled={busy} onClick={() => void act(async () => { const p = await save(); await business.itemSend("pitch", p._id, "plan"); })}>{ops ? "Save and move to step 2" : "Send plan to Operations"}</Btn></div>}
       </Step>
 
       <Step n={2} title="Send it" state={sentOn || pitch?.visit.date ? "done" : approved ? "your-turn" : "locked"} note={approved ? "Fill in the message, then send it" : "Opens after Operations approves your plan"}>
@@ -162,7 +163,7 @@ export function Pitches({ me }: { me: Me }) {
         </Fields>
         <label className="k-toggle"><input type="checkbox" checked={result.followUpsDone} onChange={(e) => setResult({ ...result, followUpsDone: e.target.checked })} disabled={!resultOpen} />Follow-ups complete?</label>
         <Field label="Notes or questions for Operations"><textarea className="k-input" rows={3} value={result.notes} onChange={(e) => setResult({ ...result, notes: e.target.value })} disabled={!resultOpen} /></Field>
-        <div><Btn kind="primary" disabled={!resultOpen || busy} onClick={() => void act(async () => { await business.itemSave("pitch", { result }, { id: pitch!._id }); await business.itemSend("pitch", pitch!._id, "result"); })}>Send result to Operations</Btn></div>
+        <div><Btn kind="primary" disabled={!resultOpen || busy} onClick={() => void act(async () => { await business.itemSave("pitch", { result }, { id: pitch!._id }); await business.itemSend("pitch", pitch!._id, "result"); })}>{ops ? "Save the result" : "Send result to Operations"}</Btn></div>
       </Step>
     </Screen>
   );
