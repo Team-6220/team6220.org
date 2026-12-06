@@ -10,7 +10,9 @@
 import "./mock"; // registers the demo data and demo rules (only used in demo mode)
 import { callOps, logHistory, nextNumber, store } from "../ops";
 import type { Draft, Me, Person } from "../ops/types";
+import type { FileLink } from "../production/types";
 import { byNumber, STATUS_LABELS } from "./gantt";
+import type { FileTask } from "./exchange";
 import { previewTemplate } from "./templates";
 import type { MaterialNeed, Milestone, PlanningRecords, Season, Task, TaskComment, TeamEvent, Template } from "./types";
 
@@ -52,7 +54,7 @@ export function taskLabel(task: Pick<Task, "number">): string {
 export function emptyTask(seasonId: string, parentId = ""): Draft<Task> {
   return {
     number: "", parentId, title: "", description: "", projectId: "", subteams: [], ownerIds: [], status: "not-started",
-    startDate: "", dueDate: "", notes: "", seasonId, blockedBy: [], related: [], needs: [], createdBy: "",
+    startDate: "", dueDate: "", notes: "", seasonId, blockedBy: [], related: [], needs: [], labels: [], files: [], createdBy: "",
   };
 }
 
@@ -83,8 +85,31 @@ export async function saveTask(task: Draft<Task>, me: Me, allTasks: Task[]): Pro
   }
   // updatedAt tells the GitHub sync this task changed in Icarus since it last synced.
   const saved = await store().save<Task>("icarus_tasks", { ...task, title, number, createdBy: task.createdBy || me.id, updatedAt: new Date().toISOString() });
-  await logHistory({ kind: "task", id: saved._id }, isNew ? "created" : "edited", `${taskLabel(saved)} ${saved.title} (${STATUS_LABELS[saved.status]})`);
+  const summary = `${taskLabel(saved)} ${saved.title} (${STATUS_LABELS[saved.status]})`;
+  const before = isNew ? undefined : allTasks.find((t) => t._id === task._id);
+  for (const change of before ? changesBetween(before, saved) : ["created"]) await logHistory({ kind: "task", id: saved._id }, change, summary);
   return saved;
+}
+
+/**
+ * What a save did, in the words the Log shows: "started", "marked done", "reopened", "cancelled" for a status change,
+ * "edited title" and "edited description", and "edited" for anything else (dates, people, labels, project...).
+ */
+export function changesBetween(before: Task, after: Task): string[] {
+  const open = (t: Task) => t.status === "not-started" || t.status === "in-progress";
+  const changes: string[] = [];
+  if (before.status !== after.status) {
+    if (after.status === "done") changes.push("marked done");
+    else if (after.status === "cancelled") changes.push("cancelled");
+    else if (!open(before)) changes.push("reopened");
+    else if (after.status === "in-progress") changes.push("started");
+    else changes.push("edited");
+  }
+  if (before.title !== after.title) changes.push("edited title");
+  if (before.description !== after.description) changes.push("edited description");
+  const rest: (keyof Task)[] = ["subteams", "ownerIds", "startDate", "dueDate", "projectId", "notes", "blockedBy", "related", "needs", "labels", "files", "parentId"];
+  if (rest.some((key) => JSON.stringify(before[key] ?? null) !== JSON.stringify(after[key] ?? null)) && !changes.includes("edited")) changes.push("edited");
+  return changes.length ? changes : ["edited"];
 }
 
 /** Removes a task. Its subtasks have to be removed (or moved) first, so nothing is lost by accident. */
@@ -119,10 +144,36 @@ export async function listComments(taskId: string): Promise<TaskComment[]> {
   return (await store().list<TaskComment>("icarus_comments")).filter((c) => c.taskId === taskId).sort((a, b) => a.at.localeCompare(b.at));
 }
 
-export async function addComment(task: Pick<Task, "_id">, body: string, me: Me): Promise<TaskComment> {
+export async function addComment(task: Pick<Task, "_id">, body: string, me: Me, files: FileLink[] = []): Promise<TaskComment> {
   const text = body.trim();
-  if (!text) throw new Error("Write something first.");
-  return store().save<TaskComment>("icarus_comments", { taskId: task._id, authorId: me.id, authorName: me.name, body: text.slice(0, 4000), at: new Date().toISOString() });
+  if (!text && !files.length) throw new Error("Write something first.");
+  return store().save<TaskComment>("icarus_comments", { taskId: task._id, authorId: me.id, authorName: me.name, body: text.slice(0, 4000), at: new Date().toISOString(), ...(files.length ? { files } : {}) });
+}
+
+/** Reads a file as base64 (without the "data:...;base64," start). */
+const toBase64 = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(new Error("We couldn't read that file."));
+    reader.readAsDataURL(file);
+  });
+
+/** Puts a file in the team's Drive (up to 25 MB) and returns the link a task or comment keeps. */
+export async function uploadFile(file: File): Promise<FileLink> {
+  if (file.size > 25 * 1024 * 1024) throw new Error("Pick a file up to 25 MB.");
+  return (await callOps<{ file: FileLink }>("uploadTaskFile", { name: file.name, mime: file.type, data: await toBase64(file) })).file;
+}
+
+/** Downloads a file kept in Drive. */
+export async function openFile(task: Pick<Task, "_id">, link: FileLink): Promise<void> {
+  const file = await callOps<{ name: string; mime: string; data: string }>("getTaskFile", { taskId: task._id, url: link.url });
+  const bytes = Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type: file.mime }));
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
 /** How many of a needed part are missing, given what Inventory has (0 when there is enough). */
@@ -173,6 +224,11 @@ export async function createGithubIssue(taskId: string): Promise<Task> {
   return (await callOps<{ task: Task }>("createGithubIssue", { taskId })).task;
 }
 
+/** Links a task to an issue that already exists in its project's repository. */
+export async function linkGithubIssue(taskId: string, number: number): Promise<Task> {
+  return (await callOps<{ task: Task }>("linkGithubIssue", { taskId, number })).task;
+}
+
 /** Runs GitHub sync now instead of waiting for the next 5-minute run. */
 export async function syncGithubNow(): Promise<{ repos: number; pulled: number; pushed: number }> {
   const { repos, pulled, pushed } = await callOps<{ repos: number; pulled: number; pushed: number }>("syncGithubNow");
@@ -215,6 +271,47 @@ export async function startSeasonFromTemplate(template: Pick<Template, "tasks" |
   return plan.tasks.length;
 }
 
+// ----- import -----
+
+/**
+ * Adds the tasks of an imported file to a season. A task already in the season (same title and dates) is skipped, so
+ * importing the same file twice changes nothing. `projectIds` maps a project's name to its id for tasks that name one.
+ */
+export async function importTasks(
+  incoming: FileTask[],
+  context: { season: Season; me: Me; existing: Task[]; people: Pick<Person, "memberId" | "name">[]; projectIds: Map<string, string> },
+): Promise<{ added: number; skipped: number; unknownOwners: string[] }> {
+  const { season, me, people, projectIds } = context;
+  const all = [...context.existing];
+  const same = (t: Task, f: FileTask) => t.seasonId === season._id && t.title.toLowerCase() === f.title.toLowerCase() && t.startDate === f.startDate && t.dueDate === f.dueDate;
+  const ids = new Map<string, string>();
+  const unknown = new Set<string>();
+  let added = 0, skipped = 0;
+  // Parents first, so a subtask can point at the task made for its parent.
+  for (const f of [...incoming].sort((a, b) => a.key.split(".").length - b.key.split(".").length)) {
+    const found = all.find((t) => same(t, f));
+    if (found) {
+      if (f.key) ids.set(f.key, found._id);
+      skipped++;
+      continue;
+    }
+    const owners = f.owners.flatMap((name) => {
+      const match = people.find((p) => p.name.toLowerCase() === name.toLowerCase()) ?? people.find((p) => p.name.split(" ")[0].toLowerCase() === name.toLowerCase());
+      if (!match) unknown.add(name);
+      return match ? [match.memberId] : [];
+    });
+    const saved = await saveTask(
+      { ...emptyTask(season._id, ids.get(f.parentKey) ?? ""), title: f.title, subteams: f.subteams, ownerIds: owners, status: f.status, startDate: f.startDate, dueDate: f.dueDate, notes: f.notes, description: f.description, labels: f.labels, projectId: projectIds.get(f.project.toLowerCase()) ?? "" },
+      me,
+      all,
+    );
+    all.push(saved);
+    if (f.key) ids.set(f.key, saved._id);
+    added++;
+  }
+  return { added, skipped, unknownOwners: [...unknown] };
+}
+
 // ----- export -----
 
 /** Tasks as rows in the column order of the team's Gantt sheets: TASK, OWNER(S), NOTES, STATUS, START, DUE. */
@@ -234,6 +331,8 @@ export function tasksToSheetRows(tasks: Task[], people: Pick<Person, "memberId" 
 }
 
 export * from "./dates";
+export * from "./exchange";
 export * from "./gantt";
+export * from "./log";
 export * from "./templates";
 export type * from "./types";

@@ -244,3 +244,16 @@ describe("Apollo and Production (ops-api)", () => {
     expect((await asApollo("listParts", { unclaimed: true })).parts.map((p: { name: string }) => p.name)).toEqual(["Gusset from Discord"]);
   });
 });
+
+describe("task files in Drive (ops-api)", () => {
+  it("attaches a file to a task in the icarus area and hands it back only for that task", async () => {
+    const b = realBackend();
+    expect((await b.send("member", "uploadTaskFile", { name: "run.exe", data: "AAAA" })).message).toMatch(/can't be attached/);
+    const up = await b.send("member", "uploadTaskFile", { name: "wiring.pdf", mime: "application/pdf", data: "AAAA" });
+    expect(up.file).toEqual({ name: "wiring.pdf", url: expect.stringMatching(/^drive:pfile-/) });
+    const saved = await b.send("member", "saveRecord", { collection: "icarus_tasks", item: { number: "1", title: "Wire", ownerIds: [], status: "not-started", files: [up.file] } });
+    const id = saved.item._id;
+    expect((await b.send("mentor", "getTaskFile", { taskId: id, url: up.file.url })).ok).toBe(true);
+    expect((await b.send("member", "getTaskFile", { taskId: id, url: "drive:someone-elses-file" })).ok).toBe(false);
+  });
+});

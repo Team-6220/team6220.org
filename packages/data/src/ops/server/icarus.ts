@@ -13,6 +13,7 @@ import { getRecord, text, type Ctx } from "./context";
 import { apiError, type Doc } from "./env";
 import { COLLECTION_LINES, SIGNATURES_NEEDED } from "./bom";
 import * as notify from "./notify";
+import { cleanFileName, drive, FILE_TYPES, MAX_FILE_BYTES } from "./files";
 import { checkSubteams } from "./shared";
 
 export const COLLECTION_TASKS = "icarus_tasks";
@@ -221,4 +222,31 @@ export async function needsAttention(ctx: Ctx) {
       .map((l) => ({ _id: l._id, name: l.name, left: l.quantity - (l.receivedQty || 0) })),
     partsPendingSetup: (await ctx.data.query("production_parts", { status: "pending-setup" })).map((p) => ({ _id: p._id, number: p.number, partName: p.partName })),
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Files attached to tasks and comments. They live in the team's Drive (the Files helper's `icarus` area); the task keeps
+// the link ("drive:<id>"). Opening one comes back through getTaskFile, so nothing in Drive needs to be public.
+// ---------------------------------------------------------------------------------------------------------
+
+/** { name, mime, data (base64) } -> { file: { name, url } }. Anyone on the team (not Apollo, which has no files to send). */
+export async function uploadTaskFile(ctx: Ctx, body: Doc) {
+  const data = typeof body.data === "string" ? body.data : "";
+  const size = Math.floor((data.length * 3) / 4);
+  if (!data || size > MAX_FILE_BYTES) throw apiError("bad-request", "Pick a file up to 25 MB.");
+  const name = cleanFileName(body.name);
+  if (!FILE_TYPES.test(name)) throw apiError("bad-request", "That kind of file can't be attached. Pictures, PDFs, text, spreadsheets, documents and zip files can.");
+  const stored = await drive(ctx, { action: "put", area: "icarus", student: ctx.actor.name, name, mime: String(body.mime ?? "application/octet-stream"), data });
+  return { file: { name, url: `drive:${String(stored.id)}` } };
+}
+
+/** { taskId, url } -> { name, mime, data }. A file that really is on that task or on one of its comments. Guests too (they can read Icarus). */
+export async function getTaskFile(ctx: Ctx, body: Doc) {
+  const task = await getRecord(ctx, COLLECTION_TASKS, body.taskId, "task");
+  const comments = await ctx.data.query("icarus_comments", { taskId: String(task._id) }, 1000);
+  const on = [task, ...comments].flatMap((r) => (Array.isArray(r.files) ? (r.files as { name: string; url: string }[]) : []));
+  const file = on.find((f) => f.url === body.url && f.url.startsWith("drive:"));
+  if (!file) throw apiError("bad-request", "That file isn't on this task.");
+  const got = await drive(ctx, { action: "get", area: "icarus", id: file.url.slice("drive:".length) });
+  return { name: file.name, mime: String(got.mime ?? "application/octet-stream"), data: String(got.data ?? "") };
 }

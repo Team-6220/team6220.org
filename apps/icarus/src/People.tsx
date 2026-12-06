@@ -1,138 +1,88 @@
-// Who is on which subteam. Every member picks their own; Leads and Mentors can change anyone's.
-// Subteams are Wix badges ("Subteam: Design"); the ops API changes them, never the browser.
+// People (design: S_ica_people): who is on which subteam, and everyone's GitHub username. Members pick their own subteams;
+// Leads, Mentors and web admins can change anyone's. Subteams are Wix badges ("Subteam: Design"): the ops API changes
+// them, never the browser.
 import { useState } from "react";
-import { ops, type Me, type Person } from "@team6220/data";
-import { SubteamPicker } from "@team6220/ui";
+import { ops, type Person } from "@team6220/data";
+import { Btn, Chips, DataTable, Field, Note, PageHeader, Screen, type Column } from "@team6220/ui";
+import { Message, type IcarusScreenData } from "./shared";
 
-interface PeopleProps {
-  me: Me;
-  people: Person[];
-  subteams: string[];
-  /** Runs a change, shows the result and reloads. */
-  run: (change: () => Promise<string | void>) => Promise<void>;
-}
-
-export function People({ me, people, subteams, run }: PeopleProps) {
+export function People({ data }: { data: IcarusScreenData }) {
+  const { me, people, subteams } = data;
+  const mePerson = people.find((p) => p.memberId === me.id);
   const [mine, setMine] = useState(me.subteams);
-  const [myGithub, setMyGithub] = useState(people.find((p) => p.memberId === me.id)?.githubLogin ?? "");
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [forChosen, setForChosen] = useState<string[]>([]);
-  const toggle = (id: string) => setChosen(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+  const [myGithub, setMyGithub] = useState(mePerson?.githubLogin ?? "");
+  const [editing, setEditing] = useState("");
+  const [editSubteams, setEditSubteams] = useState<string[]>([]);
+  const [editLogin, setEditLogin] = useState("");
+  const toggle = (list: string[], name: string) => (list.includes(name) ? list.filter((s) => s !== name) : [...list, name]);
+
+  // Guests (signed in, not on the team) don't see the team's roster.
+  if (me.roles.guest) return <Screen><PageHeader title="People" /><Note tone="warn">The team's people list is for team members.</Note></Screen>;
+
+  function startEdit(person: Person) {
+    setEditing(editing === person.memberId ? "" : person.memberId);
+    setEditSubteams(person.subteams);
+    setEditLogin(person.githubLogin ?? "");
+  }
+  const saveEdit = (person: Person) =>
+    data.run(async () => {
+      await ops.setSubteams([person.memberId], editSubteams);
+      if (editLogin !== (person.githubLogin ?? "")) await ops.setGithubLogin(editLogin, person.memberId);
+      setEditing("");
+      return `Saved ${person.name}.`;
+    });
+
+  const columns: Column<Person>[] = [
+    { key: "name", label: "Name", width: "minmax(0, 2fr)", menu: ["text"], render: (p) => <>{p.name} {p.username && <span className="k-hint">@{p.username}</span>}</> },
+    { key: "github", label: "GitHub", width: "minmax(0, 1.2fr)", value: (p) => p.githubLogin ?? "", render: (p) => (p.githubLogin ? <a href={`https://github.com/${p.githubLogin}`} target="_blank" rel="noreferrer">{p.githubLogin}</a> : "—") },
+    { key: "subteams", label: "Subteams", width: "minmax(0, 2fr)", menu: ["text", "group"], value: (p) => p.subteams.join(", "), render: (p) => p.subteams.join(", ") || "—" },
+  ];
 
   return (
-    <div className="icr__stack">
-      <section className="t-panel">
-        <h2>My subteams</h2>
-        <SubteamPicker subteams={subteams} value={mine} onChange={setMine} />
-        <button className="t-button" type="button" onClick={() => run(async () => `Saved: ${(await ops.setMySubteams(mine)).join(", ") || "no subteams"}.`)}>
-          Save my subteams
-        </button>
-      </section>
-
-      <section className="t-panel">
-        <h2>My GitHub username</h2>
-        <p className="t-muted">So GitHub issues assigned to you show up as your tasks, and tasks assigned to you are assigned to you on GitHub.</p>
-        <div className="icr__relation-add">
-          <input value={myGithub} onChange={(e) => setMyGithub(e.target.value)} placeholder="octocat" aria-label="My GitHub username" maxLength={40} />
-          <button className="t-button" type="button" onClick={() => run(async () => {
-            const person = await ops.setGithubLogin(myGithub);
-            return person.githubLogin ? `Saved: @${person.githubLogin} on GitHub.` : "GitHub username removed.";
-          })}>
-            Save
-          </button>
-        </div>
-      </section>
-
-      <section className="t-panel">
-        <h2>Everyone</h2>
-        <p className="t-muted">
-          Everyone who is an approved member of the site. New members appear after a lead or mentor presses “Update from
-          the members list”, or when they first open a team app.
-        </p>
-        {me.roles.peopleAdmin && (
-          <button className="t-button t-button--quiet" type="button"
-            onClick={() => run(async () => {
-              const result = await ops.syncPeople();
-              return `${result.people} members. ${result.added} added, ${result.removed} no longer members.`;
-            })}>
-            Update from the members list
-          </button>
+    <Screen>
+      <PageHeader
+        title="People"
+        sub="Members pick their own subteams; leads, mentors, and web admins can change anyone's"
+        actions={me.roles.peopleAdmin && (
+          <Btn onClick={() => void data.run(async () => { const r = await ops.syncPeople(); return `${r.people} members. ${r.added} added, ${r.removed} no longer members.`; })}>Update from the members list</Btn>
         )}
-        {me.roles.peopleAdmin && chosen.length > 0 && (
-          <div className="icr__bulk">
-            <strong>
-              Set {chosen.length} {chosen.length === 1 ? "person" : "people"} to:
-            </strong>
-            <SubteamPicker subteams={subteams} value={forChosen} onChange={setForChosen} />
-            <button
-              className="t-button"
-              type="button"
-              onClick={() =>
-                run(async () => {
-                  await ops.setSubteams(chosen, forChosen);
-                  setChosen([]);
-                  return "Subteams updated.";
-                })
-              }
-            >
-              Apply
-            </button>
-          </div>
-        )}
-        <div className="icr__scroll">
-          <table className="t-table">
-            <thead>
-              <tr>
-                {me.roles.peopleAdmin && <th aria-label="Choose" />}
-                <th>Name</th>
-                <th>GitHub</th>
-                {subteams.map((s) => <th key={s}>{s}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {people.map((person) => (
-                <tr key={person.memberId}>
-                  {me.roles.peopleAdmin && (
-                    <td>
-                      <input type="checkbox" checked={chosen.includes(person.memberId)} onChange={() => toggle(person.memberId)} aria-label={`Choose ${person.name}`} />
-                    </td>
-                  )}
-                  <td>
-                    {person.name} {person.username && <span className="t-muted">@{person.username}</span>}
-                  </td>
-                  <td>
-                    {person.githubLogin ? <a href={`https://github.com/${person.githubLogin}`} target="_blank" rel="noreferrer">{person.githubLogin}</a> : null}
-                    {me.roles.peopleAdmin && (
-                      <button type="button" className="icr__link" aria-label={`Set ${person.name}'s GitHub username`}
-                        onClick={() => {
-                          const login = window.prompt(`${person.name}'s GitHub username`, person.githubLogin ?? "");
-                          if (login !== null) void run(async () => void (await ops.setGithubLogin(login, person.memberId)));
-                        }}>
-                        {person.githubLogin ? "edit" : "set"}
-                      </button>
-                    )}
-                  </td>
-                  {subteams.map((subteam) => {
-                    const on = person.subteams.includes(subteam);
-                    return (
-                      <td key={subteam}>
-                        {me.roles.peopleAdmin ? (
-                          <input
-                            type="checkbox"
-                            checked={on}
-                            aria-label={`${person.name}: ${subteam}`}
-                            onChange={() => run(() => ops.setSubteams([person.memberId], on ? person.subteams.filter((s) => s !== subteam) : [...person.subteams, subteam]))}
-                          />
-                        ) : on ? "✓" : ""}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      />
+      <Message message={data.message} />
+      <div className="k-box ica-pad k-stack">
+        <div className="ica-people-form">
+          <Field label="My subteams">
+            <Chips multi items={subteams.map((s) => ({ id: s, label: s }))} value={mine} onChange={(s) => setMine(toggle(mine, s))} />
+          </Field>
+          <Field label="My GitHub username" hint="So issues assigned to you on GitHub are your tasks here, and the other way round.">
+            <input className="k-input" value={myGithub} maxLength={40} placeholder="octocat" onChange={(e) => setMyGithub(e.target.value)} />
+          </Field>
         </div>
-      </section>
-    </div>
+        <div>
+          <Btn kind="primary" onClick={() => void data.run(async () => {
+            const saved = await ops.setMySubteams(mine);
+            if (myGithub.trim().replace(/^@/, "") !== (mePerson?.githubLogin ?? "")) await ops.setGithubLogin(myGithub);
+            return `Saved: ${saved.join(", ") || "no subteams"}${myGithub.trim() ? `, @${myGithub.trim().replace(/^@/, "")} on GitHub` : ""}.`;
+          })}>Save</Btn>
+        </div>
+      </div>
+
+      <DataTable
+        columns={columns}
+        rows={people}
+        rowKey={(p) => p.memberId}
+        actions={me.roles.peopleAdmin ? (p) => <Btn small icon="edit" title={`Edit ${p.name}`} onClick={() => startEdit(p)} /> : undefined}
+        actionsWidth="44px"
+        rowExtra={(p) =>
+          editing === p.memberId ? (
+            <div className="ica-people-form ica-people-edit">
+              <Field label="Subteams"><Chips multi items={subteams.map((s) => ({ id: s, label: s }))} value={editSubteams} onChange={(s) => setEditSubteams(toggle(editSubteams, s))} /></Field>
+              <Field label="GitHub username"><input className="k-input" value={editLogin} maxLength={40} onChange={(e) => setEditLogin(e.target.value)} /></Field>
+              <div className="k-row"><Btn kind="primary" small onClick={() => void saveEdit(p)}>Save</Btn><Btn small onClick={() => setEditing("")}>Cancel</Btn></div>
+            </div>
+          ) : null
+        }
+        empty="Nobody yet. A lead or mentor can press Update from the members list."
+      />
+    </Screen>
   );
 }

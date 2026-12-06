@@ -48,6 +48,7 @@ export async function saveProject(ctx: Ctx, body: Doc) {
     githubRepo: text(input.githubRepo, "GitHub repository", 140, true),
     startDate: text(input.startDate, "start date", 10, true),
     endDate: text(input.endDate, "end date", 10, true),
+    color: /^#[0-9a-fA-F]{6}$/.test(String(input.color ?? "")) ? String(input.color).toLowerCase() : "",
   };
   if (existing) project._id = existing._id;
   const saved = await ctx.data.save(COLLECTION_PROJECTS, project);

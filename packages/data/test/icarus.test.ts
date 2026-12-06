@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { icarus, ops } from "../src/index";
 import { mockTransport } from "../src/ops/mock";
-import type { Me } from "../src/ops/types";
+import type { Me, Project } from "../src/ops/types";
 import type { Milestone, Season, Task, TeamEvent } from "../src/icarus/types";
 import { makeOps } from "./helpers/ops-server";
 
@@ -38,45 +38,108 @@ describe("the Gantt chart", () => {
     task({ number: "6", title: "No dates yet", subteams: ["Operations"] }),
     task({ number: "7", title: "Another season", seasonId: "other", startDate: "2027-01-10", dueDate: "2027-01-11" }),
   ];
-  const chart = icarus.buildGantt({ season, tasks, milestones, events, subteams: ["Design", "Manufacturing", "Programming"], today: "2027-01-18" });
+  const project: Project = { _id: "p1", number: 3, name: "Super Pit", description: "", subteams: ["Design", "Operations"], status: "active", githubRepo: "", startDate: "2027-01-16", endDate: "2027-02-01", color: "" };
+  const withProject = [
+    ...tasks,
+    task({ number: "8", title: "Pit layout", projectId: "p1", subteams: ["Design"], startDate: "2027-01-16", dueDate: "2027-01-22" }),
+    task({ number: "9", title: "Pit banners", projectId: "p1", subteams: ["Operations"], startDate: "2027-01-25", dueDate: "2027-01-29" }),
+    task({ number: "10", title: "Dropped", subteams: ["Design"], startDate: "2027-01-12", dueDate: "2027-01-13", status: "cancelled" }),
+  ];
+  const breaks = [{ title: "Winter break", startDate: "2027-01-20", endDate: "2027-01-21" }];
+  const chart = icarus.buildGantt({ season, tasks: withProject, milestones, events, breaks, projects: [project], subteams: ["Design", "Manufacturing", "Programming", "Operations"], today: "2027-01-18" });
+  const titles = (items: icarus.GanttItem[]) => items.map((i) => (i.kind === "task" ? `${"  ".repeat(i.depth)}${i.task.title}` : `◆ ${i.name}`));
+  const group = (name: string) => chart.groups.find((g) => g.name === name)!;
 
-  it("has the sheet's countdown rows: days left and weeks left to the season's end", () => {
+  it("has one column per day, with the weekday letter, weekends and today", () => {
     expect(chart.days).toHaveLength(113);
-    expect(chart.days[0]).toMatchObject({ date: "2027-01-09", daysLeft: 112, weeksLeft: 16, month: "January", dayOfMonth: 9, weekdayLetter: "S", isSaturday: true });
-    expect(chart.days[1]).toMatchObject({ daysLeft: 111, weeksLeft: 15, weekdayLetter: "SU" });
-    expect(chart.days.at(-1)).toMatchObject({ date: "2027-05-01", daysLeft: 0, weeksLeft: 0, month: "May" });
-    expect(chart.days.filter((d) => d.isToday).map((d) => d.date)).toEqual(["2027-01-18"]);
+    expect(chart.days[0]).toMatchObject({ date: "2027-01-09", dayOfMonth: 9, month: "Jan", letter: "S", isWeekend: true });
+    expect(chart.days[2]).toMatchObject({ letter: "M", isWeekend: false });
+    expect(chart.todayColumn).toBe(9);
   });
 
-  it("groups tasks by subteam with General first, and puts subtasks under their parent", () => {
-    expect(chart.groups.map((g) => g.name)).toEqual(["General", "Design", "Manufacturing", "Programming"]);
-    const titles = (name: string) => chart.groups.find((g) => g.name === name)!.rows.map((r) => `${"  ".repeat(r.depth)}${r.task.title}`);
-    expect(titles("General")).toEqual(["Team dinner"]);
-    expect(titles("Design")).toEqual(["CAD"]); // on two subteams, drawn once under the first
-    expect(titles("Manufacturing")).toEqual(["Build"]);
-    expect(titles("Programming")).toEqual(["Fix swerve", "Vision", "  Camera mounts"]);
+  it("groups tasks by subteam (General only when it has something), and puts subtasks under their parent", () => {
+    expect(chart.groups.map((g) => g.name)).toEqual(["General", "Design", "Manufacturing", "Programming", "Operations"]);
+    expect(titles(group("General").items)).toEqual(["◆ Kickoff", "Team dinner"]);
+    expect(titles(group("Design").items)).toEqual(["◆ Design review", "CAD"]); // CAD is on two subteams: drawn once, under the first
+    expect(titles(group("Manufacturing").items)).toEqual(["Build"]);
+    expect(titles(group("Programming").items)).toEqual(["Fix swerve", "Vision", "  Camera mounts"]);
+    expect(group("Programming").items[2]).toMatchObject({ last: true });
     expect(chart.unscheduled.map((t) => t.title)).toEqual(["No dates yet"]);
   });
 
-  it("places bars by day, and marks overdue and blocked tasks", () => {
-    const row = (title: string) => chart.groups.flatMap((g) => g.rows).find((r) => r.task.title === title)!;
-    expect(row("Fix swerve")).toMatchObject({ bar: { from: 1, to: 4 }, overdue: false }); // done, so not overdue
-    expect(row("CAD")).toMatchObject({ bar: { from: 3, to: 6 }, overdue: true });
-    expect(row("Build")).toMatchObject({ blocked: true });
-    expect(row("Team dinner").bar).toEqual({ from: 23, to: 23 }); // only a due date: a one-day bar
+  it("lists a project under each of its subteams, with that subteam's tasks inside it; cancelled tasks are left out", () => {
+    expect(group("Design").projects.map((p) => [p.project.name, titles(p.items)])).toEqual([["Super Pit", ["Pit layout"]]]);
+    expect(group("Operations").projects.map((p) => [p.project.name, titles(p.items)])).toEqual([["Super Pit", ["Pit banners"]]]);
+    expect(group("Design").projects[0]).toMatchObject({ from: 7, to: 23, color: "#2fb8a6" });
+    expect(titles(group("Design").items)).not.toContain("Dropped");
   });
 
-  it("draws events and whole-team target dates as lines, and subteam target dates on their group", () => {
-    expect(chart.lines).toEqual([
-      { column: 0, span: 1, label: "Kickoff", kind: "milestone" },
-      { column: 63, span: 2, label: "Beach Blitz", kind: "event" },
-    ]);
-    expect(chart.groups.find((g) => g.name === "Design")!.milestones).toEqual([{ column: 14, name: "Design review" }]);
+  it("places bars by day", () => {
+    const item = (title: string) => chart.groups.flatMap((g) => g.items).find((i) => i.kind === "task" && i.task.title === title) as Extract<icarus.GanttItem, { kind: "task" }>;
+    expect(item("Fix swerve").bar).toEqual({ from: 1, to: 4 });
+    expect(item("Team dinner").bar).toEqual({ from: 23, to: 23 }); // only a due date, and no date added: a one-day bar
+    expect(item("Team dinner").bar).toEqual({ from: 23, to: 23 });
+  });
+
+  it("starts a task with only a due date the day it was added, and runs one with only a start date to the season's end", () => {
+    const odd = [task({ number: "11", title: "Due only", dueDate: "2027-01-20", _createdDate: "2027-01-12T10:00:00Z" } as Partial<Task>), task({ number: "12", title: "Start only", startDate: "2027-01-20" })];
+    const small = icarus.buildGantt({ season, tasks: odd, milestones: [], events: [], subteams: [], today: "2027-01-18" });
+    const rows = small.groups[0].items.map((i) => (i.kind === "task" ? [i.task.title, i.bar] : null));
+    expect(rows).toEqual([["Due only", { from: 3, to: 11 }], ["Start only", { from: 11, to: 112 }]]);
+  });
+
+  it("draws events and breaks as columns, and turns repeated target dates into one row of diamonds", () => {
+    expect(chart.events).toEqual([{ column: 63, date: "2027-03-13", name: "Beach Blitz", color: "#4054e4" }]);
+    expect(chart.breaks).toEqual([{ from: 11, to: 12, name: "Winter break" }]);
+    expect(group("Design").items[0]).toEqual({ kind: "milestone", name: "Design review", marks: [{ column: 14, date: "2027-01-23" }] });
+  });
+
+  it("says how long is left and how far away things are", () => {
+    expect(icarus.timeLeft("2027-01-29", "2027-01-18")).toBe("1w 4d left");
+    expect(icarus.timeLeft("2027-01-17", "2027-01-18")).toBe("ended");
+    expect(icarus.daysToNextEvent("2027-03-01", chart.events)).toBe(12);
+    expect(icarus.daysToNextEvent("2027-03-20", chart.events)).toBeNull();
+    expect([0, 5, 7, 12, 14].map(icarus.inWords)).toEqual(["today", "5 days", "1 week", "1 week 5 days", "2 weeks"]);
   });
 
   it("sorts t42.2 before t42.10", () => {
     const sorted = [{ number: "42.10" }, { number: "42.2" }, { number: "5" }, { number: "42" }].sort(icarus.byNumber);
     expect(sorted.map((t) => t.number)).toEqual(["5", "42", "42.2", "42.10"]);
+  });
+});
+
+describe("the Log", () => {
+  const history = (id: string, recordId: string, action: string, at: string, recordKind: "task" | "project" = "task") =>
+    ({ _id: id, recordKind, recordId, actorId: "m1", actorName: "Hedy", actorIsAgent: false, action, summary: "", at });
+  const t = task({ number: "3", title: "CAD" });
+
+  it("says what a save did", () => {
+    const base = { ...t, status: "not-started" as const };
+    expect(icarus.changesBetween(base, { ...base, status: "in-progress" })).toEqual(["started"]);
+    expect(icarus.changesBetween({ ...base, status: "in-progress" }, { ...base, status: "done", title: "CAD v2" })).toEqual(["marked done", "edited title"]);
+    expect(icarus.changesBetween({ ...base, status: "done" }, { ...base, status: "in-progress" })).toEqual(["reopened"]);
+    expect(icarus.changesBetween(base, { ...base, description: "x", dueDate: "2027-02-01" })).toEqual(["edited description", "edited"]);
+    expect(icarus.changesBetween(base, { ...base, status: "cancelled" })).toEqual(["cancelled"]);
+  });
+
+  it("lists history and comments newest first, and counts the days a task took", () => {
+    const rows = icarus.buildLog({
+      history: [history("h1", t._id, "started", "2027-01-10T10:00:00Z"), history("h2", t._id, "marked done", "2027-01-19T10:00:00Z"), history("h3", "p1", "created", "2027-01-05T10:00:00Z", "project"), history("h4", t._id, "edited description", "2027-01-12T10:00:00Z")],
+      comments: [{ _id: "c1", taskId: t._id, authorId: "m2", authorName: "Ada", body: "hi", at: "2027-01-15T10:00:00Z" }],
+      tasks: [t],
+    });
+    expect(rows.map((r) => r.label)).toEqual(["Done", "Comment added", "Edited description", "Started", "Project created"]);
+    expect(rows[0]).toMatchObject({ kind: "done", days: 9 });
+    expect(rows[1]).toMatchObject({ kind: "comment", actorName: "Ada" });
+    expect(rows.at(-1)).toMatchObject({ recordKind: "project" });
+  });
+
+  it("groups by day", () => {
+    const now = new Date(2027, 0, 15, 12);
+    expect(icarus.dayGroup(new Date(2027, 0, 15, 8).toISOString(), now)).toBe("Today · Fri Jan 15");
+    expect(icarus.dayGroup(new Date(2027, 0, 14, 8).toISOString(), now)).toBe("Yesterday · Thu Jan 14");
+    expect(icarus.dayGroup(new Date(2027, 0, 11, 8).toISOString(), now)).toBe("Earlier this week");
+    expect(icarus.dayGroup(new Date(2026, 10, 3, 8).toISOString(), now)).toBe("November 2026");
   });
 });
 

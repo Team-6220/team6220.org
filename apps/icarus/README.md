@@ -1,76 +1,59 @@
 # Icarus (`/apps/icarus`)
 
 Tasks and the team Gantt chart. It replaces the Gantt chart Google Sheets (one per season). The plan and the reasons
-behind it are in [Operations Icarus](https://github.com/Team-6220/team6220.org/wiki/Operations-Icarus).
+behind it are in [Operations Icarus](https://github.com/Team-6220/team6220.org/wiki/Operations-Icarus). It is built
+to the design (`S_ica_*` in the apps redesign), and each screen is its own address and menu item.
 
-## What is built
+## Screens
 
-- **Tasks** (`t42`), **subtasks** (`t42.1`) and **projects** (`p10`), laid out like GitHub issues: title and status
-  at the top, description and a **conversation** (comments) on the left, details on the right, **Close as done** /
-  **Reopen**, and a history of changes.
-- **Assignees** by **@mention**: type `@` and part of a name or username; several people per task. The list is the
-  site's approved members (Leads and Mentors press "Update from the members list" on People).
-- **Relations** from a dropdown: needs completion of, blocks, related to. Both tasks show the relation.
-- The task list works like GitHub's: **Open / Closed** with counts, search, filters by assignee, subteam and project,
-  subteams shown as labels.
-- **Gantt chart** laid out like the sheets: days-left and weeks-left countdown rows, month, date and weekday rows,
-  the task, owner, status, start and due columns, a group per subteam (General first), bars colored by status,
-  Saturdays and today highlighted, events and whole-team target dates as lines, subteam target dates as ◆.
-- **My tasks** and **All tasks** lists with filters and search. On a phone, My tasks opens first.
-- **Click the chart to add**: click an empty day in a subteam's row to add a task there (members), or a target date
-  or event (Leads). Click a bar to open its task.
-- **Seasons**, **target dates** and **events** (Leads), and **templates**: two built-in ones, a preview before
-  anything is created, and "Save this season as a template".
-- **Subteams**: members pick their own; Leads and Mentors change anyone's, one at a time or many at once.
-- Print the chart, and export tasks as CSV in the sheet's column order.
-- **Needs materials** on a task: Inventory parts with the stock count, a warning when there aren't enough, and
-  **Add to BOM** for what is missing. A task never changes stock.
-- **Parts being made** on a task: the Production parts requested for it with their status, and **Request a part
-  for this task**.
-- **Projects** show their tasks, the parts being made for them and what their BOM orders cost.
+| Screen | Address | What it is |
+| --- | --- | --- |
+| Gantt chart | `/apps/icarus` | The design's grid: a column per day, tasks grouped under each subteam, projects as boxes below them, milestones as ◆ rows, events, today, weekends and breaks. Drag a bar to move it, drag an end to resize it, click it to change its status, click an empty spot to add a task. **Import** (old CSV or XLSX sheets, `.icarus`) and **Export** (the sheet's CSV, `.icarus`, print) |
+| Kanban board | `/apps/icarus/board` | Columns by status, subteam, person or label. Drag a card to change it |
+| Tasks | `/apps/icarus/all` | Season tasks, each project's tasks and tasks with no dates, with search, filters and Open/Closed |
+| Task | `/apps/icarus/task?t=<id>` | One task like a GitHub issue: Markdown description with `@person`, `t14`, `p3` and `#41` mentions, attached files in Drive, comments, labels, dates, relationships, the GitHub issue, materials (tick when received) and parts being made. `?new=1` starts a new one |
+| Log | `/apps/icarus/log` | Everything started, done, edited, commented on, reopened or cancelled, by day, with the days a task took |
+| Projects | `/apps/icarus/projects` | The list shared with Production and BOM, each with a colour. Leads create and edit them and connect a GitHub repository |
+| People | `/apps/icarus/people` | Everyone's subteams and GitHub username. Members pick their own; Leads and Mentors change anyone's |
+| Plan the season | `/apps/icarus/plan` | Seasons, events (looked up by code on The Blue Alliance), milestones and templates (Leads) |
 
-## Not built yet
-
-In the plan, coming with later build steps:
-
-- Dragging bars to change dates, and dependency arrows (a blocked task shows ⏳ for now).
-- @mentions inside comments and descriptions (assignees use them already), and notifications for them.
-- The board-by-status view.
-- Looking events up by code from The Blue Alliance and FIRST (events are typed in for now), GitHub issue sync and
-  the Apollo actions (step 6).
-- Editing a template's tasks one by one. For now: start a season from a template, fix it on the chart, then save
-  that season as a new template.
-- The built-in templates are a first guess (marked PROPOSED in `templates.ts`). Leads should correct them.
+**Who can change what.** Leads can change anything. Members can move, resize and change the status of tasks they own
+(and ones they made); Guests can only look. Projects, milestones, events, seasons and templates are Lead-only on the
+server. Tasks are written straight to Wix by members, like Inventory items, so "only owners and leads can edit a task"
+is a rule of the screen, not of the server.
 
 ## Where things are
 
 ```
 apps/icarus/src/
-  Icarus.tsx     loads everything, picks the season and the screen
-  Gantt.tsx      draws the chart (all the numbers come from icarus.buildGantt)
-  TaskForm.tsx   new / edit task, its subtasks and history
-  TaskList.tsx   My tasks and All tasks
-  People.tsx     subteams
-  Plan.tsx       seasons, templates, target dates, events
+  Icarus.tsx     signs the person in, loads everything once (shared.tsx), and shows the screen the address names
+  shared.tsx     the loaded data every screen gets: tasks, people, projects, the season, how to run a change
+  Gantt.tsx      the chart (all the numbers come from icarus.buildGantt)
+  exchange.ts    the Import and Export buttons
+  Board.tsx  Tasks.tsx  Log.tsx  Projects.tsx  People.tsx  Plan.tsx
+  TaskPage.tsx   the task page; TaskSide.tsx is its right-hand column
+  Editor.tsx     the Markdown editor (toolbar, mentions, attachments); Markdown.tsx draws the text
+  labels.ts      a label's colour comes from its name
+  Menu.tsx       "Export ▾" and "+ New ▾"
   icarus.css
 packages/data/src/icarus/
   index.ts       the functions the screens call
-  gantt.ts       works out the chart: countdown rows, groups, bars, lines
+  gantt.ts       works out the chart: days, groups, projects, bars, events, breaks
+  log.ts         builds the Log from the history and the comments
+  exchange.ts    reads old sheets (CSV, XLSX) and writes and reads .icarus files
   templates.ts   templates and the two built-in ones
   dates.ts       date arithmetic on "yyyy-mm-dd" text
-  mock.ts        demo data and the demo copy of the planning rules
-packages/data/src/ops/server/icarus.ts   Leads-only changes to milestones, events, seasons and templates
+  mock.ts        demo data and the demo copy of the server rules
+packages/data/src/ops/server/icarus.ts   Lead-only planning changes, and the task file upload and download
 ```
 
-**Who can change what.** Tasks are written straight to Wix by members, like Inventory items, so "only owners and
-leads can edit a task" is a rule of the screen, not of the server. Milestones, events, seasons and templates are
-real Lead-only rules: members can read those collections but only the ops API can write them.
+Attached files go to the team's Drive through the Files helper (`backend/apps-script/files`, its `icarus` area).
 
 ## Run it
 
 ```sh
 pnpm dev                                 # http://localhost:4321/apps/icarus  (demo data, signed in as a lead)
-pnpm --filter @team6220/data test        # the chart's numbers, templates, numbering, the planning rules
+pnpm --filter @team6220/data test        # the chart's numbers, the Log, import and export, templates, the planning rules
 ```
 
 Add `?demo=member`, `lead`, `mentor`, `supervisor`, `pending` or `signed-out` to see each role. The demo season

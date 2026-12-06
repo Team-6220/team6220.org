@@ -46,7 +46,7 @@ describe("who hears about a change", () => {
     expect(inboxOf(s, "m-member")).toMatchObject([{ kind: "task.assigned", title: "You were added to t7 CAD the arm", discord: "sent" }]);
     expect(inboxOf(s, "m-lead")).toEqual([]);
     expect(s.discord.sent).toHaveLength(1);
-    expect(s.discord.sent[0].content).toContain("https://www.team6220.org/apps/icarus?task=");
+    expect(s.discord.sent[0].content).toContain("https://www.team6220.org/apps/icarus/task?t=");
   });
 
   it("keeps it in the inbox only for someone without Discord linked", async () => {

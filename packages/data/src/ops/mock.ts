@@ -98,12 +98,12 @@ function seedShared(db: MockDb): void {
     db.save("ops_people", { memberId, name, username: name.toLowerCase().replace(/\s+/g, ""), subteams, active: true });
     if (!db.badges.has(memberId)) db.badges.set(memberId, [BADGES.teamMember, ...subteams.map((s) => SUBTEAM_BADGE_PREFIX + s)]);
   }
-  const projects: [string, string[]][] = [
-    ["Summer Bot", ["Design", "Manufacturing"]],
-    ["Elevator code", ["Programming"]],
-    ["Super Pit", ["Operations"]],
+  const projects: [string, string[], string][] = [
+    ["Summer Bot", ["Design", "Manufacturing"], "#4aa8e8"],
+    ["Elevator code", ["Programming"], "#8e7cf2"],
+    ["Super Pit", ["Operations"], ""],
   ];
-  for (const [name, subteams] of projects) {
+  for (const [name, subteams, color] of projects) {
     db.save("ops_projects", {
       number: db.takeNumber("project"),
       name,
@@ -113,6 +113,7 @@ function seedShared(db: MockDb): void {
       githubRepo: "",
       startDate: "",
       endDate: "",
+      color,
     });
   }
 }
@@ -185,6 +186,7 @@ const SHARED_ACTIONS: Record<string, { who: RoleName; run: MockAction }> = {
         githubRepo: text(input.githubRepo, "GitHub repository", true),
         startDate: text(input.startDate, "start date", true),
         endDate: text(input.endDate, "end date", true),
+        color: /^#[0-9a-fA-F]{6}$/.test(String(input.color ?? "")) ? String(input.color).toLowerCase() : "",
       });
       db.writeHistory(actor, { kind: "project", id: project._id }, existing ? "updated" : "created", `p${project.number} ${project.name}`);
       return { project };
