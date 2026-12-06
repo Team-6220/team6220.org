@@ -33,7 +33,7 @@ export type Step =
   | { step: "claim" }
   | { step: "pause"; location: string }
   | { step: "finish"; location: string }
-  | { step: "release"; notes: string }
+  | { step: "release"; notes: string; file?: FileLink }
   | { step: "requestCancel" }
   | { step: "verifyCancel" }
   | { step: "printStage"; stage: PrintStage; reason?: string };

@@ -24,7 +24,7 @@ export const PRINT_STAGE_LABELS: Record<PrintStage, string> = { queued: "Queued"
 export const MATERIALS: Record<Method, string[]> = {
   handmade: ["Aluminum sheet", "Polycarbonate sheet", "Aluminum tube", "Aluminum bracket or angle", "Hex shaft", "Other (say in Notes)"],
   shapeoko: ["Aluminum sheet", "Polycarbonate sheet"],
-  print: ["PETG", "PLA", "TPU (flexible)"],
+  print: ["PETG", "PLA", "TPU (flexible)", "ABS"],
 };
 export const THICKNESSES = ["1/16 in", "1/8 in", "3/16 in", "1/4 in"];
 export const HEX_SIZES = ["1/2 in hex", "3/8 in hex"];
@@ -92,10 +92,10 @@ function endWork(part: Part, who: Who, result: "finished" | "paused", location: 
 }
 
 /** A Shapeoko part gets its real stock size and toolpath, and becomes open. */
-export function release(part: Part, who: Who, setupNotes: string): Change {
+export function release(part: Part, who: Who, setupNotes: string, toolpath?: { name: string; url: string }): Change {
   if (part.status !== "pending-setup") fail("This part isn't waiting for setup.");
   if (!setupNotes.trim()) fail("Write the stock size and where the toolpath file is.");
-  return { part: { ...part, status: "open", setupNotes: setupNotes.trim(), setupBy: who.name }, event: { kind: "released", text: setupNotes.trim() } };
+  return { part: { ...part, status: "open", setupNotes: setupNotes.trim(), setupBy: who.name, files: toolpath?.url ? [...part.files, toolpath] : part.files }, event: { kind: "released", text: setupNotes.trim() } };
 }
 
 /** Someone starts making the part. Several people can; their names stay on it even if they don't finish. */

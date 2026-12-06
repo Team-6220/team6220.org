@@ -478,6 +478,20 @@ test.describe("production ?demo= modes (mock build)", () => {
     expect(collected.errors).toEqual([]);
   });
 
+  test("the request form has a drop box for the STL or STEP file, and ABS plus an Other filament box", async ({ page, collected }) => {
+    await page.goto("apps/production/request?demo=lead");
+    await settle(page);
+    await expect(page.getByText("Drop the drawing or STEP file here, or click to choose")).toBeVisible();
+    await page.getByRole("radio", { name: "3D print" }).check();
+    await expect(page.getByText("Drop the STL file here, or click to choose")).toBeVisible();
+    await page.getByLabel("Filament").selectOption("Other");
+    await expect(page.getByLabel("Which filament?")).toBeVisible();
+    await expect(page.getByLabel("Filament").locator("option", { hasText: "ABS" })).toHaveCount(1);
+    await page.getByRole("radio", { name: "Shapeoko (CNC)" }).check();
+    await expect(page.getByText("Drop the STEP file here, or click to choose")).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
   test("a lead requests a Shapeoko part, and it waits in Shapeoko pending", async ({ page, collected }) => {
     await page.goto("apps/production/request?demo=lead");
     await settle(page);

@@ -64,7 +64,7 @@ function partStep(request: ApiRequest, actor: MockActor, db: MockDb) {
     if (step === "claim") return rules.claim(part, me);
     if (step === "pause") return rules.pause(part, me, location);
     if (step === "finish") return rules.finish(part, me, location);
-    if (step === "release") return rules.release(part, me, String(request.notes ?? ""));
+    if (step === "release") return rules.release(part, me, String(request.notes ?? ""), (request.file as { name: string; url: string } | undefined)?.url ? (request.file as { name: string; url: string }) : undefined);
     if (step === "requestCancel") return rules.requestCancel(part, me);
     if (step === "verifyCancel") return rules.verifyCancel(part, me);
     if (step === "printStage") return rules.setPrintStage(part, String(request.stage) as never, me, String(request.reason ?? ""));

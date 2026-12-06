@@ -26,6 +26,8 @@ export function Request({ data }: { data: ProductionData }) {
   })();
   const [draft, setDraft] = useState<PartRequest>(() => blank("handmade", forTask));
   const [strength, setStrength] = useState("");
+  // Filament: one of the list, or "Other" with its own box.
+  const [otherFilament, setOtherFilament] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (change: Partial<PartRequest>) => setDraft((d) => ({ ...d, ...change }));
   const method = draft.method;
@@ -40,7 +42,10 @@ export function Request({ data }: { data: ProductionData }) {
     );
   }
 
-  const pickMethod = (next: PartMethod) => set({ method: next, material: production.MATERIALS[next][0], thickness: "", print: next === "print" ? { filament: production.MATERIALS.print[0] } : undefined });
+  const pickMethod = (next: PartMethod) => {
+    set({ method: next, material: production.MATERIALS[next][0], thickness: "", print: next === "print" ? { filament: production.MATERIALS.print[0] } : undefined });
+    setOtherFilament(false);
+  };
   const pickTask = (taskId: string) => {
     const task = data.tasks.find((t) => t._id === taskId);
     set({ taskId, projectId: task?.projectId ?? "", dueDate: task?.dueDate ?? draft.dueDate });
@@ -106,9 +111,20 @@ export function Request({ data }: { data: ProductionData }) {
         <Fields cols={2}>
           <Field label={method === "print" ? "Filament" : "Material"}>
             {method === "print" ? (
-              <select className="k-input" value={draft.print?.filament ?? ""} onChange={(e) => set({ material: e.target.value, print: { ...draft.print, filament: e.target.value } })}>
-                {production.MATERIALS.print.map((m) => <option key={m}>{m}</option>)}
-              </select>
+              <>
+                <select className="k-input" value={otherFilament ? "Other" : draft.print?.filament ?? ""} onChange={(e) => {
+                  const other = e.target.value === "Other";
+                  setOtherFilament(other);
+                  set({ material: other ? "" : e.target.value, print: { ...draft.print, filament: other ? "" : e.target.value } });
+                }}>
+                  {production.MATERIALS.print.map((m) => <option key={m}>{m}</option>)}
+                  <option value="Other">Other</option>
+                </select>
+                {otherFilament && (
+                  <input className="k-input" aria-label="Which filament?" placeholder="Which filament? (for example Nylon, ASA, carbon fiber)" value={draft.print?.filament ?? ""}
+                    onChange={(e) => set({ material: e.target.value, print: { ...draft.print, filament: e.target.value } })} />
+                )}
+              </>
             ) : (
               <select className="k-input" value={draft.material} onChange={(e) => set({ material: e.target.value, thickness: "" })}>
                 {production.MATERIALS[method].map((m) => <option key={m}>{m}</option>)}
@@ -158,6 +174,7 @@ export function Request({ data }: { data: ProductionData }) {
           </Field>
           {method === "print" && <FileField label="STL file" kind="stl" file={draft.files[0] ?? null} onChange={addFile} />}
           {method === "shapeoko" && <FileField label="STEP file" kind="step" file={draft.files[0] ?? null} onChange={addFile} />}
+          {method === "handmade" && <FileField label="Drawing or STEP file (optional)" kind="drawing" file={draft.files[0] ?? null} onChange={addFile} />}
           <Field label="Notes" wide><textarea className="k-input" rows={3} value={draft.details} onChange={(e) => set({ details: e.target.value })} /></Field>
         </Fields>
         {method === "shapeoko" && <Note tone="blue">Shapeoko parts go to Shapeoko pending first. Manufacturing is notified to set the stock and toolpath; then the part shows as Open in the Tracker.</Note>}

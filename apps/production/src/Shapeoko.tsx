@@ -1,19 +1,20 @@
 // Manufacturing > Shapeoko pending: Shapeoko parts waiting for someone to set the stock and toolpath.
 import { useState } from "react";
-import { production, type Part } from "@team6220/data";
+import { production, type FileLink, type Part } from "@team6220/data";
 import { Box, Btn, Cards, Field, Fields, Note, PageHeader, Screen } from "@team6220/ui";
+import { FileField } from "./FileField";
 import { Message, partHref, type ProductionData } from "./shared";
 
 export function Shapeoko({ data }: { data: ProductionData }) {
   const waiting = data.parts.filter((p) => p.status === "pending-setup");
   const [open, setOpen] = useState<Part | null>(null);
   const [stock, setStock] = useState("");
-  const [toolpath, setToolpath] = useState("");
+  const [toolpath, setToolpath] = useState<FileLink | null>(null);
   const [notes, setNotes] = useState("");
-  const choose = (part: Part | null) => { setOpen(part); setStock(""); setToolpath(""); setNotes(""); };
+  const choose = (part: Part | null) => { setOpen(part); setStock(""); setToolpath(null); setNotes(""); };
   const release = () => open && data.run(async () => {
-    const text = [`Stock: ${stock.trim()}`, `Toolpath: ${toolpath.trim()}`, notes.trim() && `Notes: ${notes.trim()}`].filter(Boolean).join(". ");
-    await production.step(open, { step: "release", notes: stock.trim() && toolpath.trim() ? text : "" });
+    const text = [`Stock: ${stock.trim()}`, `Toolpath: ${toolpath?.name ?? ""}`, notes.trim() && `Notes: ${notes.trim()}`].filter(Boolean).join(". ");
+    await production.step(open, { step: "release", notes: stock.trim() && toolpath ? text : "", file: toolpath ?? undefined });
     choose(null);
     return `${open.partName} is open in the Tracker.`;
   });
@@ -42,10 +43,10 @@ export function Shapeoko({ data }: { data: ProductionData }) {
           <h3 className="k-label">Set up {open.partName}</h3>
           <Fields cols={3}>
             <Field label="Stock size"><input className="k-input" placeholder="9 × 6 in" value={stock} onChange={(e) => setStock(e.target.value)} /></Field>
-            <Field label="Toolpath file" hint="Where it is in Drive."><input className="k-input" placeholder="Drive › CAM › gearbox-plate.c2d" value={toolpath} onChange={(e) => setToolpath(e.target.value)} /></Field>
+            <FileField label="Toolpath file" kind="toolpath" file={toolpath} onChange={setToolpath} />
             <Field label="Notes"><textarea className="k-input" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
           </Fields>
-          <div className="prod__ask-actions"><Btn onClick={() => choose(null)}>Never mind</Btn><Btn kind="primary" onClick={() => void release()} disabled={!stock.trim() || !toolpath.trim()}>Release to Ready</Btn></div>
+          <div className="prod__ask-actions"><Btn onClick={() => choose(null)}>Never mind</Btn><Btn kind="primary" onClick={() => void release()} disabled={!stock.trim() || !toolpath}>Release to Ready</Btn></div>
         </Box>
       )}
     </Screen>

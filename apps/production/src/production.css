@@ -268,3 +268,11 @@
 .prod__file { display: grid; gap: 8px; }
 .prod__typed { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.7fr) 2.5rem; gap: 8px 10px; align-items: center; }
 .prod__typed > span { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-ink-muted, #c5c6cd); }
+.prod__drop-field { display: flex; flex-direction: column; gap: 6px; grid-column: 1 / -1; }
+.prod__drop-label { font-size: 13px; font-weight: 600; }
+.prod__drop { border: 1px dashed var(--color-muted); border-radius: 6px; min-height: 64px; display: flex; align-items: center; }
+.prod__drop.is-over { border-color: var(--color-gold); background: color-mix(in srgb, var(--color-gold) 8%, transparent); }
+.prod__drop > button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; border: 0; background: none; color: var(--color-muted); cursor: pointer; padding: 8px 12px; min-height: 64px; font: inherit; }
+.prod__drop--done { border-style: solid; padding: 8px 12px; gap: 10px; justify-content: space-between; }
+.prod__link-switch { all: unset; cursor: pointer; font-size: 13px; color: var(--color-muted); text-decoration: underline; width: fit-content; }
+.prod__link-switch:focus-visible { outline: 2px solid var(--color-gold); }
