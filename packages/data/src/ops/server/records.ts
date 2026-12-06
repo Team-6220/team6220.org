@@ -7,7 +7,7 @@
 import { rolesFor } from "../roles";
 import { COLLECTION_HISTORY, COLLECTION_PEOPLE, COLLECTION_PROJECTS, type Ctx } from "./context";
 import { apiError, type Doc } from "./env";
-import { archivedBomRows } from "./archive";
+import { archivedBomRows, archivedIcarusRows, refuseArchivedTask } from "./archive";
 import * as notify from "./notify";
 
 /** Every collection the apps list. A Guest may read only some of them (below). */
@@ -42,6 +42,8 @@ const WRITABLE = ["icarus_tasks", "icarus_comments"];
 
 /** The BOM collections whose old rows may sit in the archive. */
 const ARCHIVED_WITH_BOM = ["bom_orders", "bom_sections", "bom_lines"];
+/** The same for an archived Icarus season's tasks and comments. */
+const ARCHIVED_WITH_ICARUS = ["icarus_tasks", "icarus_comments"];
 
 /** The most one query returns. A collection that reaches it is refused rather than cut short without a word. */
 const LIST_LIMIT = 5000;
@@ -76,6 +78,7 @@ export async function listRecords(ctx: Ctx, body: Doc) {
   if (rows.length >= LIST_LIMIT) throw apiError("server-error", `${collection} has ${LIST_LIMIT} or more items, which is more than one request can return. Ask a web admin to archive some.`);
   // A BOM that was archived (archive.ts) still lists its orders, sections and lines.
   if (ARCHIVED_WITH_BOM.includes(collection)) return { items: [...rows, ...(await archivedBomRows(ctx, collection))] };
+  if (ARCHIVED_WITH_ICARUS.includes(collection)) return { items: [...rows, ...(await archivedIcarusRows(ctx, collection))] };
   // The history mixes in the BOM and Production; a Guest only gets what happened to tasks.
   if (collection === COLLECTION_HISTORY && roles.guest) return { items: rows.filter((r) => r.recordKind === "task") };
   // Everyone sees the people list, but only their own row in full.
@@ -89,6 +92,9 @@ export async function saveRecord(ctx: Ctx, body: Doc) {
   const item = body.item as Doc;
   if (!item || typeof item !== "object" || Array.isArray(item)) throw apiError("bad-request", "Send the item to save.");
   const before = item._id ? (await ctx.data.queryIds(collection, [String(item._id)]))[0] ?? null : null;
+  // A task of an archived season (and a comment on one) can't be changed: it would be saved again as a live copy.
+  if (collection === "icarus_tasks" && item._id && !before) await refuseArchivedTask(ctx, String(item._id));
+  if (collection === "icarus_comments" && !before && item.taskId) await refuseArchivedTask(ctx, String(item.taskId));
   const saved = await ctx.data.save(collection, item);
   if (collection === "icarus_tasks") await notify.taskSaved(ctx, before, saved);
   if (collection === "icarus_comments" && !before) {

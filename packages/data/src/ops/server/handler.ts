@@ -76,6 +76,7 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   // Archiving finished seasons and watching the Wix item limit (archive.ts).
   archiveAttendance: { who: "peopleAdmin", run: archive.archiveAttendance },
   archiveBom: { who: "peopleAdmin", run: archive.archiveBom },
+  archiveIcarus: { who: "peopleAdmin", run: archive.archiveIcarus },
   restoreArchive: { who: "peopleAdmin", run: archive.restoreArchive },
   listArchives: { who: "peopleAdmin", run: archive.listArchives },
   dataUsage: { who: "peopleAdmin", run: archive.dataUsage },
@@ -233,6 +234,7 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
 /** Jobs the timer may run. */
 const JOBS: Record<string, Action> = {
   syncGithub: (ctx) => github.syncGithub(ctx),
+  archiveOldSeasons: (ctx) => archive.archiveOldSeasons(ctx),
   refreshEvents: (ctx) => events.refreshEvents(ctx),
   sendDeliveries: (ctx) => notify.sendDeliveries(ctx),
   runReminders: (ctx) => runReminders(ctx),

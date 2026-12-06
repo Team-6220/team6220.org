@@ -1,7 +1,7 @@
 // Archiving finished seasons (ops/server/archive.ts): the rows are stored first and checked, the screens still see them,
 // they can be restored, and web admins are warned before the Wix database fills up (issue #363).
 import { beforeEach, describe, expect, it } from "vitest";
-import { makeOps } from "./helpers/ops-server";
+import { makeOps, TIMER_SECRET } from "./helpers/ops-server";
 
 const lead = "tok-lead-0123456789abcdef";
 const member = "tok-member-0123456789abcdef";
@@ -131,5 +131,99 @@ describe("the database limit", () => {
 
   it("is for Leads, Mentors and Web Admins only", async () => {
     expect((await team().post({ action: "dataUsage", token: member })).error).toBe("forbidden");
+  });
+});
+
+describe("archiving old attendance seasons by itself (the daily timer job)", () => {
+  const seed = () => {
+    const s = team(); // December 2026: the current season is 2026
+    for (const season of ["2022", "2023", "2024", "2025", "2026"]) for (let n = 0; n < 3; n++) s.rows("att_signins").push(signIn(n, season));
+    return s;
+  };
+  const seasonsLive = (s: ReturnType<typeof team>) => [...new Set(s.rows("att_signins").map((r) => r.season))];
+
+  it("takes the oldest season more than a year over, one per run, and keeps the last two seasons live", async () => {
+    const s = seed();
+    expect((await s.job("archiveOldSeasons", TIMER_SECRET)).body).toMatchObject({ ok: true, archived: "2022", count: 3 });
+    expect((await s.job("archiveOldSeasons", TIMER_SECRET)).body).toMatchObject({ archived: "2023" });
+    expect((await s.job("archiveOldSeasons", TIMER_SECRET)).body).toMatchObject({ archived: "2024" });
+    expect((await s.job("archiveOldSeasons", TIMER_SECRET)).body).toMatchObject({ ok: true, archived: null, count: 0 });
+    expect(seasonsLive(s)).toEqual(["2025", "2026"]);
+    expect(s.rows("ops_archive").map((r) => r._id).sort()).toEqual(["att_signins:2022", "att_signins:2023", "att_signins:2024"]);
+  });
+
+  it("skips a season that is already archived and carries on with the next", async () => {
+    const s = seed();
+    await s.post({ action: "archiveAttendance", token: lead, season: "2022" });
+    s.rows("att_signins").push(signIn(9, "2022")); // a late sign-in for an archived season stays live and is left alone
+    expect((await s.job("archiveOldSeasons", TIMER_SECRET)).body).toMatchObject({ archived: "2023" });
+    expect(s.rows("att_signins").filter((r) => r.season === "2022")).toHaveLength(1);
+  });
+
+  it("does nothing the first year, when no season is old enough", async () => {
+    const s = team();
+    s.rows("att_signins").push(signIn(0, "2025"), signIn(0, "2026"));
+    expect((await s.job("archiveOldSeasons", TIMER_SECRET)).body).toMatchObject({ ok: true, archived: null });
+    expect(s.rows("att_signins")).toHaveLength(2);
+  });
+});
+
+describe("archiving an Icarus season", () => {
+  let s: ReturnType<typeof team>;
+  beforeEach(() => {
+    s = team();
+    s.rows("icarus_seasons").push(
+      { _id: "old", name: "2025 Competition", startDate: "2025-01-04", endDate: "2025-04-30", current: false },
+      { _id: "now", name: "2027 Competition", startDate: "2026-11-01", endDate: "2027-04-30", current: true },
+      { _id: "later", name: "Summer 2027", startDate: "2027-06-01", endDate: "2027-08-30", current: false },
+    );
+    s.rows("icarus_tasks").push(
+      { _id: "t1", number: "1", seasonId: "old", title: "Old one", status: "done", ownerIds: [], subteams: [] },
+      { _id: "t2", number: "2", seasonId: "old", title: "Old two", status: "done", ownerIds: [], subteams: [] },
+      { _id: "t3", number: "3", seasonId: "now", title: "New", status: "not-started", ownerIds: [], subteams: [] },
+    );
+    s.rows("icarus_comments").push({ _id: "c1", taskId: "t1", body: "Done!", authorName: "Ada" }, { _id: "c2", taskId: "t3", body: "Go", authorName: "Ada" });
+  });
+
+  it("packs an ended season's tasks and comments, and leaves the season and other seasons alone", async () => {
+    expect(await s.post({ action: "archiveIcarus", token: lead, seasonId: "old" })).toMatchObject({ ok: true, archived: 3 });
+    expect(s.rows("icarus_tasks").map((r) => r._id)).toEqual(["t3"]);
+    expect(s.rows("icarus_comments").map((r) => r._id)).toEqual(["c2"]);
+    expect(s.rows("icarus_seasons")).toHaveLength(3);
+    expect(s.rows("ops_archive")[0]).toMatchObject({ _id: "icarus:old", kind: "icarus", name: "2025 Competition", count: 3 });
+  });
+
+  it("still lists archived tasks and comments for Icarus", async () => {
+    await s.post({ action: "archiveIcarus", token: lead, seasonId: "old" });
+    const ids = async (collection: string) => (await s.post({ action: "listRecords", token: member, collection })).items.map((r: { _id: string }) => r._id).sort();
+    expect(await ids("icarus_tasks")).toEqual(["t1", "t2", "t3"]);
+    expect(await ids("icarus_comments")).toEqual(["c1", "c2"]);
+  });
+
+  it("won't change an archived task or comment on one, which would make a second live copy", async () => {
+    await s.post({ action: "archiveIcarus", token: lead, seasonId: "old" });
+    const edit = await s.post({ action: "saveRecord", token: member, collection: "icarus_tasks", item: { _id: "t1", seasonId: "old", title: "Changed" } });
+    expect(edit.error).toBe("conflict");
+    const comment = await s.post({ action: "saveRecord", token: member, collection: "icarus_comments", item: { taskId: "t2", body: "hi", authorName: "Ada" } });
+    expect(comment.error).toBe("conflict");
+    expect(s.rows("icarus_tasks").map((r) => r._id)).toEqual(["t3"]);
+    // live tasks still save, and so do new tasks
+    expect((await s.post({ action: "saveRecord", token: member, collection: "icarus_tasks", item: { _id: "t3", seasonId: "now", title: "Edited" } })).ok).toBe(true);
+    expect((await s.post({ action: "saveRecord", token: member, collection: "icarus_tasks", item: { seasonId: "now", title: "Brand new" } })).ok).toBe(true);
+  });
+
+  it("refuses the current season, a season that hasn't ended, and one with no tasks", async () => {
+    expect((await s.post({ action: "archiveIcarus", token: lead, seasonId: "now" })).error).toBe("conflict");
+    expect((await s.post({ action: "archiveIcarus", token: lead, seasonId: "later" })).error).toBe("bad-request");
+    s.rows("icarus_seasons").push({ _id: "empty", name: "Empty", startDate: "2024-01-01", endDate: "2024-02-01", current: false });
+    expect((await s.post({ action: "archiveIcarus", token: lead, seasonId: "empty" })).error).toBe("bad-request");
+  });
+
+  it("restores a season's tasks and comments", async () => {
+    await s.post({ action: "archiveIcarus", token: lead, seasonId: "old" });
+    expect(await s.post({ action: "restoreArchive", token: lead, id: "icarus:old" })).toMatchObject({ ok: true, restored: 3 });
+    expect(s.rows("icarus_tasks")).toHaveLength(3);
+    expect(s.rows("icarus_comments")).toHaveLength(2);
+    expect(s.rows("ops_archive")).toHaveLength(0);
   });
 });
