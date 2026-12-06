@@ -6,6 +6,9 @@
 /** The team's black logo with its wings, as served by the website. */
 export const LOGO_URL = "https://www.team6220.org/assets/shared/logos/6220WingsAndLogo.png";
 
+/** The newest helper script (backend/apps-script/biz-files/Code.gs). The app refuses to attach a file through an older copy. */
+export const HELPER_VERSION = 4;
+
 /** Where the picture comes from: a web address (to paste into Gmail) or a "cid:" name (attached inside a sent email). */
 export interface EmailImages {
   logo: string;

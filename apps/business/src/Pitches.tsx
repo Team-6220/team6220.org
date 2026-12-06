@@ -84,7 +84,7 @@ export function Pitches({ me }: { me: Me }) {
         <Field label="Why this company fits us">
           <textarea className="k-input" rows={5} value={form.why} onChange={set("why")} disabled={!planOpen} />
         </Field>
-        <p className="biz-words"><b className={words >= minWords ? "is-ok" : ""}>{words} words</b> of at least {minWords} needed (leads can change this in the settings). Ideas: how local they are, which of our <a className="k-link" href="/about#pillars" target="_blank" rel="noreferrer">pillars</a> they share, what we love about their work.</p>
+        <p className="biz-words"><b className={words >= minWords ? "is-ok" : ""}>{words} words</b> of at least {minWords} needed. Ideas: how local they are, which of our <a className="k-link" href="/about#pillars" target="_blank" rel="noreferrer">pillars</a> they share, what we love about their work.</p>
         {planOpen && <div><Btn kind="primary" disabled={busy} onClick={() => void act(async () => { const p = await save(); await business.itemSend("pitch", p._id, "plan"); })}>{ops ? "Save and move to step 2" : "Send plan to Operations"}</Btn></div>}
       </Step>
 
@@ -140,7 +140,7 @@ export function Pitches({ me }: { me: Me }) {
             <p className="k-hint">These buttons update this company in the Sponsor tracker. Follow-up reminders stop when they reply.</p>
           </div>
           <div className="k-box biz-timeline">
-            <div><strong>First email</strong><span>{sentOn ? `Sent ${shortDate(pitch!.sentOn)} from business@team6220.org` : "Not sent yet"}</span><Pill tone={sentOn ? "ok" : "calm"}>{sentOn ? "Done" : "Not yet"}</Pill></div>
+            <div><strong>First email</strong><span>{sentOn ? `Sent ${shortDate(pitch!.sentOn)} from business@team6220.org${pitch!.sentBy === "email" ? (pitch!.sentPacket ? ` with ${pitch!.sentPacket} attached` : " (no packet was attached)") : ""}` : "Not sent yet"}</span><Pill tone={sentOn ? "ok" : "calm"}>{sentOn ? "Done" : "Not yet"}</Pill></div>
             {pitch!.followUps.map((f) => (
               <div key={f.n}><strong>Follow-up {f.n}</strong><span>Due {shortDate(f.dueOn)}. The app sends it with the packet attached. Skip it if they replied.</span>
                 {f.sentOn ? <Pill tone="ok">Done</Pill> : pitch!.reply !== "none" ? <Pill tone="calm">Not needed</Pill> : <><Pill tone={f.dueOn <= calendar.today() ? "warn" : "calm"}>{f.dueOn <= calendar.today() ? "Due now" : "Not yet"}</Pill><Btn small kind="primary" disabled={busy} onClick={() => void act(() => business.pitchSend(pitch!._id, f.n))}>{busy ? "Sending…" : `Send follow-up ${f.n} with the packet`}</Btn><Btn small disabled={busy} onClick={() => void act(() => business.followUpSent(pitch!._id, f.n))}>I sent it myself</Btn></>}

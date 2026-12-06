@@ -80,7 +80,7 @@ export function makeOps(members: Record<string, Member>) {
   const cache = new Map<string, string>();
   /** The fake Apps Script: files put in Drive, and the emails sent. */
   const driveFiles: Record<string, unknown>[] = [];
-  let helperVersion = 3;
+  let helperVersion = 4;
   const mail = { sent: [] as { to: string; subject: string; text: string; html: string; replyTo: string; images: Record<string, string>; cc?: string; attachmentIds?: string[] }[] };
   const tbaEvents: TbaEvent[] = [
     { key: "2027casd", name: "San Diego Regional", event_code: "casd", city: "Del Mar", state_prov: "CA", start_date: "2027-03-04", end_date: "2027-03-07", year: 2027 },
@@ -220,7 +220,7 @@ export function makeOps(members: Record<string, Member>) {
     if (url === "https://script.example/exec") {
       const call = JSON.parse(String(init.body ?? "{}"));
       if (call.secret !== "files-secret-0123456789") return json(200, { ok: false });
-      if (call.action === "check") return json(200, { ok: true, version: helperVersion, folder: "Drive folder: Test", mail: "Email: can send 100 more today", web: "Website pictures: working" });
+      if (call.action === "check") return json(200, { ok: true, version: helperVersion, packet: call.fileId ? "Sponsorship packet: Packet.pdf (1 KB) is in the team's folder and can be attached" : undefined, folder: "Drive folder: Test", mail: "Email: can send 100 more today", web: "Website pictures: working" });
       if (call.action === "put") { driveFiles.push(call); return json(200, { ok: true, id: `drive-${driveFiles.length}` }); }
       if (call.action === "get") return json(200, { ok: true, mime: "application/pdf", data: "AAAA" });
       if (call.action === "mail") {

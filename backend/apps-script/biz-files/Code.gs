@@ -40,7 +40,7 @@ function doPost(e) {
     if (call.action === "put") return json_(put_(call));
     if (call.action === "get") return json_(get_(call));
     if (call.action === "mail") return json_(mail_(call));
-    if (call.action === "check") return json_(check_());
+    if (call.action === "check") return json_(check_(call));
     return json_({ ok: false, error: "unknown action" });
   } catch (err) {
     // The message never holds the secret; it says what went wrong (for example a permission that was not allowed yet).
@@ -51,9 +51,9 @@ function doPost(e) {
 
 /** { action: "check" } -> { ok, folder, mail, web } : what works, in words (used by "Check the helper" on Email templates). */
 /** Goes up when the script gains something the website needs (3: attachments and CC). The website refuses to send a pitch to an older script. */
-const HELPER_VERSION = 3;
+const HELPER_VERSION = 4; // keep the same as HELPER_VERSION in packages/data/src/business/emailHtml.ts
 
-function check_() {
+function check_(call) {
   const out = { ok: true, version: HELPER_VERSION };
   try {
     out.folder = "Drive folder: " + DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty("ROOT_FOLDER_ID")).getName();
@@ -65,6 +65,13 @@ function check_() {
     picture_("", "logo");
     out.web = "Logo picture: working";
   } catch (err) { out.web = "Logo picture: NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
+  if (call && call.fileId) {
+    try {
+      const file = DriveApp.getFileById(String(call.fileId));
+      const inside = isInside_(file, PropertiesService.getScriptProperties().getProperty("ROOT_FOLDER_ID"));
+      out.packet = "Sponsorship packet: " + file.getName() + " (" + Math.round(file.getSize() / 1024) + " KB)" + (inside ? " is in the team's folder and can be attached" : " is NOT inside the team's folder, so it can't be attached");
+    } catch (err) { out.packet = "Sponsorship packet: NOT readable (" + String(err.message || err).slice(0, 120) + ")"; }
+  }
   return out;
 }
 
@@ -114,12 +121,59 @@ function mail_(call) {
     try {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(message.to || ""))) throw new Error("not an address");
       const options = Object.assign({}, base, { htmlBody: message.html || undefined });
-      GmailApp.sendEmail(message.to, message.subject || "", message.text || "", options);
+      if (base.attachments && base.inlineImages) sendWithFile_(message, call, base);
+      else GmailApp.sendEmail(message.to, message.subject || "", message.text || "", options);
     } catch (err) {
       failed.push(String(message.to || ""));
     }
   });
   return { ok: true, failed: failed, attached: base.attachments ? base.attachments.length : 0 };
+}
+
+/**
+ * An email with both the logo inside it and a file attached. GmailApp mixes the two up (the logo turns into a second attachment and
+ * the picture in the email breaks), so this builds the message itself: text and HTML, with the logo tied to the HTML, and the file beside it.
+ * Needs the Gmail service (appsscript.json). If that isn't available the plain way is used, which attaches the file but can break the logo.
+ */
+function sendWithFile_(message, call, base) {
+  try {
+    const wrap = function (blob) { return Utilities.base64Encode(blob.getBytes()).replace(/(.{76})/g, "$1\r\n"); };
+    const text = function (value) { return Utilities.base64Encode(Utilities.newBlob(String(value), "text/plain").getBytes()).replace(/(.{76})/g, "$1\r\n"); };
+    const header = function (value) { return "=?UTF-8?B?" + Utilities.base64Encode(Utilities.newBlob(String(value)).getBytes()) + "?="; };
+    const id = Utilities.getUuid();
+    const mixed = "mixed_" + id, related = "related_" + id, alt = "alt_" + id;
+    const lines = ["To: " + message.to];
+    if (call.cc) lines.push("Cc: " + call.cc);
+    if (call.replyTo) lines.push("Reply-To: " + call.replyTo);
+    lines.push(
+      "From: " + header(base.name) + " <" + Session.getEffectiveUser().getEmail() + ">",
+      "Subject: " + header(message.subject || ""),
+      "MIME-Version: 1.0",
+      "Content-Type: multipart/mixed; boundary=\"" + mixed + "\"", "",
+      "--" + mixed,
+      "Content-Type: multipart/related; boundary=\"" + related + "\"", "",
+      "--" + related,
+      "Content-Type: multipart/alternative; boundary=\"" + alt + "\"", "",
+      "--" + alt, "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", text(message.text || ""),
+      "--" + alt, "Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: base64", "", text(message.html || ""),
+      "--" + alt + "--"
+    );
+    Object.keys(base.inlineImages).forEach(function (name) {
+      const blob = base.inlineImages[name];
+      lines.push("--" + related, "Content-Type: " + blob.getContentType() + "; name=\"" + name + ".png\"", "Content-Transfer-Encoding: base64",
+        "Content-ID: <" + name + ">", "Content-Disposition: inline; filename=\"" + name + ".png\"", "", wrap(blob));
+    });
+    lines.push("--" + related + "--");
+    base.attachments.forEach(function (blob) {
+      lines.push("--" + mixed, "Content-Type: " + blob.getContentType() + "; name=\"" + header(blob.getName()) + "\"", "Content-Transfer-Encoding: base64",
+        "Content-Disposition: attachment; filename=\"" + header(blob.getName()) + "\"", "", wrap(blob));
+    });
+    lines.push("--" + mixed + "--");
+    const raw = Utilities.base64EncodeWebSafe(Utilities.newBlob(lines.join("\r\n")).getBytes());
+    Gmail.Users.Messages.send({ raw: raw }, "me");
+  } catch (err) {
+    GmailApp.sendEmail(message.to, message.subject || "", message.text || "", Object.assign({}, base, { htmlBody: message.html || undefined }));
+  }
 }
 
 /** A picture from the website, kept for a few hours so a batch of emails doesn't fetch it again each time. Only the team's own site. */
