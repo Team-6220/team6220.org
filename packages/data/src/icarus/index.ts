@@ -224,6 +224,11 @@ export async function createGithubIssue(taskId: string): Promise<Task> {
   return (await callOps<{ task: Task }>("createGithubIssue", { taskId })).task;
 }
 
+/** The newest issues of a Team-6220 repository, for the "#" list in the task editor. */
+export async function listGithubIssues(repo: string): Promise<{ number: number; title: string; state: string }[]> {
+  return (await callOps<{ issues: { number: number; title: string; state: string }[] }>("listGithubIssues", { repo })).issues;
+}
+
 /** Links a task to an issue that already exists in its project's repository. */
 export async function linkGithubIssue(taskId: string, number: number): Promise<Task> {
   return (await callOps<{ task: Task }>("linkGithubIssue", { taskId, number })).task;

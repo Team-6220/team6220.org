@@ -864,3 +864,76 @@
 .ica-menu-list button.is-danger {
   color: #ff6b61;
 }
+
+/* The green "mark as done" button on a task's page. */
+.ica-done-btn {
+  height: 38px;
+  min-width: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: #2f9e57;
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ica-done-btn:hover {
+  background: #37b363;
+}
+
+/* A sidebar heading that opens its editor: the words and the gear are one button. */
+.ica-side-head--edit {
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+}
+.ica-side-head--edit:hover,
+.ica-side-head--edit[aria-expanded="true"] {
+  color: #ffa300;
+}
+.ica-side-head--edit > span:last-child {
+  flex: none;
+  font-size: 14px;
+}
+
+.ica-codeblock {
+  position: relative;
+  margin: 8px 0;
+}
+.ica-codeblock pre {
+  margin: 0;
+  padding: 10px 12px;
+  background: #0b0b0e;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  overflow-x: auto;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+  color: #fff;
+}
+.ica-codeblock .ica-mini {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: #1c1c24;
+  color: #fff;
+}
+
+/* The "delete this season" confirmation. */
+.ica-danger {
+  padding: 14px;
+  border: 2px solid #ff5a4f;
+  border-radius: 8px;
+  background: color-mix(in srgb, #ff5a4f 8%, var(--color-surface));
+}
+.ica-danger p {
+  margin: 0;
+}

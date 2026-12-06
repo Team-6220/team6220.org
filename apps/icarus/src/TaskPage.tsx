@@ -1,7 +1,7 @@
 // One task (design: S_ica_task), laid out like a GitHub issue: the title, the description and the conversation on the
 // left, and the details on the right. /apps/icarus/task?t=<id> opens a task; ?new=1 (with optional &parent=, &project=,
 // &subteam=) starts a new one on the same page.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { icarus, ops, type Draft, type FileLink, type HistoryEntry, type Task, type TaskComment } from "@team6220/data";
 import { Btn, Note, PageHeader, Screen } from "@team6220/ui";
 import { HistoryList } from "@team6220/ui";
@@ -18,8 +18,8 @@ export function TaskPage({ data }: { data: IcarusScreenData }) {
   const starting = params().get("new") === "1";
   if (!saved && !starting) return <Screen><PageHeader title="Task not found" back={{ label: "Tasks", href: "/apps/icarus/all" }} /><Note tone="warn">There is no task here. It may have been deleted.</Note></Screen>;
   if (!saved && !data.season) return <Screen><PageHeader title="New task" back={{ label: "Tasks", href: "/apps/icarus/all" }} /><Note tone="warn">There is no season to put a task in yet. A lead can create one on Plan the season.</Note></Screen>;
-  // key: a different task (or the same one after a save) starts from what is saved.
-  return <Form key={`${saved?._id ?? "new"}:${saved?.updatedAt ?? ""}`} data={data} saved={saved} />;
+  // key: a different task starts from what is saved.
+  return <Form key={saved?._id ?? "new"} data={data} saved={saved} />;
 }
 
 function startingDraft(data: IcarusScreenData): Draft<Task> {
@@ -41,11 +41,21 @@ function Form({ data, saved }: { data: IcarusScreenData; saved: Task | null }) {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [comment, setComment] = useState("");
   const [commentFiles, setCommentFiles] = useState<FileLink[]>([]);
-  const set = (changes: Partial<Draft<Task>>) => setDraft((d) => ({ ...d, ...changes }));
   const canEdit = !saved ? me.roles.team : data.canMove(saved);
+  // Changes save the moment they are made (a new task is created with its button). The title waits for a pause in typing,
+  // and the description has its own Update task button.
+  const titleTimer = useRef<ReturnType<typeof setTimeout>>();
+  const set = (changes: Partial<Draft<Task>>) => {
+    setDraft((d) => ({ ...d, ...changes }));
+    if (!saved || !canEdit) return;
+    if (Object.keys(changes).length === 1 && "title" in changes) {
+      clearTimeout(titleTimer.current);
+      titleTimer.current = setTimeout(() => { if (String(changes.title).trim()) void data.patchTask(saved, changes as Partial<Task>); }, 700);
+    } else void data.patchTask(saved, changes as Partial<Task>);
+  };
   const parent = data.data.tasks.find((t) => t._id === draft.parentId);
   const project = projects.find((p) => p._id === draft.projectId);
-  const dirty = JSON.stringify({ ...initial, related: initial.related ?? [], needs: initial.needs ?? [], labels: initial.labels ?? [], files: initial.files ?? [] }) !== JSON.stringify(draft);
+  const descriptionChanged = !!saved && draft.description !== saved.description;
   const seasonTasks = data.data.tasks.filter((t) => t.seasonId === draft.seasonId);
 
   const reloadSide = () => {
@@ -58,11 +68,20 @@ function Form({ data, saved }: { data: IcarusScreenData; saved: Task | null }) {
   // The title of the page is the task's; the browser tab follows it.
   useEffect(() => { if (saved) document.title = `${icarus.taskLabel(saved)} ${saved.title} | Icarus`; }, [saved?.title]);
 
+  // "#" in the editor lists the issues of the repository linked to the task's project, else to its season.
+  const season = data.data.seasons.find((x) => x._id === draft.seasonId);
+  const repo = saved?.githubIssue?.repo ?? project?.githubRepo ?? season?.githubRepo ?? "";
+  const [issues, setIssues] = useState<{ number: number; title: string }[]>([]);
+  useEffect(() => {
+    if (repo) void icarus.listGithubIssues(repo).then(setIssues, () => setIssues([]));
+  }, [repo]);
+
   const ctx = (text: "description" | "comment"): MarkdownContext => ({
     tasks: seasonTasks,
     projects,
     people,
-    repo: saved?.githubIssue?.repo ?? project?.githubRepo ?? "",
+    repo,
+    issues,
     onToggle: text === "description" && canEdit ? (line) => set({ description: toggleCheck(draft.description, line) }) : undefined,
     onConvert: saved && me.roles.team ? async (title, kind) => {
       await icarus.saveTask({ ...icarus.emptyTask(saved.seasonId, kind === "subtask" ? saved._id : ""), title, subteams: saved.subteams, projectId: saved.projectId, ownerIds: [me.id] }, me, data.data.tasks);
@@ -78,11 +97,12 @@ function Form({ data, saved }: { data: IcarusScreenData; saved: Task | null }) {
     }
   }
 
-  const save = (changes: Partial<Draft<Task>> = {}) =>
+  /** Creates a new task (a saved one saves as it is changed). */
+  const save = () =>
     data.run(async () => {
       check();
-      const done = await icarus.saveTask({ ...draft, ...changes }, me, data.data.tasks);
-      if (!saved) location.assign(taskHref(done));
+      const done = await icarus.saveTask(draft, me, data.data.tasks);
+      location.assign(taskHref(done));
       return `Saved ${icarus.taskLabel(done)}.`;
     });
   const remove = () => saved && window.confirm(`Delete ${icarus.taskLabel(saved)}? This can't be undone.`) && void data.run(async () => { await icarus.removeTask(saved, data.data.tasks); location.assign("/apps/icarus/all"); });
@@ -98,9 +118,13 @@ function Form({ data, saved }: { data: IcarusScreenData; saved: Task | null }) {
         sub={saved ? <><span className="ica-num">{icarus.taskLabel(saved)}</span>{opener ? ` · opened by ${opener}` : ""}{added ? ` on ${added}` : ""}{parent && <> · subtask of <a href={taskHref(parent)}>{icarus.taskLabel(parent)} {parent.title}</a></>}</> : parent ? `Subtask of ${icarus.taskLabel(parent)} ${parent.title}` : "Fill in the details, then create it"}
         actions={
           <>
-            {saved && canEdit && <Btn icon="done" title={isOpen ? "Mark as done" : "Reopen"} onClick={() => void save({ status: isOpen ? "done" : "not-started" })} />}
             {saved && me.roles.team && <Btn href={`/apps/icarus/task?new=1&parent=${encodeURIComponent(saved._id)}`}>Add subtask</Btn>}
-            {canEdit && <Btn kind="primary" disabled={!draft.title.trim() || (!!saved && !dirty)} onClick={() => void save()}>{saved ? "Save changes" : "Create task"}</Btn>}
+            {saved && canEdit && (
+              <button type="button" className="ica-done-btn" title={isOpen ? "Mark as done" : "Reopen"} aria-label={isOpen ? "Mark as done" : "Reopen"} onClick={() => set({ status: isOpen ? "done" : "not-started" })}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+              </button>
+            )}
+            {!saved && canEdit && <Btn kind="primary" disabled={!draft.title.trim()} onClick={() => void save()}>Create task</Btn>}
           </>
         }
       />
@@ -115,7 +139,7 @@ function Form({ data, saved }: { data: IcarusScreenData; saved: Task | null }) {
           <Editor
             label="Description"
             value={draft.description}
-            onChange={(description) => set({ description })}
+            onChange={(description) => setDraft((d) => ({ ...d, description }))}
             ctx={ctx("description")}
             hint="Markdown is supported. Type @ to mention people, t for tasks, p for projects, # for issues."
             files={draft.files ?? []}
@@ -125,8 +149,8 @@ function Form({ data, saved }: { data: IcarusScreenData; saved: Task | null }) {
           >
             {canEdit && (
               <>
-                <Btn onClick={() => set({ description: initial.description, files: initial.files ?? [] })} disabled={draft.description === initial.description && JSON.stringify(draft.files) === JSON.stringify(initial.files ?? [])}>Cancel</Btn>
-                <Btn kind="primary" onClick={() => void save()} disabled={!draft.title.trim()}>{saved ? "Update task" : "Create task"}</Btn>
+                {saved && <Btn onClick={() => setDraft((d) => ({ ...d, description: saved.description }))} disabled={!descriptionChanged}>Cancel</Btn>}
+                <Btn kind="primary" onClick={() => (saved ? void data.patchTask(saved, { description: draft.description }, `Saved ${icarus.taskLabel(saved)}.`) : void save())} disabled={!draft.title.trim() || (!!saved && !descriptionChanged)}>{saved ? "Update task" : "Create task"}</Btn>
               </>
             )}
           </Editor>

@@ -52,9 +52,11 @@ function suggestionsFor(word: string, ctx: MarkdownContext, subteams: string[]):
   if (kind === "p")
     return ctx.projects.filter((p) => `p${p.number}`.startsWith(token) || p.name.toLowerCase().includes(query)).slice(0, 8)
       .map((p) => ({ group: "Projects", label: `p${p.number} ${p.name}`, insert: `p${p.number}` }));
-  if (kind === "#")
-    return ctx.tasks.filter((t) => t.githubIssue && (String(t.githubIssue.number).startsWith(query) || t.title.toLowerCase().includes(query))).slice(0, 8)
-      .map((t) => ({ group: "GitHub issues", label: `#${t.githubIssue!.number} ${t.title}`, insert: `#${t.githubIssue!.number}` }));
+  if (kind === "#") {
+    if (!ctx.repo) return [{ group: "GitHub issues", label: "Link a GitHub repository to this task's season or project to list its issues", insert: "#" }];
+    return (ctx.issues ?? []).filter((i) => String(i.number).startsWith(query) || i.title.toLowerCase().includes(query)).slice(0, 8)
+      .map((i) => ({ group: "GitHub issues", label: `#${i.number} ${i.title}`, insert: `#${i.number}` }));
+  }
   if (kind === "@")
     return [
       ...ctx.people.filter((p) => p.name.toLowerCase().includes(query) || (p.username ?? "").includes(query)).slice(0, 6).map((p) => ({ group: "People", label: p.name, insert: `@${p.username || p.name.replace(/\s+/g, "").toLowerCase()}` })),
@@ -67,6 +69,7 @@ export function Editor({ value, onChange, ctx, rows = 10, hint, files, onFiles, 
   const [tab, setTab] = useState<"write" | "preview">("write");
   const [word, setWord] = useState("");
   const [armed, setArmed] = useState(false);
+  const [popTop, setPopTop] = useState(120);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const area = useRef<HTMLTextAreaElement>(null);
@@ -102,6 +105,9 @@ export function Editor({ value, onChange, ctx, rows = 10, hint, files, onFiles, 
     const t = area.current!;
     const before = t.value.slice(0, t.selectionStart).match(/(^|\s)([tp]\d*|[#@][\w-]*)$/);
     setWord(before?.[2] ?? "");
+    // The list opens just under the line being typed.
+    const line = t.value.slice(0, t.selectionStart).split("\n").length;
+    setPopTop(Math.min(t.offsetTop + t.clientHeight, t.offsetTop + 12 + line * 21 - t.scrollTop));
   }
   function pick(s: Suggestion) {
     const t = area.current!;
@@ -162,7 +168,7 @@ export function Editor({ value, onChange, ctx, rows = 10, hint, files, onFiles, 
           ))}
           <span className="ica-tools">
             {TOOLS.map(([title, text, run, a, b]) => (
-              <button key={title} type="button" title={title} aria-label={title} disabled={disabled || tab !== "write"} onClick={() => (run === "line" ? line(a) : wrap(a, b))}>{text}</button>
+              <button key={title} type="button" title={title} aria-label={title} disabled={disabled || tab !== "write"} onClick={() => (run === "line" ? line(a) : wrap(a, b))}>{title === "Bold" ? <b>{text}</b> : title === "Italic" ? <i>{text}</i> : text}</button>
             ))}
           </span>
         </div>
@@ -183,7 +189,7 @@ export function Editor({ value, onChange, ctx, rows = 10, hint, files, onFiles, 
           <div className="ica-preview"><Markdown text={value} ctx={ctx} /></div>
         )}
         {suggestions.length > 0 && (
-          <div className="ica-suggest" role="listbox">
+          <div className="ica-suggest" role="listbox" style={{ top: popTop }}>
             {suggestions.map((s, i) => (
               <div key={s.group + s.insert}>
                 {suggestions[i - 1]?.group !== s.group && <div className="ica-suggest-group">{s.group}</div>}

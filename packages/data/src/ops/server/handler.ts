@@ -221,6 +221,7 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   // GitHub (github.ts)
   createGithubIssue: { who: "team", run: github.createGithubIssue },
   linkGithubIssue: { who: "team", run: github.linkGithubIssue },
+  listGithubIssues: { who: "team", run: github.listGithubIssues },
   syncGithubNow: { who: "team", run: github.syncGithubNow },
   setGithubLogin: { who: "team", run: github.setGithubLogin },
   listTeamEvents: { who: "team", agent: true, run: events.listTeamEvents },

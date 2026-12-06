@@ -101,6 +101,14 @@ mockActions({
       };
     },
   },
+  // Demo GitHub: a few made-up issues for any Team-6220 repository.
+  listGithubIssues: {
+    who: "team",
+    run: (request) => {
+      if (!/^Team-6220\/[A-Za-z0-9._-]+$/.test(String(request.repo ?? ""))) throw new OpsError("bad-request", "Only repositories in the Team-6220 organization can be read, like Team-6220/robot-2027.");
+      return { issues: [{ number: 229, title: "Kanban board", state: "open" }, { number: 231, title: "Gantt chart", state: "open" }, { number: 148, title: "Apollo", state: "open" }, { number: 41, title: "Wire the climber", state: "closed" }] };
+    },
+  },
   // Demo GitHub: links an issue number you give it, without calling GitHub.
   linkGithubIssue: {
     who: "team",

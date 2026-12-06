@@ -9,6 +9,8 @@ export interface MarkdownContext {
   tasks: Task[];
   projects: Project[];
   people: Person[];
+  /** Issues of that repository, for the "#" list. */
+  issues?: { number: number; title: string }[];
   /** The GitHub repository "#41" points into (the task's issue, else its project's repository), or "". */
   repo: string;
   /** Ticks a checklist item: the line number in the text. Leave out for a read-only list. */
@@ -48,7 +50,8 @@ export function Inline({ text, ctx }: { text: string; ctx: MarkdownContext }): R
     } else if (m[9] !== undefined) {
       out.push(m[8]);
       const person = ctx.people.find((p) => (p.username || "").toLowerCase() === m[9].toLowerCase());
-      out.push(<span key={key} className={person ? "ica-mention" : undefined} title={person?.name}>@{m[9]}</span>);
+      // A person is shown by name, not by username.
+      out.push(<span key={key} className={person ? "ica-mention" : undefined} title={person ? `@${person.username}` : undefined}>@{person ? person.name : m[9]}</span>);
     } else if (m[11] !== undefined) {
       out.push(m[10]);
       out.push(ctx.repo ? <a key={key} href={`https://github.com/${ctx.repo}/issues/${m[11]}`} target="_blank" rel="noreferrer">#{m[11]}</a> : `#${m[11]}`);
@@ -63,9 +66,22 @@ export function Inline({ text, ctx }: { text: string; ctx: MarkdownContext }): R
 export function Markdown({ text, ctx }: { text: string; ctx: MarkdownContext }) {
   const [created, setCreated] = useState<string[]>([]);
   if (!text.trim()) return <p className="k-hint">Nothing to preview</p>;
+  const lines = text.split("\n");
+  // Lines between two ``` lines are a code block with a Copy button.
+  const fenceEnd = (from: number) => { for (let i = from + 1; i < lines.length; i++) if (lines[i].trim().startsWith("```")) return i; return -1; };
+  const skip = new Set<number>();
   return (
     <div className="ica-md">
-      {text.split("\n").map((line, index) => {
+      {lines.map((line, index) => {
+        if (skip.has(index)) return <Fragment key={index} />;
+        if (line.trim().startsWith("```")) {
+          const end = fenceEnd(index);
+          if (end > index) {
+            for (let i = index + 1; i <= end; i++) skip.add(i);
+            const code = lines.slice(index + 1, end).join("\n");
+            return <CodeBlock key={index} code={code} />;
+          }
+        }
         let m: RegExpMatchArray | null;
         if ((m = line.match(/^- \[([ x])\] (.*)/))) {
           const title = m[2];
@@ -93,6 +109,17 @@ export function Markdown({ text, ctx }: { text: string; ctx: MarkdownContext }) 
         if ((m = line.match(/^> (.*)/))) return <div key={index} className="ica-quote"><Inline text={m[1]} ctx={ctx} /></div>;
         return line.trim() ? <p key={index}><Inline text={line} ctx={ctx} /></p> : <Fragment key={index} />;
       })}
+    </div>
+  );
+}
+
+/** A code block that can be copied. */
+function CodeBlock({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="ica-codeblock">
+      <button type="button" className="ica-mini" onClick={() => void navigator.clipboard?.writeText(code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>{copied ? "Copied" : "Copy"}</button>
+      <pre>{code}</pre>
     </div>
   );
 }

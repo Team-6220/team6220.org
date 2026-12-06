@@ -23,10 +23,15 @@ function Section({ title, edit, children }: { title: string; edit?: (close: () =
   const [open, setOpen] = useState(false);
   return (
     <div className="ica-side-section">
-      <div className="ica-side-head">
-        <span>{title}</span>
-        {edit && <button type="button" title="Edit" aria-label={`Edit ${title.toLowerCase()}`} aria-expanded={open} onClick={() => setOpen(!open)}>⚙</button>}
-      </div>
+      {edit ? (
+        // The whole heading, from the words to the gear, opens the editor (like GitHub's sidebar).
+        <button type="button" className="ica-side-head ica-side-head--edit" title="Edit" aria-label={`Edit ${title.toLowerCase()}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span>{title}</span>
+          <span aria-hidden="true">⚙</span>
+        </button>
+      ) : (
+        <div className="ica-side-head"><span>{title}</span></div>
+      )}
       <div className="ica-side-body">{open && edit ? edit(() => setOpen(false)) : children}</div>
     </div>
   );

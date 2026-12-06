@@ -287,6 +287,14 @@ export async function createGithubIssue(ctx: Ctx, body: Doc) {
   return { task: saved };
 }
 
+/** { repo } -> { issues: [{ number, title, state }] }. The newest 100 issues of a Team-6220 repository, for typing "#" in a task. */
+export async function listGithubIssues(ctx: Ctx, body: Doc) {
+  const repo = String(body.repo || "");
+  if (!isTeamRepo(repo)) throw apiError("bad-request", "Only repositories in the Team-6220 organization can be read, like Team-6220/robot-2027.");
+  const issues = await githubCall(ctx, "GET", `/repos/${repo}/issues?state=all&per_page=100&sort=updated`);
+  return { issues: (issues as Doc[]).filter((i) => !i.pull_request).map((i) => ({ number: i.number, title: String(i.title ?? ""), state: String(i.state ?? "open") })) };
+}
+
 /** { taskId, number } -> { task }. Links a task to an issue that already exists in its project's repository. */
 export async function linkGithubIssue(ctx: Ctx, body: Doc) {
   const task = await getRecord(ctx, COLLECTION_TASKS, String(body.taskId || ""), "task");

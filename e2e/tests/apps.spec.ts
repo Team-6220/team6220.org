@@ -776,6 +776,38 @@ test.describe("icarus ?demo= modes (mock build)", () => {
     expect(collected.errors).toEqual([]);
   });
 
+  test("Plan: start a season from a template, preview it (only here), make it current, and delete it with the big confirmation", async ({ page, collected }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("apps/icarus/plan?demo=lead");
+    await settle(page);
+    await expect(page.locator(".tf-context")).toContainText("Demo Competition Season");
+    await page.getByRole("button", { name: "+ New season" }).click();
+    await page.getByLabel("Name").first().fill("2028 Competition");
+    await page.locator("input[type=date]").nth(0).fill("2028-01-08");
+    await page.locator("input[type=date]").nth(1).fill("2028-04-29");
+    await page.getByLabel("Start from a template").selectOption({ label: "Season (built-in)" });
+    await page.getByRole("button", { name: "Create season" }).click();
+    await expect(page.getByText(/^Created 2028 Competition with 14 tasks/)).toBeVisible();
+    // Preview changes only this screen; the current season stays.
+    await page.locator(".k-tr", { hasText: "2028 Competition" }).getByRole("button", { name: "Preview" }).click();
+    await expect(page.locator(".tf-context")).toContainText("2028 Competition");
+    await expect(page.locator(".tf-context")).toContainText("Previewing");
+    await page.getByRole("button", { name: "Stop previewing" }).click();
+    await expect(page.locator(".tf-context")).toContainText("Demo Competition Season");
+    // Edit it: events and milestones live inside the season; deleting needs its name typed.
+    await page.locator(".k-tr", { hasText: "2028 Competition" }).getByRole("button", { name: "Edit 2028 Competition" }).click();
+    await expect(page.getByText("Events in 2028 Competition")).toBeVisible();
+    await expect(page.getByText("Milestones in 2028 Competition")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save this season as a template" })).toBeVisible();
+    await page.getByRole("button", { name: "Delete 2028 Competition" }).click();
+    const remove = page.getByRole("button", { name: "Delete this season" });
+    await expect(remove).toBeDisabled();
+    await page.getByLabel(/^Type "2028 Competition"/).fill("2028 Competition");
+    await remove.click();
+    await expect(page.getByText("Deleted 2028 Competition and everything in it.")).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
   test("Log, Projects (new project with a colour), People and Plan load", async ({ page, collected }) => {
     await page.goto("apps/icarus/log?demo=lead");
     await settle(page);

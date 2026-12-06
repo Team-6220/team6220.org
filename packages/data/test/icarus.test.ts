@@ -247,6 +247,43 @@ describe.each([
   });
 });
 
+describe.each([
+  ["ops-api", () => {
+    const script = makeOps({ "tok-lead-0123456789abcdef": { id: "m-lead", status: "APPROVED", badges: ["b-team", "b-lead"] } });
+    return async (action: string, args: object) => script.post({ action, token: "tok-lead-0123456789abcdef", ...args });
+  }],
+  ["demo", () => {
+    ops.resetMock();
+    // In the demo the page reads and writes tasks through the store, not through listRecords and saveRecord.
+    return async (action: string, args: Record<string, unknown>) => {
+      if (action === "listRecords") return { ok: true, items: await ops.store().list(String(args.collection)) };
+      if (action === "saveRecord") return { ok: true, item: await ops.store().save(String(args.collection), args.item as never) };
+      return mockTransport({ action, token: "mock:lead", ...args });
+    };
+  }],
+])("seasons: %s", (_name, make) => {
+  it("keeps one current season, checks the repository, and deletes a season with everything in it", async () => {
+    const send = make();
+    const save = (record: object, kind = "season") => send("saveIcarusRecord", { kind, record });
+    const a = (await save({ name: "A", startDate: "2027-01-01", endDate: "2027-05-01", eventIds: [], current: true })).record;
+    const event = (await save({ code: "x", displayName: "Only here", startDate: "2027-03-01", endDate: "2027-03-02" }, "event")).record;
+    const b = (await save({ name: "B", startDate: "2028-01-01", endDate: "2028-05-01", eventIds: [event._id], current: true, githubRepo: "Team-6220/robot-2028" })).record;
+    const seasons = async () => (await send("listRecords", { collection: "icarus_seasons" })).items ?? [];
+    expect((await seasons()).filter((x: { current?: boolean }) => x.current).map((x: { name: string }) => x.name)).toEqual(["B"]);
+    expect(b.githubRepo).toBe("Team-6220/robot-2028");
+    expect(await save({ name: "C", startDate: "2029-01-01", endDate: "2029-05-01", eventIds: [], githubRepo: "other-org/x" })).toMatchObject({ ok: false, error: "bad-request" });
+
+    const milestone = (await save({ name: "Review", date: "2028-02-01", subteams: [], seasonId: b._id }, "milestone")).record;
+    const task = (await send("saveRecord", { collection: "icarus_tasks", item: { title: "T", number: "900", seasonId: b._id, subteams: [], ownerIds: [], blockedBy: [], related: [], needs: [], status: "not-started", startDate: "", dueDate: "", notes: "", description: "", parentId: "", projectId: "", createdBy: "x" } })).item;
+    expect(await send("removeIcarusRecord", { kind: "season", id: b._id })).toMatchObject({ ok: true });
+    const left = async (collection: string) => ((await send("listRecords", { collection })).items ?? []).map((i: { _id: string }) => i._id);
+    expect(await left("icarus_tasks")).not.toContain(task._id);
+    expect(await left("icarus_milestones")).not.toContain(milestone._id);
+    expect(await left("icarus_events")).not.toContain(event._id); // used by no other season
+    expect(await left("icarus_seasons")).toContain(a._id);
+  });
+});
+
 describe("links to the other apps", () => {
   it("works out what is missing for a task", () => {
     const need = { itemId: "PT-1", name: "NEO Vortex", quantity: 4 };
