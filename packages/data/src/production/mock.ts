@@ -110,6 +110,21 @@ mockActions({
   requestParts: { who: "team", run: requestParts },
   partStep: { who: "team", run: partStep },
   savePart: { who: "team", run: savePart },
+  savePrint: {
+    who: "team",
+    run: (request, actor, db) => {
+      const r = rolesFor(actor.badges);
+      need(r.design || r.manufacturing, "Only Design, Manufacturing and Leads can change a print.");
+      const part = getPart(db, request.partId);
+      if (part.method !== "print" || !part.print) throw new OpsError("bad-request", "That part isn't a 3D print.");
+      const input = (request.print ?? {}) as Record<string, unknown>;
+      const num = (v: unknown, old: number) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : old);
+      const print = { ...part.print, printer: typeof input.printer === "string" ? input.printer.trim() : part.print.printer, filament: typeof input.filament === "string" ? input.filament.trim() : part.print.filament, estMinutes: num(input.estMinutes, part.print.estMinutes), estGrams: num(input.estGrams, part.print.estGrams) };
+      const saved = db.save<Part>(PARTS, { ...part, print });
+      addEvent(db, actor, saved, { kind: "edited", text: "print details" });
+      return { part: saved };
+    },
+  },
   addPartComment: {
     who: "team",
     run: (request, actor, db) => {
@@ -171,11 +186,12 @@ seedMock((db) => {
     saved = [...saved, part];
     return part;
   };
-  const keep = (change: rules.Change | Part, actor: rules.Who = lead): Part => {
-    const part = "part" in change ? change.part : change;
+  const keep = (input: rules.Change | Part, actor: rules.Who = lead): Part => {
+    const change = (input as rules.Change).event ? (input as rules.Change) : null;
+    const part = change ? change.part : (input as Part);
     db.save<Part>(PARTS, part);
     saved = saved.map((p) => (p._id === part._id ? part : p));
-    if ("event" in change) db.save<PartEvent>(EVENTS, { partId: part._id, partName: part.partName, kind: change.event.kind, memberId: actor.id, name: actor.name, at: new Date().toISOString(), text: change.event.text, minutes: change.event.minutes ?? 0 });
+    if (change) db.save<PartEvent>(EVENTS, { partId: part._id, partName: part.partName, kind: change.event.kind, memberId: actor.id, name: actor.name, at: new Date().toISOString(), text: change.event.text, minutes: change.event.minutes ?? 0 });
     return part;
   };
 

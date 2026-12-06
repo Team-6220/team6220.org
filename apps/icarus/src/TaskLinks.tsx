@@ -91,13 +91,13 @@ export function TaskLinks({ needs, onChange, canEdit, taskId, projectId }: TaskL
           <ul className="icr__plain">
             {parts.map((part) => (
               <li key={part._id}>
-                <a href="/apps/production">{production.partLabel(part)}</a> {part.partName} ×{part.quantity}{" "}
-                <StatusPill tone={part.status === "done" || part.status === "cut" ? "ok" : "info"}>{production.STATUS_LABELS[part.status]}</StatusPill>
-                {production.currentWork(part) && <span className="t-muted"> {production.currentWork(part)!.name} has it</span>}
+                <a href={`/apps/production/part?p=${encodeURIComponent(part._id)}`}>{production.partLabel(part)}</a> {part.partName} ×{part.quantity}{" "}
+                <StatusPill tone={part.status === "done" ? "ok" : "info"}>{production.STATUS_LABELS[part.status]}</StatusPill>
+                {production.currentWorkers(part).length > 0 && <span className="t-muted"> {production.currentWorkers(part).map((w) => w.name).join(", ")} {production.currentWorkers(part).length === 1 ? "has" : "have"} it</span>}
               </li>
             ))}
           </ul>
-          <a className="t-button t-button--quiet" href={`/apps/production?task=${encodeURIComponent(taskId)}&project=${encodeURIComponent(projectId)}`}>
+          <a className="t-button t-button--quiet" href={`/apps/production/request?task=${encodeURIComponent(taskId)}&project=${encodeURIComponent(projectId)}`}>
             Request a part for this task
           </a>
         </>

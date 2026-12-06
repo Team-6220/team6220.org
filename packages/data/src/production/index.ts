@@ -11,7 +11,7 @@ import "./mock"; // registers the demo data and demo rules (only used in demo mo
 import { callOps, store } from "../ops";
 import * as cutting from "../inventory/cutting";
 import { byUrgency, isOpen, partLabel } from "./rules";
-import type { Part, PartEvent, PartRequest, PrintStage } from "./types";
+import type { Part, PartEvent, PartRequest, PrintDetails, PrintStage } from "./types";
 
 /** Every part, most urgent first. */
 export async function listParts(): Promise<Part[]> {
@@ -68,6 +68,11 @@ export async function cancelPart(part: Part): Promise<void> {
 /** Design edits a request (a cell in the Requests table). Your own requests, or anyone's if you are a Lead. */
 export async function saveChanges(part: Pick<Part, "_id">, changes: Partial<Pick<Part, "partName" | "subassembly" | "cadLink" | "material" | "thickness" | "length" | "width" | "quantity" | "accuracy" | "priority" | "dueDate" | "details" | "taskId">>): Promise<Part> {
   return (await callOps<{ part: Part }>("savePart", { partId: part._id, changes })).part;
+}
+
+/** A print's printer, filament and estimates (cells of the Print queue). */
+export async function savePrint(part: Pick<Part, "_id">, print: Partial<Pick<PrintDetails, "printer" | "filament" | "estMinutes" | "estGrams">>): Promise<Part> {
+  return (await callOps<{ part: Part }>("savePrint", { partId: part._id, print })).part;
 }
 
 export async function addComment(part: Pick<Part, "_id">, text: string): Promise<void> {

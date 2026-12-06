@@ -1,19 +1,12 @@
 // Manufacturing > Cut planner: works out which Inventory stock each part is cut from, and reserves those spots.
 // The geometry is @team6220/cut-engine; the stock and the reservations are Inventory's (cutting in @team6220/data).
 import { useEffect, useMemo, useState } from "react";
-import { cutting, production, type CutPlan, type Me, type Part } from "@team6220/data";
+import { cutting, production, type CutPlan, type Part } from "@team6220/data";
 import { formatInches, type CutMethod } from "@team6220/cut-engine";
 import { PieceDrawing } from "./PieceDrawing";
+import { Message, type ProductionData } from "./shared";
 
 type Loaded = Awaited<ReturnType<typeof cutting.load>>;
-
-interface CutPlannerProps {
-  me: Me;
-  /** Every part in Production (the planner offers the ones that still need stock). */
-  parts: Part[];
-  /** Runs a change, shows its message and reloads. */
-  run: (change: () => Promise<string | void>) => Promise<void>;
-}
 
 /** A part typed straight into the planner. It becomes a Production request when the spots are reserved. */
 interface TypedPart {
@@ -38,7 +31,7 @@ function thicknessInches(text: string): number | null {
 /** Parts that can be planned here: not finished, not planned yet, cut from sheet with a length and width. */
 function plannable(part: Part): boolean {
   return (
-    (part.status === "pending-setup" || part.status === "ready" || part.status === "handed-back") &&
+    (part.status === "pending-setup" || part.status === "open" || part.status === "paused") &&
     (part.method === "handmade" || part.method === "shapeoko") &&
     part.length > 0 &&
     part.width > 0 &&
@@ -46,8 +39,9 @@ function plannable(part: Part): boolean {
   );
 }
 
-export function CutPlanner({ me, parts, run }: CutPlannerProps) {
-  const [data, setData] = useState<Loaded | null>(null);
+export function CutPlanner({ data: app }: { data: ProductionData }) {
+  const { parts, run } = app;
+  const [data, setData] = useState<Loaded | null>(null); // Inventory's stock
   const [loadError, setLoadError] = useState("");
   const [materialId, setMaterialId] = useState("");
   const [thickness, setThickness] = useState(0);
@@ -101,10 +95,9 @@ export function CutPlanner({ me, parts, run }: CutPlannerProps) {
       const typedNames = typed.filter((row) => current.placed.some((p) => p.part.key.startsWith(`typed${typed.indexOf(row)}#`)));
       const created = await production.requestParts(
         typedNames.map((row) => ({
-          partName: row.name.trim(), projectId: "", taskId: "", cadLink: "", fileLinks: "", material: material?.name ?? "", thickness: formatInches(thickness),
-          length: Number(row.length), width: Number(row.width), quantity: Math.floor(Number(row.quantity)), method, accuracy: "", priority: "normal", dueDate: "", details: "Added in the cut planner.",
+          partName: row.name.trim(), projectId: "", taskId: "", subassembly: "", cadLink: "", files: [], material: material?.name ?? "", thickness: formatInches(thickness),
+          length: Number(row.length), width: Number(row.width), quantity: Math.floor(Number(row.quantity)), method, accuracy: "", priority: "normal" as const, dueDate: "", details: "Added in the cut planner.",
         })),
-        me,
       );
       const jobs = await cutting.reserve(current, choice);
       // Which Production part each placed copy belongs to.
@@ -118,12 +111,12 @@ export function CutPlanner({ me, parts, run }: CutPlannerProps) {
         const id = partIdOf(key);
         if (id) byPart.set(id, [...(byPart.get(id) ?? []), jobId]);
       }
-      await production.rememberCutJobs([...byPart].map(([partId, jobIds]) => ({ partId, jobIds, stock: stockLabel })), me);
+      await production.rememberCutJobs([...byPart].map(([partId, jobIds]) => ({ partId, jobIds, stock: stockLabel })));
       setChosen([]);
       setTyped([{ ...EMPTY_ROW }]);
       setPlan(null);
       await reload();
-      return `Reserved ${jobs.size} spot${jobs.size === 1 ? "" : "s"} on ${stockLabel}. The parts show their stock in the tracker; Confirm cut updates Inventory.`;
+      return `Reserved ${jobs.size} spot${jobs.size === 1 ? "" : "s"} on ${stockLabel}. The parts show their stock in the tracker; finishing a part updates Inventory (Confirm cut).`;
     });
 
   // The pieces this plan uses, with what is already reserved on them and what this plan adds.
@@ -139,6 +132,7 @@ export function CutPlanner({ me, parts, run }: CutPlannerProps) {
 
   return (
     <div className="prod__planner">
+      <Message message={app.message} />
       <section className="t-panel prod__no-print">
         <h2>Cut planner</h2>
         <p className="t-muted">
@@ -189,9 +183,9 @@ export function CutPlanner({ me, parts, run }: CutPlannerProps) {
           </p>
         )}
 
-        <h3>Parts typed here</h3>
-        <p className="t-hint">These become Production requests when you reserve the spots.</p>
-        <table className="t-table prod__rows">
+        {app.canDesign && <><h3>Parts typed here</h3>
+        <p className="t-hint">These become Production requests when you reserve the spots.</p></>}
+        {app.canDesign && <table className="t-table prod__rows">
           <thead>
             <tr><th>Name</th><th>Length (in)</th><th>Width (in)</th><th>Qty</th><th aria-label="Remove" /></tr>
           </thead>
@@ -210,9 +204,9 @@ export function CutPlanner({ me, parts, run }: CutPlannerProps) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table>}
         <div className="prod__buttons">
-          <button type="button" className="t-button t-button--quiet" onClick={() => setTyped([...typed, { ...EMPTY_ROW }])}>Add a row</button>
+          {app.canDesign && <button type="button" className="t-button t-button--quiet" onClick={() => setTyped([...typed, { ...EMPTY_ROW }])}>Add a row</button>}
           <button type="button" className="t-button" disabled={!toPlan.length || !thickness} onClick={() => setPlan(cutting.plan(data, { ...choice, parts: toPlan }))}>
             Plan {toPlan.length || ""} part{toPlan.length === 1 ? "" : "s"}
           </button>
@@ -250,7 +244,7 @@ export function CutPlanner({ me, parts, run }: CutPlannerProps) {
             </tbody>
           </table>
           <div className="prod__buttons prod__no-print">
-            <button type="button" className="t-button" disabled={!plan.placed.length || !me.roles.team} onClick={() => reserve(plan)}>
+            <button type="button" className="t-button" disabled={!plan.placed.length || !app.canMake} onClick={() => reserve(plan)}>
               Reserve these spots
             </button>
             <button type="button" className="t-button t-button--quiet" onClick={() => window.print()}>Print the cut list</button>

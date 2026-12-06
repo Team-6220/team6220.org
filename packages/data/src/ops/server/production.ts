@@ -185,6 +185,26 @@ export async function savePart(ctx: Ctx, body: Doc) {
   return { part: saved };
 }
 
+/** { partId, print: { printer?, filament?, estMinutes?, estGrams? } } -> { part }. A print's details: Design, Manufacturing or Leads. */
+export async function savePrint(ctx: Ctx, body: Doc) {
+  const r = roles(ctx);
+  need(r.design || r.manufacturing, "Only Design, Manufacturing and Leads can change a print.");
+  const part = await getRecord(ctx, COLLECTION_PARTS, body.partId, "part");
+  if (part.method !== "print" || !part.print) throw apiError("bad-request", "That part isn't a 3D print.");
+  const input = (body.print ?? {}) as Doc;
+  const number = (v: unknown, fallback: unknown) => (Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) < 100000 ? Number(v) : Number(fallback));
+  const print = {
+    ...(part.print as Doc),
+    printer: "printer" in input ? text(input.printer, "printer", 60, true) : (part.print as Doc).printer,
+    filament: "filament" in input ? text(input.filament, "filament", 60, true) : (part.print as Doc).filament,
+    estMinutes: number(input.estMinutes, (part.print as Doc).estMinutes),
+    estGrams: number(input.estGrams, (part.print as Doc).estGrams),
+  };
+  const saved = await ctx.data.save(COLLECTION_PARTS, { ...part, print });
+  await addEvent(ctx, saved, { kind: "edited", text: "print details" });
+  return { part: saved };
+}
+
 /** { partId, text } -> { event }. Anyone on the team. */
 export async function addPartComment(ctx: Ctx, body: Doc) {
   const part = await getRecord(ctx, COLLECTION_PARTS, body.partId, "part");
