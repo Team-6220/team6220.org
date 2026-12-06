@@ -37,6 +37,8 @@ export const NOTIFICATION_KINDS: NotificationKind[] = [
   { id: "task.due", app: "Icarus", label: "Your task is due tomorrow or overdue", who: "People on the task", discord: true, push: false },
   { id: "task.unblocked", app: "Icarus", label: "A task you were waiting on is done", who: "People on the waiting task", discord: true, push: false },
   { id: "part.progress", app: "Production", label: "Your part request was claimed or finished", who: "The designer", discord: true, push: false },
+  { id: "part.setup", app: "Production", label: "A Shapeoko part needs setup", who: "Manufacturing and Leads", discord: true, push: false },
+  { id: "part.cancel", app: "Production", label: "Design asked to cancel a part you made or claimed", who: "Whoever claimed the part", discord: true, push: false },
   { id: "bom.toSign", app: "BOM", label: "Lines need your signature (one summary a day)", who: "Mentors and boosters", discord: true, push: false },
   { id: "bom.line", app: "BOM", label: "Your line was signed, ordered, or arrived", who: "Whoever requested it", discord: true, push: false },
   { id: "bom.late", app: "BOM", label: "An order is late (not received after its expected date)", who: "Leads", discord: true, push: false },

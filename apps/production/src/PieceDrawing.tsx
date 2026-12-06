@@ -48,3 +48,13 @@ export function PieceDrawing({ points, parts, title }: PieceDrawingProps) {
     </figure>
   );
 }
+
+/** The part's cut on its stock piece, as a bar: one gold block for each copy the planner reserved a spot for. */
+export function PieceBar({ part }: { part: { quantity: number; cutJobIds: string[] } }) {
+  const spots = Math.max(1, part.cutJobIds.length || part.quantity);
+  return (
+    <div className="prod__piecebar" role="img" aria-label={`${spots} reserved ${spots === 1 ? "spot" : "spots"} on the stock piece`}>
+      {Array.from({ length: spots }, (_, i) => <span key={i} style={{ width: `${Math.min(46, 92 / spots)}%` }} />)}
+    </div>
+  );
+}

@@ -461,3 +461,72 @@ test.describe("bom ?demo= modes (mock build)", () => {
     expect(collected.errors).toEqual([]);
   });
 });
+
+test.describe("production ?demo= modes (mock build)", () => {
+  test("a lead requests a Shapeoko part, and it waits in Shapeoko pending", async ({ page, collected }) => {
+    await page.goto("apps/production/request?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Request a part" })).toBeVisible();
+    await page.getByLabel("Part name (same as in CAD)").fill("Test bracket");
+    await page.getByRole("radio", { name: "Shapeoko (CNC)" }).check();
+    await expect(page.getByText("Shapeoko parts go to Shapeoko pending first.")).toBeVisible();
+    await page.getByRole("button", { name: "Request part" }).click();
+    await expect(page.getByText(/^Submitted PR-\d{4}\.$/)).toBeVisible();
+    // The demo's data lives in the page, so the next page starts from the made-up parts again.
+    await page.goto("apps/production/shapeoko?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("link", { name: "Gearbox plate" })).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("Manufacturing claims a part and says where it was put; nobody outside Design can request", async ({ page, collected }) => {
+    await page.goto("apps/production/tracker?demo=member");
+    await settle(page);
+    const row = page.locator(".prod__row", { hasText: "Elevator upright" });
+    await row.getByRole("button", { name: "Claim" }).click();
+    await expect(page.getByText("You claimed Elevator upright.")).toBeVisible();
+    await row.getByRole("button", { name: "Finished ✓" }).click();
+    await page.getByLabel("Where did you put it?").fill("Pit cart");
+    await page.getByRole("button", { name: "Mark finished" }).click();
+    await expect(page.getByText(/is done\./)).toBeVisible();
+    await expect(row.getByText("Done")).toBeVisible();
+    await page.goto("apps/production/request?demo=member");
+    await settle(page);
+    await expect(page.getByText("Only Design and Leads can request parts.")).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("the Requests table edits a cell, the Print queue and the Log load", async ({ page, collected }) => {
+    await page.goto("apps/production/all?demo=lead");
+    await settle(page);
+    await page.locator(".prod__cell").first().click();
+    await page.keyboard.press("Escape");
+    await page.goto("apps/production/print?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Print queue" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Spacer/ })).toBeVisible();
+    await page.goto("apps/production/log?demo=lead");
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Log" })).toBeVisible();
+    await expect(page.getByText("Claimed").first()).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("the Cut optimizer lays out parts, in inches or millimetres, and fits tube cuts", async ({ page, collected }) => {
+    await page.goto("apps/production/optimizer?demo=lead");
+    await settle(page);
+    await page.getByRole("textbox", { name: "Name 1" }).fill("Plate");
+    await page.getByRole("textbox", { name: "Length (in) 1" }).last().fill("10");
+    await page.getByRole("textbox", { name: "Width (in) 1" }).last().fill("6");
+    await page.getByRole("button", { name: "Nest parts" }).click();
+    await expect(page.getByRole("heading", { name: /1 parts on 1 sheet/ })).toBeVisible();
+    await page.getByLabel("Units").selectOption("mm");
+    await expect(page.getByText("Add stock, import DXF parts, then press \"Nest parts\".")).toBeVisible();
+    await page.getByRole("tab", { name: "1D Bars" }).click();
+    await page.getByRole("textbox", { name: /Name 1/ }).fill("Upright");
+    await page.getByRole("textbox", { name: /Length \(mm\) 1/ }).last().fill("500");
+    await page.getByRole("button", { name: "Optimize cuts" }).click();
+    await expect(page.getByRole("heading", { name: /1 bar used/ })).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+});

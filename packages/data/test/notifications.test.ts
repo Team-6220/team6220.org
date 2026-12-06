@@ -70,8 +70,9 @@ describe("who hears about a change", () => {
   });
 
   it("tells the designer a part is being made", async () => {
-    s.rows("production_parts").push({ _id: "part-1", partName: "Gusset", designerId: "m-member", status: "ready", work: [] });
-    await s.post({ action: "saveRecord", token: other, collection: "production_parts", item: { _id: "part-1", partName: "Gusset", designerId: "m-member", status: "in-progress", work: [] } });
+    s.rows("production_parts").push({ _id: "part-1", partName: "Gusset", designerId: "m-member", status: "open", method: "handmade", work: [] });
+    // The lead holds every badge Production asks for, so they can claim it.
+    await s.post({ action: "partStep", token: lead, partId: "part-1", step: "claim" });
     expect(inboxOf(s, "m-member")).toMatchObject([{ kind: "part.progress", title: "Your part Gusset is being made" }]);
   });
 

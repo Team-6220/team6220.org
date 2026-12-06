@@ -21,7 +21,7 @@ export interface MockActor {
 
 /** The made-up people behind each demo role. Tokens are "mock:<role>". */
 const DEMO_PEOPLE: Record<MockRole, MockActor> = {
-  member: { id: "demo-member", name: "Demo Member", badges: [BADGES.teamMember, "Subteam: Programming"], agent: false },
+  member: { id: "demo-member", name: "Demo Member", badges: [BADGES.teamMember, "Subteam: Programming", "Subteam: Manufacturing"], agent: false },
   lead: { id: "demo-lead", name: "Demo Lead", badges: [BADGES.teamMember, BADGES.lead, "Subteam: Design"], agent: false },
   mentor: { id: "demo-mentor", name: "Demo Mentor", badges: [BADGES.mentor], agent: false },
   booster: { id: "demo-booster", name: "Demo Booster", badges: [BADGES.booster], agent: false },

@@ -1,142 +1,69 @@
-// /apps/production: part requests, the manufacturing tracker and the print queue.
-// Plan: https://github.com/Team-6220/team6220.org/wiki/Operations-Production. Two sections, Design and Manufacturing, each with its own screens.
-import { useCallback, useEffect, useState } from "react";
-import { auth, ops, production, type OpsViewer, type Part, type PartMethod, type Project } from "@team6220/data";
-import { AppShell, type AppShellState } from "@team6220/ui";
+// /apps/production: part requests, the manufacturing tracker, the print queue and the cut tools.
+// Plan: https://github.com/Team-6220/team6220.org/wiki/Operations-Production. Each screen is its own address (/apps/production/<screen>)
+// and its own entry in the app's menu (packages/assets/data/apps.json).
+import { useEffect, useState, type ReactNode } from "react";
+import { auth, ops, type Me } from "@team6220/data";
+import { Btn, Note, PageHeader, Screen as Page, frame } from "@team6220/ui";
 import { CutOptimizer } from "./CutOptimizer";
 import { CutPlanner } from "./CutPlanner";
-import { PartCard } from "./PartCard";
-import { RequestForm } from "./RequestForm";
+import { Log } from "./Log";
+import { PartPage } from "./PartPage";
+import { Prints } from "./Prints";
+import { Request } from "./Request";
+import { Requests } from "./Requests";
+import { Shapeoko } from "./Shapeoko";
+import { Tracker } from "./Tracker";
+import { useProduction, type ProductionData, type Screen } from "./shared";
 
-type Screen = "request" | "mine" | "prints" | "tracker" | "shapeoko" | "planner" | "optimizer";
-const SECTIONS: { name: string; screens: [Screen, string][] }[] = [
-  { name: "Design", screens: [["request", "Request a part"], ["mine", "My requests"], ["prints", "Print queue"]] },
-  { name: "Manufacturing", screens: [["tracker", "Tracker"], ["shapeoko", "Shapeoko pending"], ["planner", "Cut planner"], ["optimizer", "Cut optimizer"]] },
-];
-type Message = { tone: "ok" | "error"; text: string } | null;
+type State = { kind: "loading" } | { kind: "signed-out" } | { kind: "pending" } | { kind: "error"; message: string } | { kind: "ready"; me: Me };
 
-export default function Production() {
-  const [viewer, setViewer] = useState<OpsViewer | null>(null);
-  const [loadError, setLoadError] = useState("");
-  const [parts, setParts] = useState<Part[] | null>(null);
-  const [projects, setProjects] = useState<Project[]>([]);
-  // Opened from an Icarus task: /apps/production?task=<task id>&project=<project id>
-  const [forTask] = useState(() => {
-    const query = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
-    const taskId = query.get("task") ?? "";
-    return taskId ? { taskId, projectId: query.get("project") ?? "" } : undefined;
-  });
-  const [screen, setScreen] = useState<Screen>(forTask ? "request" : "tracker");
-  const [message, setMessage] = useState<Message>(null);
-
-  const reload = useCallback(async () => {
-    const [allParts, allProjects] = await Promise.all([production.listParts(), ops.listProjects()]);
-    setParts(allParts);
-    setProjects(allProjects);
-  }, []);
-
+export default function Production({ screen = "tracker" }: { screen?: Screen }) {
+  const [state, setState] = useState<State>({ kind: "loading" });
   useEffect(() => {
     ops.readDemoFromUrl();
-    (async () => {
-      const who = await ops.getViewer();
-      setViewer(who);
-      if (who.kind === "member") await reload();
-    })().catch((err) => setLoadError(err instanceof Error ? err.message : "We couldn't load Production."));
-  }, [reload]);
+    ops.getViewer().then(
+      (viewer) => setState(viewer.kind === "member" && viewer.me.roles.team ? { kind: "ready", me: viewer.me } : viewer.kind === "signed-out" ? { kind: "signed-out" } : { kind: "pending" }),
+      (err) => setState({ kind: "error", message: err instanceof Error ? err.message : "We couldn't load Production." }),
+    );
+  }, []);
 
-  const me = viewer?.kind === "member" ? viewer.me : null;
-
-  /** Runs a change, shows what happened, and reloads either way. */
-  async function run(change: () => Promise<string | void>) {
-    try {
-      const text = await change();
-      setMessage(text ? { tone: "ok", text } : null);
-    } catch (err) {
-      setMessage({ tone: "error", text: err instanceof Error ? err.message : "That didn't work. Try again." });
-    }
-    await reload();
+  if (state.kind === "loading") return <Page><p className="k-hint" role="status">Loading…</p></Page>;
+  if (state.kind === "signed-out") {
+    return (
+      <Page>
+        <PageHeader title="Production" />
+        <Note>Sign in to request parts and see what to make.</Note>
+        <div><Btn kind="primary" onClick={() => void auth.login(location.pathname + location.search)}>Sign in with Google</Btn></div>
+      </Page>
+    );
   }
-  const onStep = (part: Part, change: (p: Part) => Part) => run(async () => void (await production.step(part._id, me!, change)));
-
-  const state: AppShellState = loadError ? "error" : !viewer ? "loading" : viewer.kind !== "member" ? viewer.kind : parts ? "ready" : "loading";
-  const open = (parts ?? []).filter(production.isOpen);
-  const cards = (list: Part[], empty: string) =>
-    list.length ? <div className="prod__cards">{list.map((p) => <PartCard key={p._id} part={p} me={me!} projects={projects} onStep={onStep} onAction={run} />)}</div> : <p className="t-muted">{empty}</p>;
-
-  return (
-    <AppShell
-      title="Production"
-      state={state}
-      who={me?.name}
-      errorMessage={loadError}
-      notice={ops.demoNotice()}
-      onSignIn={() => void auth.login("/apps/production")}
-    >
-      {me && parts && (
-        <div className="prod">
-          <nav className="prod__nav" aria-label="Screens">
-            {SECTIONS.map((section) => (
-              <div key={section.name} className="prod__section">
-                <span className="prod__section-name">{section.name}</span>
-                {section.screens.map(([id, label]) => (
-                  <button key={id} type="button" className={screen === id ? "prod__tab prod__tab--on" : "prod__tab"} onClick={() => setScreen(id)}>
-                    {label}
-                    {id === "shapeoko" && ` (${open.filter((p) => p.status === "pending-setup").length})`}
-                    {id === "prints" && ` (${open.filter((p) => p.method === "print").length})`}
-                  </button>
-                ))}
-              </div>
-            ))}
-          </nav>
-
-          {message && <p className={`t-status t-status--${message.tone}`} role="status">{message.text}</p>}
-
-          {screen === "request" && (me.roles.team
-            ? <RequestForm projects={projects} forTask={forTask} onSubmit={(request) => run(async () => `Submitted ${production.partLabel((await production.requestParts([request], me))[0])}.`)} />
-            : <p className="t-muted">Your account can look at Production but not request parts.</p>)}
-          {screen === "mine" && cards(parts.filter((p) => p.designerId === me.id), "You haven't requested any parts yet.")}
-          {screen === "prints" && cards(open.filter((p) => p.method === "print"), "The print queue is empty.")}
-          {screen === "tracker" && <Tracker parts={open.filter((p) => p.status !== "pending-setup")} meId={me.id} cards={cards} />}
-          {screen === "shapeoko" && cards(open.filter((p) => p.status === "pending-setup"), "No Shapeoko parts are waiting for setup.")}
-          {screen === "planner" && <CutPlanner me={me} parts={parts} run={run} />}
-          {screen === "optimizer" && <CutOptimizer />}
-        </div>
-      )}
-    </AppShell>
-  );
+  if (state.kind === "pending") return <Page><PageHeader title="Production" /><Note tone="warn">Production opens once a web admin approves your account and you have the Team Member badge.</Note></Page>;
+  if (state.kind === "error") return <Page><PageHeader title="Production" /><Note tone="bad">{state.message}</Note></Page>;
+  return <Loaded me={state.me} screen={screen} />;
 }
 
-/** Manufacturing > Tracker: what to make next, with filters for the shop floor. */
-function Tracker({ parts, meId, cards }: { parts: Part[]; meId: string; cards: (list: Part[], empty: string) => JSX.Element }) {
-  const [method, setMethod] = useState<PartMethod | "">("");
-  const [material, setMaterial] = useState("");
-  const [show, setShow] = useState<"all" | "mine" | "unclaimed">("all");
-  const materials = [...new Set(parts.map((p) => p.material))].sort();
-  const shown = parts.filter(
-    (p) =>
-      (!method || p.method === method) &&
-      (!material || p.material === material) &&
-      (show === "all" || (show === "mine" ? production.currentWork(p)?.memberId === meId : p.status === "ready" || p.status === "handed-back")),
-  );
-  return (
-    <>
-      <div className="prod__filters">
-        <select value={show} onChange={(e) => setShow(e.target.value as typeof show)} aria-label="Show">
-          <option value="all">Everything open</option>
-          <option value="unclaimed">Nobody has it</option>
-          <option value="mine">I have it</option>
-        </select>
-        <select value={method} onChange={(e) => setMethod(e.target.value as PartMethod | "")} aria-label="Method">
-          <option value="">Every method</option>
-          {(Object.keys(production.METHOD_LABELS) as PartMethod[]).map((m) => <option key={m} value={m}>{production.METHOD_LABELS[m]}</option>)}
-        </select>
-        <select value={material} onChange={(e) => setMaterial(e.target.value)} aria-label="Material">
-          <option value="">Every material</option>
-          {materials.map((m) => <option key={m}>{m}</option>)}
-        </select>
-        <span className="t-muted">{shown.length} parts, most urgent first</span>
-      </div>
-      {cards(shown, "Nothing to make with these filters.")}
-    </>
-  );
+function Loaded({ me, screen }: { me: Me; screen: Screen }) {
+  const data = useProduction(me);
+  // The menu shows how many Shapeoko parts wait for setup (to Manufacturing, who set them up).
+  const waiting = data ? data.parts.filter((p) => p.status === "pending-setup").length : 0;
+  useEffect(() => {
+    frame().setCount?.("shapeoko", me.roles.manufacturing && waiting ? waiting : null);
+  }, [waiting, me]);
+  if (!data) return <Page><p className="k-hint" role="status">Loading…</p></Page>;
+  const notice = ops.demoNotice();
+  return <>{notice && <div className="prod__demo"><Note tone="blue">{notice}</Note></div>}{pageFor(screen, data)}</>;
+}
+
+function pageFor(screen: Screen, data: ProductionData): ReactNode {
+  switch (screen) {
+    case "request": return <Request data={data} />;
+    case "all": return <Requests data={data} />;
+    case "print": return <Prints data={data} />;
+    case "shapeoko": return <Shapeoko data={data} />;
+    case "planner": return <Page><PageHeader title="Cut planner" sub="On Inventory's real stock · reserves spots so nobody cuts them twice" /><CutPlanner data={data} /></Page>;
+    case "optimizer": return <Page><PageHeader title="Cut optimizer" sub="Quick layouts for anything. Nothing is saved." /><CutOptimizer parts={data.parts} /></Page>;
+    case "log": return <Log data={data} />;
+    case "part": return <PartPage data={data} />;
+    default: return <Tracker data={data} />;
+  }
 }
