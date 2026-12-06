@@ -75,10 +75,12 @@ function check_(call) {
   return out;
 }
 
-/** { action: "put", season, student, name, mime, data (base64) } -> { ok, id } */
+/** { action: "put", season or folder, student, name, mime, data (base64) } -> { ok, id } */
 function put_(call) {
   const root = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty("ROOT_FOLDER_ID"));
-  const folder = child_(child_(root, "1-2-3-100 " + String(call.season || "")), String(call.student || "Unknown"));
+  // Production's STL and STEP files go in their own folder ("folder"); the 1-2-3-100 files keep their season folders.
+  const top = call.folder ? child_(root, String(call.folder)) : child_(root, "1-2-3-100 " + String(call.season || ""));
+  const folder = child_(top, String(call.student || "Unknown"));
   const blob = Utilities.newBlob(Utilities.base64Decode(call.data), call.mime || "application/octet-stream", call.name || "file");
   const file = folder.createFile(blob);
   return { ok: true, id: file.getId() };

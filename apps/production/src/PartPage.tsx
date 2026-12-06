@@ -27,7 +27,12 @@ export function PartPage({ data }: { data: ProductionData }) {
     ...(task ? ([["Task", <a key="t" href={`/apps/icarus/task?t=${encodeURIComponent(part.taskId)}`}>{task}{part.dueDate ? ` · due ${part.dueDate}` : ""}</a>]] as [string, React.ReactNode][]) : []),
     ...(part.details ? ([["Notes", part.details]] as [string, React.ReactNode][]) : []),
     ...(part.cadLink ? ([["CAD", <a key="c" href={/^https?:/.test(part.cadLink) ? part.cadLink : `https://${part.cadLink}`} target="_blank" rel="noreferrer">Onshape link</a>]] as [string, React.ReactNode][]) : []),
-    ...part.files.map((f): [string, React.ReactNode] => ["File", <a key={f.url} href={/^https?:/.test(f.url) ? f.url : `https://${f.url}`} target="_blank" rel="noreferrer">{f.name}</a>]),
+    ...part.files.map((f): [string, React.ReactNode] => [
+      "File",
+      production.isDriveFile(f)
+        ? <button key={f.url} type="button" className="prod__cell" onClick={() => void data.run(async () => void (await production.openFile(part, f)))}>{f.name} (download)</button>
+        : <a key={f.url} href={/^https?:/.test(f.url) ? f.url : `https://${f.url}`} target="_blank" rel="noreferrer">{f.name}</a>,
+    ]),
     ...(part.setupNotes ? ([["Shapeoko setup", `${part.setupNotes} (${part.setupBy})`]] as [string, React.ReactNode][]) : []),
     ...(makers.length ? ([["Made by", makers.join(", ")]] as [string, React.ReactNode][]) : []),
     ...(part.location ? ([["Where it is", part.location]] as [string, React.ReactNode][]) : []),

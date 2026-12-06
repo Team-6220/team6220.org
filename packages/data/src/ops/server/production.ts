@@ -9,6 +9,7 @@
 // backend (production/mock.ts). Claiming a part also claims its Icarus task, and finishing it marks the task done.
 import { getRecord, text, type Ctx } from "./context";
 import { apiError, type Doc } from "./env";
+import { drive } from "./fundraising";
 import * as notify from "./notify";
 import { BADGES } from "../../config";
 import { rolesFor } from "../roles";
@@ -242,4 +243,34 @@ export async function clearCutPlan(ctx: Ctx, body: Doc) {
   const part = await getRecord(ctx, COLLECTION_PARTS, body.partId, "part");
   await ctx.data.save(COLLECTION_PARTS, { ...part, cutJobIds: [], cutStock: "" });
   return {};
+}
+
+// ----- files (STL for prints, STEP for the Shapeoko, toolpaths, drawings) -----
+// They live in the team's Google Drive, in a "Production files" folder inside the Business Files helper's folder. The
+// website never keeps them: the browser sends one here, the Drive helper stores it, and the part keeps its ID
+// ("drive:<id>"). Opening one comes back through getPartFile, so nothing in Drive needs to be public.
+
+const FILE_TYPES = /\.(stl|step|stp|dxf|pdf|c2d|nc|gcode|3mf|svg|png|jpg)$/i;
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+
+/** { name, mime, data (base64) } -> { file: { name, url } }. Design and Manufacturing. */
+export async function uploadPartFile(ctx: Ctx, body: Doc) {
+  const r = roles(ctx);
+  need(r.design || r.manufacturing, "Only Design, Manufacturing and Leads can upload part files.");
+  const data = typeof body.data === "string" ? body.data : "";
+  const size = Math.floor((data.length * 3) / 4);
+  if (!data || size > MAX_FILE_BYTES) throw apiError("bad-request", "Pick a file up to 25 MB.");
+  const name = String(body.name ?? "file").replace(/[^\w .()-]/g, "_").slice(0, 100);
+  if (!FILE_TYPES.test(name)) throw apiError("bad-request", "Pick an STL, STEP, DXF, PDF, toolpath or picture file.");
+  const stored = await drive(ctx, { action: "put", folder: "Production files", season: "Production", student: ctx.actor.name, name, mime: String(body.mime ?? "application/octet-stream"), data });
+  return { file: { name, url: `drive:${String(stored.id)}` } };
+}
+
+/** { partId, url } -> { name, mime, data }. Anyone on the team, for a file that really belongs to that part. */
+export async function getPartFile(ctx: Ctx, body: Doc) {
+  const part = await getRecord(ctx, COLLECTION_PARTS, body.partId, "part");
+  const file = ((part.files as { name: string; url: string }[]) ?? []).find((f) => f.url === body.url && f.url.startsWith("drive:"));
+  if (!file) throw apiError("bad-request", "That file isn't on this part.");
+  const got = await drive(ctx, { action: "get", id: file.url.slice("drive:".length) });
+  return { name: file.name, mime: String(got.mime ?? "application/octet-stream"), data: String(got.data ?? "") };
 }

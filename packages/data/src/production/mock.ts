@@ -110,6 +110,25 @@ mockActions({
   requestParts: { who: "team", run: requestParts },
   partStep: { who: "team", run: partStep },
   savePart: { who: "team", run: savePart },
+  uploadPartFile: {
+    who: "team",
+    run: (request, actor) => {
+      const r = rolesFor(actor.badges);
+      need(r.design || r.manufacturing, "Only Design, Manufacturing and Leads can upload part files.");
+      const name = String(request.name ?? "file");
+      if (!/\.(stl|step|stp|dxf|pdf|c2d|nc|gcode|3mf|svg|png|jpg)$/i.test(name)) throw new OpsError("bad-request", "Pick an STL, STEP, DXF, PDF, toolpath or picture file.");
+      return { file: { name, url: `drive:demo-${name}` } };
+    },
+  },
+  getPartFile: {
+    who: "team",
+    run: (request, _actor, db) => {
+      const part = getPart(db, request.partId);
+      const file = part.files.find((f) => f.url === request.url);
+      if (!file) throw new OpsError("bad-request", "That file isn't on this part.");
+      return { name: file.name, mime: "text/plain", data: btoa(`Demo file: ${file.name}`) };
+    },
+  },
   savePrint: {
     who: "team",
     run: (request, actor, db) => {

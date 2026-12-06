@@ -265,3 +265,4 @@
 .prod__picker summary { cursor: pointer; font-weight: 600; }
 .prod__planner > section { min-width: 0; overflow-x: auto; }
 .prod__submit { margin-top: 14px; }
+.prod__file { display: grid; gap: 8px; }
