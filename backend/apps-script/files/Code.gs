@@ -1,24 +1,22 @@
 /**
  * 6220 Files
  *
- * The team's general file store, on the programming account. It keeps files in Google Drive so they don't use the website's storage and are never
- * public. The website's server (/api/ops) is the only caller: it checks who the member is, then asks this script to put a file in a folder or hand
- * one back. Each kind of file is an "area" with its own Drive folder, so adding one (media for the gallery, later) is a Script Property and a
- * word in the server, not a new script. Business files stay in their own script (they send email as the business account).
+ * The team's general file store for the website, on the programming account. It keeps uploads in Google Drive so they don't use the website's
+ * storage and are never public. The website's server (/api/ops) is the only caller: it checks who the member is, then asks this script to put a
+ * file away or hand one back. Everything lives under ONE Drive folder (FILES_FOLDER). Each kind of file is an "area", a folder of its own inside it
+ * (production, and later media for the gallery), then a folder for each person who uploads. Adding an area is a word in AREAS below and in the
+ * server, not a new script. Business files stay in their own script (they send email as the business account).
  *
- * Areas and their Script Properties (Project Settings > Script Properties):
- *   production   FOLDER_PRODUCTION   Production's STL, STEP and toolpath files.
- *   (media       FOLDER_MEDIA        later: the media gallery.)
- * and, for everything:
+ * Script Properties (Project Settings > Script Properties):
+ *   FILES_FOLDER   required. The ID of the Drive folder to keep everything in (the long part of its address).
  *   FILES_SECRET   required. The same value as the Wix secret TEAM_FILES_SECRET (20 or more random characters). SECRET.
- * Each Folder property holds the ID of a Drive folder (the long part of its address).
  *
  * Deploy as a web app: Execute as "Me", Who has access "Anyone". The address it gives goes in the Wix secret TEAM_FILES_URL.
  * Every request must carry the secret; without it this script answers { ok: false } and does nothing.
  */
 
-/** The areas this script keeps files for: name -> the Script Property holding its folder's ID. */
-const AREAS = { production: "FOLDER_PRODUCTION" };
+/** The areas this script keeps files for. Anything else is refused. */
+const AREAS = ["production"];
 
 /** Opening the web address in a browser: a plain note that the script is there (it does nothing without the secret). */
 function doGet() {
@@ -48,22 +46,24 @@ function doPost(e) {
   }
 }
 
-/** The Drive folder of an area, or an error that says which Script Property is missing. */
+/** The folder of an area (inside FILES_FOLDER), made if it isn't there. Says which Script Property is missing. */
 function root_(area) {
-  const property = AREAS[String(area)];
-  if (!property) throw new Error("unknown area");
-  const id = PropertiesService.getScriptProperties().getProperty(property);
-  if (!id) throw new Error(property + " is not set in Script Properties");
-  return DriveApp.getFolderById(id);
+  if (AREAS.indexOf(String(area)) === -1) throw new Error("unknown area");
+  const id = PropertiesService.getScriptProperties().getProperty("FILES_FOLDER");
+  if (!id) throw new Error("FILES_FOLDER is not set in Script Properties");
+  return child_(DriveApp.getFolderById(id), String(area));
 }
 
-/** { action: "check" } -> { ok, areas: { name: "what works" } }. */
+/** { action: "check" } -> { ok, folder, areas: { name: "what works" } }. */
 function check_() {
-  const areas = {};
-  Object.keys(AREAS).forEach(function (area) {
-    try { areas[area] = "Drive folder: " + root_(area).getName(); } catch (err) { areas[area] = "NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
+  const out = { ok: true, areas: {} };
+  try {
+    out.folder = "Drive folder: " + DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty("FILES_FOLDER")).getName();
+  } catch (err) { out.folder = "Drive folder: NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
+  AREAS.forEach(function (area) {
+    try { out.areas[area] = "ok: " + root_(area).getName(); } catch (err) { out.areas[area] = "NOT working (" + String(err.message || err).slice(0, 120) + ")"; }
   });
-  return { ok: true, areas: areas };
+  return out;
 }
 
 /** { action: "put", area, student, name, mime, data (base64) } -> { ok, id }. One folder for each person who uploads. */
