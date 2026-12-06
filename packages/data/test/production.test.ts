@@ -214,3 +214,15 @@ describe("part files in Drive (ops-api)", () => {
     expect((await b.send("member", "getPartFile", { partId: part._id, url: "drive:someone-elses-file" })).ok).toBe(false);
   });
 });
+
+describe("Apollo and Production (ops-api)", () => {
+  it("can request parts and comment, but not claim them", async () => {
+    const b = makeOps({});
+    const asApollo = (action: string, args: Record<string, unknown>) => b.post({ action, apiKey: "apollo-key-0123456789abcdef0123456789abcdef", ...args });
+    const made = await asApollo("requestParts", { parts: [request({ partName: "Gusset from Discord" })] });
+    expect(made.ok).toBe(true);
+    const id = made.parts[0]._id;
+    expect((await asApollo("addPartComment", { partId: id, text: "Asked in #build" })).ok).toBe(true);
+    expect((await asApollo("partStep", { partId: id, step: "claim" })).ok).toBe(false);
+  });
+});

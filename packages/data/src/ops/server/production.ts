@@ -22,7 +22,8 @@ const COLLECTION_TASKS = "icarus_tasks";
 const MAX_PARTS_PER_REQUEST = 50;
 
 const who = (ctx: Ctx): rules.Who => ({ id: ctx.actor.id, name: ctx.actor.name });
-const roles = (ctx: Ctx) => rolesFor(ctx.actor.badges);
+/** Apollo has no badges but may request and comment (the actions marked `agent` in handler.ts); it is treated as Design for those. */
+const roles = (ctx: Ctx) => ({ ...rolesFor(ctx.actor.badges), ...(ctx.actor.agent ? { design: true } : {}) });
 
 function need(allowed: boolean, message: string): void {
   if (!allowed) throw apiError("forbidden", message);
