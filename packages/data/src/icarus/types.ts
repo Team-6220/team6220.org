@@ -89,6 +89,10 @@ export interface Season extends Item {
   /** The countdown rows count down to this date. */
   endDate: string;
   eventIds: string[];
+  /** The season everyone sees (one at a time; a Lead picks it on Plan the season). */
+  current?: boolean;
+  /** The Team-6220 repository `#41` mentions in this season's tasks point into, like "Team-6220/robot-2027". */
+  githubRepo?: string;
 }
 
 /** Which end of the season a template date is counted from. */

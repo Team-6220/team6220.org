@@ -626,7 +626,7 @@ test.describe("icarus ?demo= modes (mock build)", () => {
     expect(collected.errors).toEqual([]);
   });
 
-  test("a bar moves when dragged, changes status when clicked, and a new task starts from an empty spot", async ({ page, collected }) => {
+  test("a bar moves when dragged and opens its task when clicked; dragging across empty days makes a task; right click has the menus", async ({ page, collected }) => {
     await page.setViewportSize({ width: 1400, height: 900 });
     await page.goto("apps/icarus?demo=lead");
     await settle(page);
@@ -641,11 +641,7 @@ test.describe("icarus ?demo= modes (mock build)", () => {
       }
       throw new Error("no bar is clear of the task column");
     };
-    const click = await clearBar(0);
-    const before = await page.locator("[data-k=t]").nth(click.index).getAttribute("data-st");
-    await page.mouse.click(click.box.x + click.box.width / 2, click.box.y + click.box.height / 2);
-    await expect(page.locator("[data-k=t]").nth(click.index)).not.toHaveAttribute("data-st", before!);
-
+    // Drag: the new dates show at once.
     const drag = await clearBar(2);
     const start = Number(await page.locator("[data-k=t]").nth(drag.index).getAttribute("data-s"));
     const y = drag.box.y + drag.box.height / 2;
@@ -654,14 +650,49 @@ test.describe("icarus ?demo= modes (mock build)", () => {
     await page.mouse.move(drag.box.x + drag.box.width / 2 + 66, y, { steps: 5 });
     await page.mouse.up();
     await expect(page.locator("[data-k=t]").nth(drag.index)).toHaveAttribute("data-s", String(start + 3));
+    await expect(page.locator(".ica-sync")).toContainText("All changes saved");
 
+    // Right click a bar: mark as done.
+    const target = await clearBar(1);
+    await page.mouse.click(target.box.x + target.box.width / 2, target.box.y + target.box.height / 2, { button: "right" });
+    await expect(page.getByRole("menuitem", { name: "Delete" })).toBeVisible();
+    await page.getByRole("menuitem", { name: "Mark as done" }).click();
+    await expect(page.locator("[data-k=t]").nth(target.index)).toHaveAttribute("data-st", "done");
+
+    // Drag across empty days of a subteam's heading row: the task is named, then made.
     const row = page.locator("[data-k=row][data-group=Design]").first();
     await row.scrollIntoViewIfNeeded();
     const box = (await row.boundingBox())!;
-    await page.mouse.click(label.x + label.width + 300, box.y + box.height / 2);
+    const x = label.x + label.width + 300;
+    await page.mouse.move(x, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + 90, box.y + box.height / 2, { steps: 4 });
+    await page.mouse.up();
     await page.getByLabel("Task name").fill("Climber bracket");
     await page.getByLabel("Task name").press("Enter");
     await expect(page.getByText(/^Added t\d+ Climber bracket\.$/)).toBeVisible();
+
+    // Right click empty space: a Lead can add a milestone.
+    await page.mouse.click(x + 200, box.y + box.height / 2, { button: "right" });
+    await expect(page.getByRole("menuitem", { name: /^Add a milestone on/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // A plain click on a bar opens its page.
+    const open = await clearBar(0);
+    await page.mouse.click(open.box.x + open.box.width / 2, open.box.y + open.box.height / 2);
+    await expect(page).toHaveURL(/\/apps\/icarus\/task\/?\?t=/);
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("Weeks squeezes the chart to one column a week, labelled with each Sunday", async ({ page, collected }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.goto("apps/icarus?demo=lead");
+    await settle(page);
+    const wide = (await page.locator(".glc").boundingBox())!.width;
+    await page.getByRole("tab", { name: "Weeks" }).click();
+    const narrow = (await page.locator(".glc").boundingBox())!.width;
+    expect(narrow).toBeLessThan(wide / 2);
+    await expect(page.getByTitle(/^Week of Sunday/).first()).toBeVisible();
     expect(collected.errors).toEqual([]);
   });
 

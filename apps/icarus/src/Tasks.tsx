@@ -37,7 +37,7 @@ export function Tasks({ data }: { data: IcarusScreenData }) {
   const scheduled = shown.filter((t) => t.startDate || t.dueDate);
 
   function setStatus(task: Task, status: TaskStatus) {
-    void data.run(async () => { await icarus.saveTask({ ...task, status }, me, data.data.tasks); });
+    void data.patchTask(task, { status });
   }
 
   const columns: Column<Task>[] = [

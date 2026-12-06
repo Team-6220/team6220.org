@@ -1,6 +1,6 @@
 // What every Icarus screen shares: the loaded data, which season is showing, and how a change is run.
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { calendar, icarus, ops, OpsError, type CalEvent, type IcarusData, type Me, type Person, type Project, type Season, type Task } from "@team6220/data";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { calendar, icarus, ops, OpsError, type CalEvent, type Draft, type IcarusData, type Me, type Person, type Project, type Season, type Task } from "@team6220/data";
 import { Note } from "@team6220/ui";
 
 export type Screen = "gantt" | "board" | "all" | "log" | "projects" | "people" | "plan" | "task";
@@ -12,8 +12,14 @@ export interface IcarusScreenData {
   data: IcarusData;
   people: Person[];
   projects: Project[];
-  /** The season on screen: `?season=<id>`, else the one running today, else the newest. null when there is none. */
+  /** The season on screen: the one this person is previewing, else the current season. null when there is none. */
   season: Season | null;
+  /** The season everyone sees (a Lead sets it on Plan the season). */
+  currentSeason: Season | null;
+  /** True when this person is looking at another season than the current one (only on their own screen). */
+  previewing: boolean;
+  /** Look at another season on this screen only ("" goes back to the current one). Nobody else sees the change. */
+  setPreview: (seasonId: string) => void;
   /** School breaks from the Calendar (the chart shades them). */
   breaks: CalEvent[];
   /** The tasks of that season. */
@@ -22,6 +28,22 @@ export interface IcarusScreenData {
   message: { tone: "ok" | "error"; text: string } | null;
   /** Runs a change, shows what happened, and reloads either way. */
   run: (change: () => Promise<string | void>) => Promise<boolean>;
+  /**
+   * Instant changes, like BOM: `apply` shows the change on the page straight away, `change` is sent to the server in the
+   * background, one at a time and in order. When the last one is saved the page quietly takes what the server has; if one
+   * fails it does so at once and says why.
+   */
+  act: (change: () => Promise<string | void>, apply?: () => void) => Promise<void>;
+  /** Changes a task on the page now and saves it in the background. */
+  patchTask: (task: Task, changes: Partial<Task>, message?: string) => Promise<void>;
+  /** The same for a project's dates and details (Leads). */
+  patchProject: (project: Project, changes: Partial<Project>, message?: string) => Promise<void>;
+  /** Adds a task: it shows at once, with its number once the server has given it one. */
+  createTask: (draft: Draft<Task>) => Promise<void>;
+  /** Removes a task from the page now and from the server in the background. */
+  deleteTask: (task: Task) => Promise<void>;
+  /** The state of the background saving, for the dot. */
+  saving: { busy: boolean; failed: boolean };
   reload: () => Promise<void>;
   /** "Hedy, Ada" from member ids (first names). */
   names: (ids: string[]) => string;
@@ -29,10 +51,21 @@ export interface IcarusScreenData {
   canMove: (task: Pick<Task, "ownerIds" | "createdBy">) => boolean;
 }
 
-/** Loads everything the screens need once, and again after every change. */
+const PREVIEW_KEY = "team6220.icarus.preview";
+const remembered = () => {
+  try { return localStorage.getItem(PREVIEW_KEY) ?? ""; } catch { return ""; }
+};
+
+/** Loads everything the screens need once, and keeps it in step as changes are made. */
 export function useIcarus(me: Me, subteams: string[]): IcarusScreenData | null {
   const [loaded, setLoaded] = useState<Pick<IcarusScreenData, "data" | "people" | "projects" | "breaks"> | null>(null);
   const [message, setMessage] = useState<IcarusScreenData["message"]>(null);
+  const [previewId, setPreviewId] = useState(remembered);
+  const [busy, setBusy] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const outstanding = useRef(0);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const latest = useRef<IcarusData | null>(null);
 
   const reload = useCallback(async () => {
     // Breaks are a nicety: if the Calendar can't be read, the chart just has none.
@@ -43,6 +76,7 @@ export function useIcarus(me: Me, subteams: string[]): IcarusScreenData | null {
   useEffect(() => {
     reload().catch((err) => setMessage({ tone: "error", text: err instanceof Error ? err.message : "We couldn't load Icarus." }));
   }, [reload]);
+  latest.current = loaded?.data ?? null;
 
   const run = useCallback(
     async (change: () => Promise<string | void>) => {
@@ -60,26 +94,122 @@ export function useIcarus(me: Me, subteams: string[]): IcarusScreenData | null {
     [reload],
   );
 
+  const act = useCallback(
+    (change: () => Promise<string | void>, apply?: () => void) => {
+      apply?.();
+      outstanding.current += 1;
+      setBusy(outstanding.current);
+      const send = async () => {
+        let ok = true;
+        try {
+          const text = await change();
+          setMessage(text ? { tone: "ok", text } : null);
+          setFailed(false);
+        } catch (err) {
+          ok = false;
+          setFailed(true);
+          setMessage({ tone: "error", text: err instanceof OpsError || err instanceof Error ? err.message : "That didn't work. Try again." });
+        }
+        outstanding.current -= 1;
+        setBusy(outstanding.current);
+        if (!ok || outstanding.current === 0) await reload().catch(() => undefined);
+      };
+      queue.current = queue.current.then(send);
+      return queue.current;
+    },
+    [reload],
+  );
+
+  // Leaving while something is still being saved asks first.
+  useEffect(() => {
+    const ask = (e: BeforeUnloadEvent) => { if (outstanding.current > 0) { e.preventDefault(); e.returnValue = ""; } };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, []);
+
+  const patchTask = useCallback(
+    (task: Task, changes: Partial<Task>, text?: string) =>
+      act(
+        async () => {
+          await icarus.saveTask({ ...task, ...changes }, me, latest.current?.tasks ?? []);
+          return text;
+        },
+        () => setLoaded((l) => (l ? { ...l, data: { ...l.data, tasks: l.data.tasks.map((t) => (t._id === task._id ? { ...t, ...changes } : t)) } } : l)),
+      ),
+    [act, me],
+  );
+
+  const patchProject = useCallback(
+    (project: Project, changes: Partial<Project>, text?: string) =>
+      act(
+        async () => {
+          await ops.saveProject({ ...project, ...changes });
+          return text;
+        },
+        () => setLoaded((l) => (l ? { ...l, projects: l.projects.map((p) => (p._id === project._id ? { ...p, ...changes } : p)) } : l)),
+      ),
+    [act],
+  );
+
+  const createTask = useCallback(
+    (draft: Draft<Task>) =>
+      act(
+        async () => {
+          const saved = await icarus.saveTask(draft, me, latest.current?.tasks ?? []);
+          return `Added ${icarus.taskLabel(saved)} ${saved.title}.`;
+        },
+        () => setLoaded((l) => (l ? { ...l, data: { ...l.data, tasks: [...l.data.tasks, { ...draft, _id: `new-${Date.now()}`, number: "…" } as Task] } } : l)),
+      ),
+    [act, me],
+  );
+
+  const deleteTask = useCallback(
+    (task: Task) =>
+      act(
+        async () => {
+          await icarus.removeTask(task, latest.current?.tasks ?? []);
+          return `Deleted ${icarus.taskLabel(task)} ${task.title}.`;
+        },
+        () => setLoaded((l) => (l ? { ...l, data: { ...l.data, tasks: l.data.tasks.filter((t) => t._id !== task._id) } } : l)),
+      ),
+    [act],
+  );
+
+  const setPreview = useCallback((seasonId: string) => {
+    setPreviewId(seasonId);
+    try { seasonId ? localStorage.setItem(PREVIEW_KEY, seasonId) : localStorage.removeItem(PREVIEW_KEY); } catch { /* the choice just isn't remembered */ }
+  }, []);
+
   return useMemo(() => {
     if (!loaded) return null;
     const today = icarus.today();
-    const wanted = new URLSearchParams(window.location.search).get("season");
     const seasons = loaded.data.seasons;
-    const season = seasons.find((s) => s._id === wanted) ?? seasons.find((s) => s.startDate <= today && today <= s.endDate) ?? seasons[0] ?? null;
+    const currentSeason = seasons.find((s) => s.current) ?? seasons.find((s) => s.startDate <= today && today <= s.endDate) ?? seasons[0] ?? null;
+    const previewed = seasons.find((s) => s._id === previewId && s._id !== currentSeason?._id) ?? null;
+    const season = previewed ?? currentSeason;
     return {
       me,
       subteams,
       ...loaded,
       season,
+      currentSeason,
+      previewing: !!previewed,
+      setPreview,
       tasks: season ? loaded.data.tasks.filter((t) => t.seasonId === season._id) : [],
       today,
       message,
       run,
+      act,
+      patchTask,
+      patchProject,
+      createTask,
+      deleteTask,
+      saving: { busy: busy > 0, failed },
       reload,
       names: (ids) => ids.map((id) => loaded.people.find((p) => p.memberId === id)).filter((p) => !!p).map((p) => shortName(p!.name, loaded.people)).join(", "),
       canMove: (task) => me.roles.lead || (me.roles.team && icarus.canEditTask(me, task)),
     };
-  }, [loaded, me, subteams, message, run, reload]);
+  }, [loaded, me, subteams, message, run, act, patchTask, patchProject, createTask, deleteTask, busy, failed, reload, previewId, setPreview]);
 }
 
 /** The message from the last change, as a banner. */

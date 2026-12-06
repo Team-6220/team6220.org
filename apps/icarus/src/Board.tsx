@@ -55,9 +55,9 @@ export function Board({ data }: { data: IcarusScreenData }) {
 
   function move(task: Task, column: Column) {
     if (!data.canMove(task) || column.has(task)) return;
-    void data.run(async () => { await icarus.saveTask({ ...task, ...column.drop(task, dragging?.from ?? "") }, me, data.data.tasks); });
+    void data.patchTask(task, column.drop(task, dragging?.from ?? ""));
   }
-  const markDone = (task: Task) => data.run(async () => { await icarus.saveTask({ ...task, status: "done" }, me, data.data.tasks); });
+  const markDone = (task: Task) => data.patchTask(task, { status: "done" });
 
   function grid(list: Task[]) {
     return (

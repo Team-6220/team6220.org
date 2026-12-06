@@ -13,7 +13,7 @@ const KINDS: Record<string, { collection: string; fields: Record<string, string>
     collection: "icarus_events",
     fields: { code: "text", displayName: "text", officialName: "text?", startDate: "date", endDate: "date", location: "text?", source: "text?" },
   },
-  season: { collection: "icarus_seasons", fields: { name: "text", startDate: "date", endDate: "date", eventIds: "list" } },
+  season: { collection: "icarus_seasons", fields: { name: "text", startDate: "date", endDate: "date", eventIds: "list", current: "bool", githubRepo: "repo" } },
   template: { collection: "icarus_templates", fields: { name: "text", tasks: "list", milestones: "list" } },
 };
 
@@ -28,6 +28,12 @@ function field(type: string, value: unknown, name: string): unknown {
   const base = optional ? type.slice(0, -1) : type;
   if (base === "subteams") return mockWantedSubteams(value);
   if (base === "list") return Array.isArray(value) ? value : [];
+  if (base === "bool") return value === true;
+  if (base === "repo") {
+    const repo = typeof value === "string" ? value.trim() : "";
+    if (repo && !/^Team-6220\/[A-Za-z0-9._-]+$/.test(repo)) throw new OpsError("bad-request", "Only repositories in the Team-6220 organization can be linked, like Team-6220/robot-2027.");
+    return repo;
+  }
   const s = typeof value === "string" ? value.trim() : "";
   if (!s && !optional) throw new OpsError("bad-request", `Missing ${name}.`);
   if (base === "date" && !isDate(s)) throw new OpsError("bad-request", `${name} must be a date (yyyy-mm-dd).`);
@@ -157,6 +163,7 @@ mockActions({
         throw new OpsError("bad-request", "The end date is before the start date.");
       }
       const saved = db.save(kind.collection, record);
+      if (request.kind === "season" && saved.current) for (const other of db.rows<{ _id: string; current?: boolean }>("icarus_seasons")) if (other._id !== saved._id && other.current) db.save("icarus_seasons", { ...other, current: false });
       db.writeHistory(actor, { kind: String(request.kind), id: saved._id }, old ? "updated" : "created", String(saved.name ?? saved.displayName ?? ""));
       return { record: saved };
     },
@@ -166,6 +173,15 @@ mockActions({
     run: (request, actor, db) => {
       const kind = kindOf(request.kind);
       const record = existing(db, kind.collection, request.id, String(request.kind));
+      if (request.kind === "season") {
+        const tasks = db.rows<Task>("icarus_tasks").filter((t) => t.seasonId === record._id);
+        const taskIds = new Set(tasks.map((t) => t._id));
+        for (const c of db.rows<{ _id: string; taskId: string }>("icarus_comments")) if (taskIds.has(c.taskId)) db.remove("icarus_comments", c._id);
+        for (const t of tasks) db.remove("icarus_tasks", t._id);
+        for (const m of db.rows<Milestone>("icarus_milestones")) if (m.seasonId === record._id) db.remove("icarus_milestones", m._id);
+        const others = db.rows<Season>("icarus_seasons").filter((x) => x._id !== record._id);
+        for (const eventId of (record as unknown as Season).eventIds ?? []) if (!others.some((o) => o.eventIds.includes(eventId))) db.remove("icarus_events", eventId);
+      }
       db.remove(kind.collection, record._id);
       db.writeHistory(actor, { kind: String(request.kind), id: record._id }, "removed", String(record.name ?? record.displayName ?? ""));
       return {};

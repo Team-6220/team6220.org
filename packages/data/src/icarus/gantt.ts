@@ -20,6 +20,7 @@ export interface GanttDay {
   /** One letter: M T W T F S S. */
   letter: string;
   isWeekend: boolean;
+  isSunday: boolean;
   isToday: boolean;
 }
 
@@ -100,6 +101,7 @@ export function buildGantt({ season, tasks, milestones, events, breaks = [], pro
     month: MONTHS[Number(date.slice(5, 7)) - 1],
     letter: LETTERS[weekday(date)],
     isWeekend: weekday(date) === 0 || weekday(date) === 6,
+    isSunday: weekday(date) === 0,
     isToday: date === today,
   }));
 

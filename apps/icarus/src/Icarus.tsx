@@ -57,9 +57,25 @@ function Loaded({ me, subteams, screen }: { me: Me; subteams: string[]; screen: 
   useEffect(() => {
     frame().setCount?.("all", mine || null);
   }, [mine]);
+  // The season on screen, at the top of the sidebar. It is only an indicator: seasons are chosen on Plan the season.
+  const seasonName = data?.season?.name ?? "";
+  const previewing = !!data?.previewing;
+  useEffect(() => {
+    frame().setContext?.(seasonName ? { label: seasonName, countdown: previewing ? "Previewing: only you see this season" : "Current season" } : null as never);
+  }, [seasonName, previewing]);
   if (!data) return <Page><p className="k-hint" role="status">Loading…</p></Page>;
   const notice = ops.demoNotice();
-  return <>{notice && <div className="ica__demo"><Note tone="blue">{notice}</Note></div>}{pageFor(screen, data)}</>;
+  return (
+    <>
+      <div className={`ica-sync ${data.saving.failed ? "is-bad" : data.saving.busy ? "is-busy" : "is-ok"}`} role="status" aria-live="polite">
+        <span className="ica-sync-dot" aria-hidden="true" />
+        {data.saving.failed ? "Couldn't save the last change" : data.saving.busy ? "Saving…" : "All changes saved"}
+        {data.saving.failed && <button type="button" className="k-link" onClick={() => void data.reload()}>Reload</button>}
+      </div>
+      {notice && <div className="ica__demo"><Note tone="blue">{notice}</Note></div>}
+      {pageFor(screen, data)}
+    </>
+  );
 }
 
 function pageFor(screen: Screen, data: IcarusScreenData): ReactNode {

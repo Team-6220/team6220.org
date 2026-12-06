@@ -11,6 +11,7 @@ import { Message, shortDate, taskHref, type IcarusScreenData } from "./shared";
 
 // Sizes from the design.
 const DAY = 22;
+const WEEK_W = 44;
 const NAME_W = 250;
 const PEOPLE_W = 130;
 const ROW = 30; // a task row
@@ -36,10 +37,13 @@ type Adding = { group: string; projectId: string; s: number; e: number };
 
 export function Gantt({ data }: { data: IcarusScreenData }) {
   const { me, season, tasks, projects, subteams, today, run, canMove } = data;
+  const canDelete = (t: Task) => me.roles.lead || (me.roles.team && t.createdBy === me.id);
   const [scope, setScope] = useState<Scope>("all");
   const [hideDone, setHideDone] = useState(false);
   const [projectId, setProjectId] = useState("");
   const [unit, setUnit] = useState<TimeUnit>("days");
+  // Weeks view squeezes seven days into one 44 px column (the header then shows only each Sunday's date).
+  const dayW = unit === "weeks" ? WEEK_W / 7 : DAY;
   // On a phone the people column would leave no room for the bars, so it starts hidden there.
   const [showPeople, setShowPeople] = useState(() => window.innerWidth >= 700);
   const [showTimeTill, setShowTimeTill] = useState(false);
@@ -47,6 +51,9 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
   const [showSubtasks, setShowSubtasks] = useState(true);
   const [override, setOverride] = useState<Override>(new Map());
   const [adding, setAdding] = useState<Adding | null>(null);
+  // A new task being dragged out on a heading row, and the right-click menu.
+  const [ghost, setGhost] = useState<Adding | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: { label: string; danger?: boolean; run: () => void }[] } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -66,9 +73,17 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
     [season, visible, data.data.milestones, data.data.events, data.breaks, projects, projectId, shownSubteams.join("|"), today],
   );
 
+  // Escape closes the right-click menu.
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [menu]);
+
   // Start with today near the left, like opening the sheet at this week.
   useEffect(() => {
-    if (scroller.current && chart && chart.todayColumn > 0) scroller.current.scrollLeft = Math.max(0, chart.todayColumn * DAY - 120);
+    if (scroller.current && chart && chart.todayColumn > 0) scroller.current.scrollLeft = Math.max(0, chart.todayColumn * dayW - 120);
   }, [chart === null]);
 
   // The page keeps scrolling normally except over the chart, where the wheel moves it sideways (until it reaches an end).
@@ -97,7 +112,7 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
 
   const days = chart.days;
   const last = days.length - 1;
-  const trackW = days.length * DAY;
+  const trackW = days.length * dayW;
   const labelW = showPeople ? NAME_W + PEOPLE_W : NAME_W;
   const nextEvent = chart.events.find((e) => e.date >= today);
   const eventName = nextEvent?.name ?? "event";
@@ -110,25 +125,36 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
   // ----- changing things -----
 
   const dateOf = (column: number) => days[Math.max(0, Math.min(last, column))].date;
-  const saveTaskDates = (task: Task, s: number, e: number) => icarus.saveTask({ ...task, startDate: dateOf(s), dueDate: dateOf(e) }, me, data.data.tasks);
+  const columnAt = (clientX: number, row: HTMLElement) => Math.floor((clientX - (row.closest<HTMLElement>("[data-track]") ?? row).getBoundingClientRect().left) / dayW);
+  const columnOfDate = (date: string) => Math.max(0, Math.min(last, icarus.daysBetween(season!.startDate, date)));
+  /** The first and last column a heading row may add a task in: the whole chart, or inside its project. */
+  function limits(pid: string) {
+    const project = chart!.groups.flatMap((g) => g.projects).find((p) => p.project._id === pid);
+    return project ? { lo: startOf(pid, { s: project.from, e: project.to }).s, hi: startOf(pid, { s: project.from, e: project.to }).e } : { lo: 0, hi: last };
+  }
 
-  /** The task bars and project bars share one pointer handler: where the pointer went down says move, resize or click. */
+  /**
+   * One handler for the bars and the empty heading rows. On a bar: drag to move, drag an end to resize, click to open the
+   * task. On an empty spot of a heading row: drag out the days, and on letting go the new task asks for its name.
+   */
   function pointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return; // a right click opens the menu instead
     const target = event.target as HTMLElement;
     const bar = target.closest<HTMLElement>("[data-k=t],[data-k=p]");
     if (!bar) {
       const row = target.closest<HTMLElement>("[data-k=row]");
-      if (row && canAdd) addAt(event.clientX, row);
+      if (row && canAdd) startCreate(event, row);
       return;
     }
     const isProject = bar.dataset.k === "p";
     const id = bar.dataset.id!;
     const project = isProject ? projects.find((p) => p._id === id) : undefined;
     const task = isProject ? undefined : data.data.tasks.find((t) => t._id === id);
-    // Moving a task: members only their own, Leads any. Moving a project: Leads.
+    const open = () => location.assign(isProject ? `/apps/icarus/projects?p=${encodeURIComponent(id)}` : taskHref(task!));
+    // Moving a task: members only their own, Leads any. Moving a project: Leads. Anyone else's click just opens it.
     const allowed = isProject ? me.roles.lead : !!task && canMove(task);
     if (!allowed) {
-      if (isProject && canAdd) addAt(event.clientX, bar.parentElement!);
+      window.addEventListener("pointerup", open, { once: true });
       return;
     }
     event.preventDefault();
@@ -140,14 +166,13 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
     const owner = task && task.projectId ? chart!.groups.flatMap((g) => g.projects).find((p) => p.project._id === task.projectId) : undefined;
     const lo = owner ? startOf(owner.project._id, { s: owner.from, e: owner.to }).s : 0;
     const hi = owner ? startOf(owner.project._id, { s: owner.from, e: owner.to }).e : last;
-    const kids = project ? data.data.tasks.filter((t) => t.projectId === id && t.seasonId === season!._id && (t.startDate || t.dueDate)).map((t) => ({ task: t, s: columnOf(t.startDate || t.dueDate), e: columnOf(t.dueDate || t.startDate) })) : [];
-    function columnOf(date: string) { return Math.max(0, Math.min(last, icarus.daysBetween(season!.startDate, date))); }
+    const kids = project ? data.data.tasks.filter((t) => t.projectId === id && t.seasonId === season!._id && (t.startDate || t.dueDate)).map((t) => ({ task: t, s: columnOfDate(t.startDate || t.dueDate), e: columnOfDate(t.dueDate || t.startDate) })) : [];
     let moved = false, ns = s0, ne = e0, dd = 0;
 
     const move = (e2: PointerEvent) => {
       if (Math.abs(e2.clientX - x0) > 3) moved = true;
       if (!moved) return;
-      dd = Math.round((e2.clientX - x0) / DAY);
+      dd = Math.round((e2.clientX - x0) / dayW);
       ns = s0; ne = e0;
       if (mode === "m") {
         dd = isProject ? Math.max(-s0, Math.min(last - e0, dd)) : Math.max(lo - s0, Math.min(hi - e0, dd));
@@ -167,65 +192,107 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      const finish = (work: () => Promise<string | void>) => void run(work).then(() => setOverride(new Map()));
-      if (!moved) {
-        setOverride(new Map());
-        if (isProject) return addAt(x0, bar.parentElement!);
-        if (task) finish(async () => { await icarus.saveTask({ ...task, status: NEXT_STATUS[task.status] }, me, data.data.tasks); });
-        return;
-      }
+      if (!moved) return open();
+      // The page already shows the new dates; saving happens in the background (see the dot at the top).
       if (project) {
-        finish(async () => {
-          await saveProjectDates(project, ns, ne);
-          if (mode === "m" && dd) await Promise.all(kids.map((k) => saveTaskDates(k.task, k.s + dd, k.e + dd)));
-          return `Moved ${project.name} to ${shortDate(dateOf(ns))} – ${shortDate(dateOf(ne))}.`;
-        });
+        void data.patchProject(project, { startDate: dateOf(ns), endDate: dateOf(ne) });
+        if (mode === "m" && dd) kids.forEach((k) => void data.patchTask(k.task, { startDate: dateOf(k.s + dd), dueDate: dateOf(k.e + dd) }));
       } else if (task) {
-        finish(async () => { await saveTaskDates(task, ns, ne); });
+        void data.patchTask(task, { startDate: dateOf(ns), dueDate: dateOf(ne) });
       }
+      setOverride(new Map());
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   }
-
-  const saveProjectDates = (project: Project, s: number, e: number) => ops.saveProject({ ...project, startDate: dateOf(s), endDate: dateOf(e) });
 
   /** The pointer near either end of a bar shows the resize cursor. */
   function hover(event: React.PointerEvent<HTMLDivElement>) {
     const bar = (event.target as HTMLElement).closest<HTMLElement>("[data-k=t],[data-k=p]");
     if (!bar) return;
     const x = event.clientX - bar.getBoundingClientRect().left;
-    bar.style.cursor = x < 7 || x > bar.offsetWidth - 7 ? "ew-resize" : "grab";
+    bar.style.cursor = x < 7 || x > bar.offsetWidth - 7 ? "ew-resize" : "pointer";
   }
 
-  /** Clicking an empty spot in a subteam's heading (or a project's) starts a new task there. */
-  function addAt(clientX: number, row: HTMLElement) {
+  /** Dragging across an empty heading row (or a project's header) picks the days for a new task. */
+  function startCreate(event: React.PointerEvent<HTMLDivElement>, row: HTMLElement) {
     const group = row.dataset.group ?? "";
-    const pid = row.dataset.pid ?? "";
-    const project = chart!.groups.flatMap((g) => g.projects).find((p) => p.project._id === pid);
-    const lo = project ? startOf(pid, { s: project.from, e: project.to }).s : 0;
-    const hi = project ? startOf(pid, { s: project.from, e: project.to }).e : last;
-    const track = row.closest<HTMLElement>("[data-track]") ?? row;
-    const day = Math.floor((clientX - track.getBoundingClientRect().left) / DAY);
-    if (day < lo || day > hi) return;
-    const s = Math.min(day, Math.max(lo, hi - 2));
-    setAdding({ group, projectId: pid, s, e: Math.min(hi, s + 2) });
+    const projectId = row.dataset.pid ?? "";
+    const { lo, hi } = limits(projectId);
+    const first = columnAt(event.clientX, row);
+    if (first < lo || first > hi) return;
+    event.preventDefault();
+    const x0 = event.clientX;
+    let moved = false, s = first, e = first;
+    const range = (clientX: number) => {
+      const d = Math.max(lo, Math.min(hi, columnAt(clientX, row)));
+      s = Math.min(first, d);
+      e = Math.max(first, d);
+    };
+    const move = (e2: PointerEvent) => {
+      if (Math.abs(e2.clientX - x0) > 3) moved = true;
+      if (!moved) return;
+      range(e2.clientX);
+      setGhost({ group, projectId, s, e });
+    };
+    const up = (e2: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      setGhost(null);
+      if (!moved) return;
+      range(e2.clientX);
+      setAdding({ group, projectId, s, e });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
+
+  /** Right click: on a task, mark it done or delete it (Delete only for those who may); on empty space, a Lead adds a milestone. */
+  function contextMenu(event: React.MouseEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement;
+    const bar = target.closest<HTMLElement>("[data-k=t],[data-k=p]");
+    const at = { x: Math.min(event.clientX, window.innerWidth - 200), y: Math.min(event.clientY, window.innerHeight - 140) };
+    if (bar?.dataset.k === "t") {
+      const task = data.data.tasks.find((t) => t._id === bar.dataset.id);
+      if (!task) return;
+      event.preventDefault();
+      setMenu({
+        ...at,
+        items: [
+          { label: "Open", run: () => location.assign(taskHref(task)) },
+          ...(canMove(task) && task.status !== "done" ? [{ label: "Mark as done", run: () => void data.patchTask(task, { status: "done" as const }) }] : []),
+          ...(canDelete(task) ? [{ label: "Delete", danger: true, run: () => window.confirm(`Delete ${icarus.taskLabel(task)} ${task.title}? This can't be undone.`) && void data.deleteTask(task) }] : []),
+        ],
+      });
+      return;
+    }
+    const lane = target.closest<HTMLElement>("[data-k=row],[data-k=lane]");
+    if (bar || !lane || !me.roles.lead) return;
+    const day = Math.max(0, Math.min(last, columnAt(event.clientX, lane)));
+    const group = lane.dataset.group ?? "";
+    event.preventDefault();
+    setMenu({
+      ...at,
+      items: [{
+        label: `Add a milestone on ${shortDate(dateOf(day))}`,
+        run: () => {
+          const name = window.prompt(`Milestone on ${shortDate(dateOf(day))}${group && group !== icarus.GENERAL ? ` for ${group}` : " for the whole team"}. Name:`);
+          if (name?.trim()) void run(async () => { await icarus.savePlanning("milestone", { name: name.trim(), date: dateOf(day), subteams: group && group !== icarus.GENERAL ? [group] : [], seasonId: season!._id, eventId: "" }); return `Added the milestone "${name.trim()}".`; });
+        },
+      }],
+    });
   }
 
   function createTask(title: string) {
     const where = adding!;
     setAdding(null);
     if (!title.trim()) return;
-    void run(async () => {
-      const draft = { ...icarus.emptyTask(season!._id), title: title.trim(), subteams: where.group && where.group !== icarus.GENERAL ? [where.group] : [], projectId: where.projectId, ownerIds: [me.id], startDate: dateOf(where.s), dueDate: dateOf(where.e) };
-      const saved = await icarus.saveTask(draft, me, data.data.tasks);
-      return `Added ${icarus.taskLabel(saved)} ${saved.title}.`;
-    });
+    void data.createTask({ ...icarus.emptyTask(season!._id), title: title.trim(), subteams: where.group && where.group !== icarus.GENERAL ? [where.group] : [], projectId: where.projectId, ownerIds: [me.id], startDate: dateOf(where.s), dueDate: dateOf(where.e) });
   }
 
   // ----- drawing -----
 
-  const barStyle = (s: number, e: number): CSSProperties => ({ left: s * DAY, width: (e - s + 1) * DAY });
+  const barStyle = (s: number, e: number): CSSProperties => ({ left: s * dayW, width: (e - s + 1) * dayW });
 
   function newTaskRow(where: Adding, indent: number) {
     return (
@@ -256,17 +323,17 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
     );
   }
 
-  function itemRow(item: GanttItem, key: string, base: number, color: string, isLast: boolean) {
+  function itemRow(item: GanttItem, key: string, base: number, color: string, isLast: boolean, group: string) {
     const line = isLast ? undefined : SEPARATOR;
     if (item.kind === "milestone") {
       return (
         <div key={key} style={{ display: "flex", height: MILESTONE_ROW, alignItems: "center" }}>
           {labelCell({ paddingLeft: 10 + base, fontSize: 13, color: "#fff", whiteSpace: "nowrap" }, <><span style={{ color: "#ffa300" }}>◆</span> {item.name}</>)}
-          <div style={{ position: "relative", width: trackW, height: MILESTONE_ROW, flex: "none", zIndex: 2, boxShadow: line }}>
+          <div data-k="lane" data-track="" data-group={group} style={{ position: "relative", width: trackW, height: MILESTONE_ROW, flex: "none", zIndex: 2, boxShadow: line }}>
             {item.marks.map((m, i) => (
               <Fragment key={m.date}>
-                <span title={`${item.name}${item.marks.length > 1 ? ` ${i + 1}` : ""}: ${shortDate(m.date)}`} style={{ position: "absolute", left: m.column * DAY, width: DAY, textAlign: "center", top: 5, zIndex: 3, fontSize: 20, lineHeight: "18px", color: "#ffa300" }}>◆</span>
-                {item.marks.length > 1 && <span aria-hidden="true" style={{ position: "absolute", left: m.column * DAY, width: DAY, textAlign: "center", top: 5, zIndex: 4, fontSize: 9, fontWeight: 800, lineHeight: "18px", color: "#000" }}>{i + 1}</span>}
+                <span title={`${item.name}${item.marks.length > 1 ? ` ${i + 1}` : ""}: ${shortDate(m.date)}`} style={{ position: "absolute", left: m.column * dayW, width: dayW, textAlign: "center", top: 5, zIndex: 3, fontSize: 20, lineHeight: "18px", color: "#ffa300" }}>◆</span>
+                {item.marks.length > 1 && <span aria-hidden="true" style={{ position: "absolute", left: m.column * dayW, width: dayW, textAlign: "center", top: 5, zIndex: 4, fontSize: 9, fontWeight: 800, lineHeight: "18px", color: "#000" }}>{i + 1}</span>}
               </Fragment>
             ))}
           </div>
@@ -297,7 +364,7 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
             <span className="gown" style={{ color: "#c5c6cd", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", visibility: showPeople ? "visible" : "hidden" }}>{data.names(task.ownerIds)}</span>
           </>,
         )}
-        <div style={{ position: "relative", width: trackW, height: ROW, flex: "none", zIndex: 2, boxShadow: line }}>
+        <div data-k="lane" data-track="" data-group={group} style={{ position: "relative", width: trackW, height: ROW, flex: "none", zIndex: 2, boxShadow: line }}>
           {range && (
             <span
               data-k="t"
@@ -307,7 +374,7 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
               data-e={range.e}
               data-lt={task.status === "done" ? "" : icarus.timeLeft(dateOf(range.e), today)}
               title={`${shortDate(dateOf(range.s))} to ${shortDate(dateOf(range.e))}${mayMove ? "" : " (only the owners and Leads can move this)"}`}
-              style={{ touchAction: "none", cursor: mayMove ? "grab" : "default", color: "#fff", fontSize: 10, lineHeight: "14px", overflow: "hidden", whiteSpace: "nowrap", textIndent: 4, position: "absolute", top: 8, height: 14, borderRadius: 3, background: STATUS_COLORS[task.status], ...barStyle(range.s, range.e) }}
+              style={{ touchAction: "none", cursor: "pointer", color: "#fff", fontSize: 10, lineHeight: "14px", overflow: "hidden", whiteSpace: "nowrap", textIndent: 4, position: "absolute", top: 8, height: 14, borderRadius: 3, background: STATUS_COLORS[task.status], ...barStyle(range.s, range.e) }}
             >
               {dragging ? `${shortDate(dateOf(range.s))} – ${shortDate(dateOf(range.e))}` : ""}
             </span>
@@ -324,7 +391,7 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
     return (
       <div key={`${group}:${p.project._id}`} style={{ position: "relative", isolation: "isolate", zIndex: 2 }}>
         <span className="glw" style={{ position: "absolute", zIndex: -1, left: 0, width: labelW, top: 0, bottom: 0, background: tint(p.color, 0.08), borderLeft: `4px solid ${p.color}`, boxSizing: "border-box" }} />
-        <span style={{ position: "absolute", zIndex: -1, left: labelW + range.s * DAY, width: (range.e - range.s + 1) * DAY, top: 0, bottom: 0, boxSizing: "border-box", borderRadius: 6, pointerEvents: "none", background: tint(p.color, 0.08) }} />
+        <span style={{ position: "absolute", zIndex: -1, left: labelW + range.s * dayW, width: (range.e - range.s + 1) * dayW, top: 0, bottom: 0, boxSizing: "border-box", borderRadius: 6, pointerEvents: "none", background: tint(p.color, 0.08) }} />
         <div style={{ display: "flex", height: PROJECT_ROW, alignItems: "center" }}>
           {labelCell({ paddingLeft: 10, fontWeight: 700, color: p.color, whiteSpace: "nowrap" },
             <>
@@ -332,7 +399,8 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
               <a href={`/apps/icarus/projects?p=${encodeURIComponent(p.project._id)}`} style={{ color: p.color, textDecoration: "none" }}><span>p{p.project.number}</span> {p.project.name}</a>
             </>,
           )}
-          <div data-k="row" data-track="" data-group={group} data-pid={p.project._id} title={canAdd ? "Click an empty spot to add a task" : undefined} style={{ position: "relative", width: trackW, height: PROJECT_ROW, flex: "none", cursor: canAdd ? "cell" : "default" }}>
+          <div data-k="row" data-track="" data-group={group} data-pid={p.project._id} title={canAdd ? "Drag across empty days to add a task" : undefined} style={{ position: "relative", width: trackW, height: PROJECT_ROW, flex: "none", cursor: canAdd ? "cell" : "default" }}>
+            {ghost && ghost.projectId === p.project._id && ghost.group === group && <span className="gnt-ghost" style={{ top: 6, height: 16, ...barStyle(ghost.s, ghost.e) }} />}
             <span
               data-k="p"
               data-id={p.project._id}
@@ -340,13 +408,13 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
               data-e={range.e}
               data-lt={icarus.timeLeft(dateOf(range.e), today)}
               title={`${label}${mayMove ? "" : " (Leads can move projects)"}`}
-              style={{ touchAction: "none", cursor: mayMove ? "grab" : canAdd ? "cell" : "default", position: "absolute", top: 0, height: PROJECT_ROW, boxSizing: "border-box", borderRadius: "5px 5px 0 0", background: tint(p.color, 0.4), color: "#fff", fontSize: 10, lineHeight: `${PROJECT_ROW}px`, overflow: "hidden", whiteSpace: "nowrap", textIndent: 8, ...barStyle(range.s, range.e) }}
+              style={{ touchAction: "none", cursor: "pointer", position: "absolute", top: 0, height: PROJECT_ROW, boxSizing: "border-box", borderRadius: "5px 5px 0 0", background: tint(p.color, 0.4), color: "#fff", fontSize: 10, lineHeight: `${PROJECT_ROW}px`, overflow: "hidden", whiteSpace: "nowrap", textIndent: 8, ...barStyle(range.s, range.e) }}
             />
           </div>
         </div>
         {adding?.projectId === p.project._id && adding.group === group && newTaskRow(adding, 14)}
-        {p.items.map((item, i) => itemRow(item, `${p.project._id}:${i}`, 14, p.color, false))}
-        <span style={{ position: "absolute", zIndex: 3, left: labelW + range.s * DAY, width: (range.e - range.s + 1) * DAY, top: 0, bottom: 0, boxSizing: "border-box", borderRadius: 6, pointerEvents: "none", border: `2px solid ${p.color}` }} />
+        {p.items.map((item, i) => itemRow(item, `${p.project._id}:${i}`, 14, p.color, false, group))}
+        <span style={{ position: "absolute", zIndex: 3, left: labelW + range.s * dayW, width: (range.e - range.s + 1) * dayW, top: 0, bottom: 0, boxSizing: "border-box", borderRadius: 6, pointerEvents: "none", border: `2px solid ${p.color}` }} />
       </div>
     );
   }
@@ -403,7 +471,7 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
           </span>
         </div>
 
-        <div ref={scroller} className="gnt-scroll" onPointerDown={pointerDown} onPointerMove={hover}
+        <div ref={scroller} className="gnt-scroll" onPointerDown={pointerDown} onPointerMove={hover} onContextMenu={contextMenu}
           // Keep the new task's name box focused when the click that made it finishes.
           onMouseDown={(e) => { if ((e.target as HTMLElement).closest("[data-k=row]")) e.preventDefault(); }}>
           <div className="glc" style={{ position: "relative", width: labelW + trackW }}>
@@ -413,8 +481,8 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
                   {labelCell({ display: "flex", padding: "5px 0 0 10px", fontSize: 11, letterSpacing: "0.14em", color: "#c5c6cd", textTransform: "uppercase", alignItems: "flex-start" }, <>Time till {eventName} · {unit}</>)}
                   <div style={{ ...headerTrack, height: 24 }}>
                     {unit === "days"
-                      ? timeTillDays.map(({ i, n }) => n !== null && <span key={i} style={{ position: "absolute", left: i * DAY, width: DAY, top: 5, textAlign: "center", fontSize: 10, color: "#c5c6cd" }}>{n}</span>)
-                      : timeTillDays.filter(({ i }) => i % 7 === 0).map(({ i, n }) => n !== null && <span key={i} style={{ position: "absolute", left: i * DAY, width: 7 * DAY, top: 5, textAlign: "center", fontSize: 10, color: "#c5c6cd" }}>{(n / 7).toFixed(1)}</span>)}
+                      ? timeTillDays.map(({ i, n }) => n !== null && <span key={i} style={{ position: "absolute", left: i * dayW, width: dayW, top: 5, textAlign: "center", fontSize: 10, color: "#c5c6cd" }}>{n}</span>)
+                      : timeTillDays.filter(({ i }) => i % 7 === 0).map(({ i, n }) => n !== null && <span key={i} style={{ position: "absolute", left: i * dayW, width: 7 * dayW, top: 5, textAlign: "center", fontSize: 10, color: "#c5c6cd" }}>{(n / 7).toFixed(1)}</span>)}
                   </div>
                 </div>
               )}
@@ -423,18 +491,24 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
                 <div style={{ ...headerTrack, height: 78 }}>
                   {chart.events.map((e) => (
                     <Fragment key={e.date + e.name}>
-                      <span style={{ position: "absolute", right: trackW - (e.column * DAY + 9 + 4), top: 52, height: 18, lineHeight: "18px", padding: "0 6px", borderRadius: "3px 0 0 3px", borderRight: `4px solid ${e.color}`, background: `${e.color}33`, color: "#fff", fontSize: 10, fontWeight: 700, whiteSpace: "nowrap" }}>{e.name} · {shortDate(e.date)}</span>
-                      <span style={{ position: "absolute", left: e.column * DAY + 9, width: 4, top: 70, height: 8, background: e.color, opacity: 0.4 }} />
+                      <span style={{ position: "absolute", right: trackW - ((e.column * dayW + (dayW - 4) / 2) + 4), top: 52, height: 18, lineHeight: "18px", padding: "0 6px", borderRadius: "3px 0 0 3px", borderRight: `4px solid ${e.color}`, background: `${e.color}33`, color: "#fff", fontSize: 10, fontWeight: 700, whiteSpace: "nowrap" }}>{e.name} · {shortDate(e.date)}</span>
+                      <span style={{ position: "absolute", left: e.column * dayW + (dayW - 4) / 2, width: 4, top: 70, height: 8, background: e.color, opacity: 0.4 }} />
                     </Fragment>
                   ))}
-                  {chart.breaks.map((b) => <span key={b.name + b.from} style={{ position: "absolute", left: b.from * DAY + 4, top: 56, fontSize: 10, letterSpacing: "0.04em", color: "#ffa300", whiteSpace: "nowrap" }}>{b.name}</span>)}
-                  {months.map((m) => <span key={m.from} style={{ position: "absolute", left: m.from * DAY, width: m.length * DAY, top: 3, paddingLeft: 6, boxSizing: "border-box", fontSize: 10, letterSpacing: "0.14em", color: "#ffa300", borderLeft: "1px solid #33333f", overflow: "hidden", whiteSpace: "nowrap", textTransform: "uppercase" }}>{m.length > 2 ? monthFull(m.from) : m.name}</span>)}
-                  {days.map((d, i) => (
-                    <span key={d.date} style={{ position: "absolute", left: i * DAY, width: DAY, top: 18, height: 30, textAlign: "center", fontSize: 11, lineHeight: "14px", color: d.isWeekend ? "#8a8a96" : "#c5c6cd", ...(d.isToday ? { background: "#fff", color: "#000", fontWeight: 700, borderRadius: 3 } : {}) }}>
-                      {d.letter}<br />{d.dayOfMonth}
-                    </span>
-                  ))}
-                  {chart.todayColumn >= 0 && <span style={{ position: "absolute", left: chart.todayColumn * DAY + 10, width: 2, top: 48, height: 30, background: "#fff" }} />}
+                  {chart.breaks.map((b) => <span key={b.name + b.from} style={{ position: "absolute", left: b.from * dayW + 4, top: 56, fontSize: 10, letterSpacing: "0.04em", color: "#ffa300", whiteSpace: "nowrap" }}>{b.name}</span>)}
+                  {months.map((m) => <span key={m.from} style={{ position: "absolute", left: m.from * dayW, width: m.length * dayW, top: 3, paddingLeft: 6, boxSizing: "border-box", fontSize: 10, letterSpacing: "0.14em", color: "#ffa300", borderLeft: "1px solid #33333f", overflow: "hidden", whiteSpace: "nowrap", textTransform: "uppercase" }}>{m.length > 2 ? monthFull(m.from) : m.name}</span>)}
+                  {unit === "days"
+                    ? days.map((d, i) => (
+                        <span key={d.date} style={{ position: "absolute", left: i * dayW, width: dayW, top: 18, height: 30, textAlign: "center", fontSize: 11, lineHeight: "14px", color: d.isWeekend ? "#8a8a96" : "#c5c6cd", ...(d.isToday ? { background: "#fff", color: "#000", fontWeight: 700, borderRadius: 3 } : {}) }}>
+                          {d.letter}<br />{d.dayOfMonth}
+                        </span>
+                      ))
+                    : days.map((d, i) => d.isSunday && (
+                        <span key={d.date} title={`Week of Sunday ${shortDate(d.date)}`} style={{ position: "absolute", left: i * dayW, width: WEEK_W, top: 18, height: 30, textAlign: "center", fontSize: 11, lineHeight: "14px", color: "#c5c6cd" }}>
+                          {d.month}<br />{d.dayOfMonth}
+                        </span>
+                      ))}
+                  {chart.todayColumn >= 0 && <span style={{ position: "absolute", left: chart.todayColumn * dayW + (dayW - 2) / 2, width: 2, top: 48, height: 30, background: "#fff" }} />}
                 </div>
               </div>
             </div>
@@ -442,12 +516,12 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
             <div style={{ position: "relative" }}>
               {/* Weekends and breaks tint whole columns; events and today are lines down the chart, under the bars. */}
               <div style={{ position: "absolute", left: labelW, top: 0, width: trackW, bottom: 0, pointerEvents: "none" }}>
-                {days.map((d, i) => d.isWeekend && <span key={d.date} style={{ position: "absolute", left: i * DAY, width: DAY, top: 0, bottom: 0, background: "rgba(150,150,165,.13)" }} />)}
-                {chart.breaks.map((b) => <span key={b.name + b.from} title={b.name} style={{ position: "absolute", left: b.from * DAY, width: (b.to - b.from + 1) * DAY, top: 0, bottom: 0, background: "rgba(255,163,0,.09)" }} />)}
+                {unit === "days" && days.map((d, i) => d.isWeekend && <span key={d.date} style={{ position: "absolute", left: i * dayW, width: dayW, top: 0, bottom: 0, background: "rgba(150,150,165,.13)" }} />)}
+                {chart.breaks.map((b) => <span key={b.name + b.from} title={b.name} style={{ position: "absolute", left: b.from * dayW, width: (b.to - b.from + 1) * dayW, top: 0, bottom: 0, background: "rgba(255,163,0,.09)" }} />)}
               </div>
               <div style={{ position: "absolute", left: labelW, top: 0, width: trackW, bottom: 0, pointerEvents: "none", zIndex: 1 }}>
-                {chart.events.map((e) => <span key={e.date + e.name} title={`${e.name}: ${shortDate(e.date)}`} style={{ position: "absolute", left: e.column * DAY + 9, width: 4, top: 0, bottom: 0, background: e.color, opacity: 0.55 }} />)}
-                {chart.todayColumn >= 0 && <span title={`Today, ${shortDate(today)}`} style={{ position: "absolute", left: chart.todayColumn * DAY + 10, width: 2, top: 0, bottom: 0, background: "#fff" }} />}
+                {chart.events.map((e) => <span key={e.date + e.name} title={`${e.name}: ${shortDate(e.date)}`} style={{ position: "absolute", left: e.column * dayW + (dayW - 4) / 2, width: 4, top: 0, bottom: 0, background: e.color, opacity: 0.55 }} />)}
+                {chart.todayColumn >= 0 && <span title={`Today, ${shortDate(today)}`} style={{ position: "absolute", left: chart.todayColumn * dayW + (dayW - 2) / 2, width: 2, top: 0, bottom: 0, background: "#fff" }} />}
               </div>
 
               {chart.groups.map((g) => {
@@ -457,10 +531,12 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
                   <Fragment key={g.name}>
                     <div style={{ display: "flex", height: GROUP_ROW, alignItems: "center", borderTop: "1px solid #33333f", position: "relative", background: "#181820" }}>
                       {labelCell({ paddingLeft: 10, overflow: "visible", fontFamily: "Karnivore, Orbitron, sans-serif", fontWeight: 800, fontSize: 12, letterSpacing: "0.08em", textTransform: "uppercase" }, g.name)}
-                      <div data-k="row" data-track="" data-group={g.name} data-pid="" title={canAdd ? "Click an empty spot to add a season task" : undefined} style={{ width: trackW, height: GROUP_ROW, flex: "none", cursor: canAdd ? "cell" : "default" }} />
+                      <div data-k="row" data-track="" data-group={g.name} data-pid="" title={canAdd ? "Drag across empty days to add a season task" : undefined} style={{ position: "relative", width: trackW, height: GROUP_ROW, flex: "none", cursor: canAdd ? "cell" : "default" }}>
+                        {ghost && !ghost.projectId && ghost.group === g.name && <span className="gnt-ghost" style={{ top: 6, height: 14, ...barStyle(ghost.s, ghost.e) }} />}
+                      </div>
                     </div>
                     {adding && adding.group === g.name && !adding.projectId && newTaskRow(adding, 0)}
-                    {g.items.map((item, i) => itemRow(item, `${g.name}:${i}`, 0, "#ffa300", i === lastItem))}
+                    {g.items.map((item, i) => itemRow(item, `${g.name}:${i}`, 0, "#ffa300", i === lastItem, g.name))}
                     {g.projects.map((p) => projectBlock(p, g.name))}
                   </Fragment>
                 );
@@ -470,11 +546,16 @@ export function Gantt({ data }: { data: IcarusScreenData }) {
         </div>
       </div>
 
-      <p className="gnt-note">
-        Subteams are the top layer; a project in several subteams shows under each. Click an empty spot in a subteam row (or a project bar) to add a task there.
-        Drag a bar to move it, drag either end to resize it, click a task bar to change its status. Tasks belong to the robot season by default. Projects are
-        only for special extra projects and list below the main tasks in each subteam; a task inside a project stays within the project dates.
-      </p>
+      {menu && (
+        <>
+          <button type="button" className="ica-ctx-backdrop" aria-label="Close the menu" onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
+          <div className="ica-menu-list ica-ctx" role="menu" style={{ left: menu.x, top: menu.y }} onKeyDown={(e) => e.key === "Escape" && setMenu(null)}>
+            {menu.items.map((item) => (
+              <button key={item.label} type="button" role="menuitem" className={item.danger ? "is-danger" : undefined} onClick={() => { setMenu(null); item.run(); }}>{item.label}</button>
+            ))}
+          </div>
+        </>
+      )}
       <Legend />
     </Screen>
   );

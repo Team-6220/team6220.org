@@ -32,7 +32,7 @@ const ICARUS_KINDS: Record<string, { collection: string; fields: Record<string, 
   },
   season: {
     collection: COLLECTION_SEASONS,
-    fields: { name: "text", startDate: "date", endDate: "date", eventIds: "list" },
+    fields: { name: "text", startDate: "date", endDate: "date", eventIds: "list", current: "bool", githubRepo: "repo" },
   },
   template: {
     collection: "icarus_templates",
@@ -61,6 +61,13 @@ async function icarusField(ctx: Ctx, type: string, value: unknown, name: string)
     }
     case "subteams":
       return checkSubteams(ctx, value);
+    case "bool":
+      return value === true;
+    case "repo": {
+      const repo = typeof value === "string" ? value.trim() : "";
+      if (repo && !/^Team-6220\/[A-Za-z0-9._-]+$/.test(repo)) throw apiError("bad-request", "Only repositories in the Team-6220 organization can be linked, like Team-6220/robot-2027.");
+      return repo;
+    }
     case "list": {
       const list = Array.isArray(value) ? value : [];
       if (JSON.stringify(list).length > 200000) throw apiError("bad-request", `${name} is too large.`);
@@ -80,6 +87,10 @@ export async function saveIcarusRecord(ctx: Ctx, body: Doc) {
   for (const [name, type] of Object.entries(kind.fields)) record[name] = await icarusField(ctx, type, input[name], name);
   if (record.startDate && record.endDate && record.endDate < record.startDate) throw apiError("bad-request", "The end date is before the start date.");
   const saved = await ctx.data.save(kind.collection, record);
+  // Only one season is the current one.
+  if (body.kind === "season" && saved.current) {
+    for (const other of await ctx.data.query(COLLECTION_SEASONS, {})) if (other._id !== saved._id && other.current) await ctx.data.save(COLLECTION_SEASONS, { ...other, current: false });
+  }
   ctx.log({ kind: body.kind, id: String(saved._id) }, existing ? "updated" : "created", saved.name || saved.displayName || "");
   return { record: saved };
 }
@@ -88,6 +99,17 @@ export async function saveIcarusRecord(ctx: Ctx, body: Doc) {
 export async function removeIcarusRecord(ctx: Ctx, body: Doc) {
   const kind = icarusKind(body.kind);
   const record = await getRecord(ctx, kind.collection, body.id, body.kind);
+  // A season takes everything in it along: its tasks and their comments, its milestones, and the events no other season uses.
+  if (body.kind === "season") {
+    const seasonId = String(record._id);
+    const tasks = (await ctx.data.query(COLLECTION_TASKS, {})).filter((t) => t.seasonId === seasonId);
+    const taskIds = new Set(tasks.map((t) => String(t._id)));
+    for (const c of await ctx.data.query("icarus_comments", {})) if (taskIds.has(String(c.taskId))) await ctx.data.remove("icarus_comments", String(c._id));
+    for (const t of tasks) await ctx.data.remove(COLLECTION_TASKS, String(t._id));
+    for (const m of await ctx.data.query("icarus_milestones", {})) if (m.seasonId === seasonId) await ctx.data.remove("icarus_milestones", String(m._id));
+    const others = (await ctx.data.query(COLLECTION_SEASONS, {})).filter((s) => s._id !== record._id);
+    for (const eventId of (record.eventIds as string[]) ?? []) if (!others.some((o) => ((o.eventIds as string[]) ?? []).includes(eventId))) await ctx.data.remove(COLLECTION_EVENTS, eventId);
+  }
   await ctx.data.remove(kind.collection, String(record._id));
   ctx.log({ kind: body.kind, id: String(record._id) }, "removed", record.name || record.displayName || "");
   return {};
