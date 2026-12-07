@@ -92,7 +92,7 @@ function Corners({ photo, unit, initial, onChange }: { photo: boolean; unit: str
         <>
           <p className="k-hint">Click each corner in order, going round the piece. Then press Done corners.</p>
           <svg className="inv-canvas" viewBox={`0 0 ${CANVAS.w} ${CANVAS.h}`} onClick={click} role="img" aria-label="Click to place corners">
-            {image && <image href={image} x="0" y="0" width={CANVAS.w} height={CANVAS.h} preserveAspectRatio="xMidYMid meet" />}
+            {image.startsWith("blob:") && <image href={image} x="0" y="0" width={CANVAS.w} height={CANVAS.h} preserveAspectRatio="xMidYMid meet" />}
             {corners.length > 1 && <polyline points={corners.map((p) => p.join(",")).join(" ")} className="inv-canvas-line" />}
             {corners.map(([x, y], i) => <g key={i}><circle cx={x} cy={y} r="5" className="inv-canvas-dot" /><text x={x + 8} y={y - 8} fontSize="12" className="inv-shape-text">{i + 1}</text></g>)}
           </svg>
