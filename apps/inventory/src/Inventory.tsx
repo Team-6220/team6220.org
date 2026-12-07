@@ -5,6 +5,7 @@ import { Btn, Note, PageHeader, Screen as Page } from "@team6220/ui";
 import { Fasteners } from "./Fasteners";
 import { Parts } from "./Parts";
 import { PartPage } from "./PartPage";
+import { Settings } from "./Settings";
 import { Tools } from "./Tools";
 import { Wire } from "./Wire";
 import { useInventory, type InventoryData, type Screen } from "./shared";
@@ -60,6 +61,7 @@ function pageFor(screen: Screen, data: InventoryData): ReactNode {
     case "tools": return <Tools data={data} />;
     case "wire": return <Wire data={data} />;
     case "fasteners": return <Fasteners data={data} />;
+    case "settings": return <Settings data={data} />;
     default: return <Parts data={data} />;
   }
 }
