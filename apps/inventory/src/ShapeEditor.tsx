@@ -1,44 +1,78 @@
-// Design > Edit shape: how a sheet's outline is entered. A Rectangle is two numbers. "Draw corners" and "Trace a photo" both work the
-// same way: click each corner in order (over a photo of the piece, if there is one), then type the length of each edge and the app
-// redraws the outline true to size. The photo is only used on this screen and is never saved.
-import { useEffect, useMemo, useRef, useState } from "react";
+// Design > Edit shape: how a sheet's outline is entered. Rectangle, Draw corners and Trace a photo. The screen is laid out as the design
+// has it: the drawing and the edge lengths on the left, the shape choices on the right, so this hands each piece to the screen to place.
+// Draw corners and Trace a photo work the same way: click each corner in order (over a photo of the piece, if there is one), then type
+// the length of each edge and the app redraws the outline true to size. The photo is only used on this screen and is never saved.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { parseMeasure } from "@team6220/data/inventory";
-import { Btn, Note } from "@team6220/ui";
-import { detectRight, edgeLetter, fmtLength, moveToOrigin, rectangle, selfIntersects, solveShape, type Point, type StockShape } from "./geometry";
-import { ShapeDrawing } from "./ShapeDrawing";
+import { Note } from "@team6220/ui";
+import { DimensionedShape } from "./ShapeDrawing";
+import { bbox, detectRight, edgeLetter, fmtLength, moveToOrigin, rectangle, selfIntersects, solveShape, type Point, type StockShape } from "./geometry";
 
 type Mode = "rect" | "draw" | "photo";
 const CANVAS = { w: 520, h: 340 };
 
-export function ShapeEditor({ value, onChange, unit }: { value: StockShape | null; onChange: (shape: StockShape | null) => void; unit: string }) {
+export interface ShapeParts {
+  /** Rectangle / Draw corners / Trace a photo. */
+  chips: ReactNode;
+  /** The drawing and the edge lengths. */
+  stage: ReactNode;
+}
+
+/** Names an edge by where it is: top, right, bottom, left, or slanted. */
+function edgeName(points: Point[], i: number): string {
+  const [x, y] = points[i], [x2, y2] = points[(i + 1) % points.length];
+  const box = bbox(points);
+  const horizontal = Math.abs(y2 - y) < Math.abs(x2 - x) * 0.05, vertical = Math.abs(x2 - x) < Math.abs(y2 - y) * 0.05;
+  if (horizontal) return (y + y2) / 2 < box.y0 + box.h / 2 ? "top" : "bottom";
+  if (vertical) return (x + x2) / 2 < box.x0 + box.w / 2 ? "left" : "right";
+  return "slanted";
+}
+
+export function ShapeEditor({ value, onChange, unit, children }: { value: StockShape | null; onChange: (shape: StockShape | null) => void; unit: string; children: (parts: ShapeParts) => ReactNode }) {
   const [mode, setMode] = useState<Mode>(value?.kind === "traced" ? "draw" : "rect");
+  const chips = (
+    <div className="k-row" role="radiogroup" aria-label="How to enter the shape">
+      {([["rect", "Rectangle"], ["draw", "Draw corners"], ["photo", "Trace a photo"]] as [Mode, string][]).map(([id, label]) => (
+        <button key={id} type="button" role="radio" aria-checked={mode === id} className="k-chip" aria-pressed={mode === id} onClick={() => setMode(id)}>{label}</button>
+      ))}
+    </div>
+  );
+  const stage = mode === "rect" ? <RectStage value={value} unit={unit} onChange={onChange} /> : <Corners key={mode} photo={mode === "photo"} unit={unit} initial={value?.kind === "traced" ? value : null} onChange={onChange} />;
+  return <>{children({ chips, stage })}</>;
+}
+
+/** The text boxes under the drawing: each edge with where it is, "A (top)". */
+function EdgeBoxes({ names, values, onChange, unit, suggested }: { names: string[]; values: string[]; onChange: (i: number, v: string) => void; unit: string; suggested?: boolean[] }) {
+  return (
+    <>
+      <h4 className="inv-sectionlabel">Edge lengths</h4>
+      <p className="inv-note">Each edge has a letter. Type its length here as well as on the drawing, which is easier on a phone.</p>
+      <div className="inv-card"><div className="inv-fields cols-3">
+        {names.map((n, i) => (
+          <label key={i} className="inv-field">{edgeLetter(i)} ({n})
+            <input aria-label={`Edge ${edgeLetter(i)} length`} value={values[i] ?? ""} placeholder={unit} onChange={(e) => onChange(i, e.target.value)} />
+            {suggested?.[i] && <span className="inv-fieldhint">suggested</span>}
+          </label>
+        ))}
+      </div></div>
+    </>
+  );
+}
+
+function RectStage({ value, unit, onChange }: { value: StockShape | null; unit: string; onChange: (shape: StockShape | null) => void }) {
   const [length, setLength] = useState(value?.kind === "rect" ? String(value.edges[0]) : "");
   const [width, setWidth] = useState(value?.kind === "rect" ? String(value.edges[1]) : "");
-
-  function rect(l: string, w: string) {
+  function set(l: string, w: string) {
+    setLength(l); setWidth(w);
     const L = parseMeasure(l), W = parseMeasure(w);
     onChange(L && W && L > 0 && W > 0 ? rectangle(L, W) : null);
   }
-
   return (
-    <div className="inv-shape-editor k-stack">
-      <div className="k-row" role="radiogroup" aria-label="How to enter the shape">
-        {([["rect", "Rectangle"], ["draw", "Draw corners"], ["photo", "Trace a photo"]] as [Mode, string][]).map(([id, label]) => (
-          <button key={id} type="button" role="radio" aria-checked={mode === id} className="k-chip" aria-pressed={mode === id} onClick={() => setMode(id)}>{label}</button>
-        ))}
-      </div>
-      {mode === "rect" ? (
-        <div className="inv-inline">
-          <label>Length ({unit})<input aria-label="Length" value={length} placeholder="24" onChange={(e) => { setLength(e.target.value); rect(e.target.value, width); }} /></label>
-          <span>×</span>
-          <label>Width ({unit})<input aria-label="Width" value={width} placeholder="12" onChange={(e) => { setWidth(e.target.value); rect(length, e.target.value); }} /></label>
-          <span className="k-hint">Fractions like 23 1/2 are fine.</span>
-        </div>
-      ) : (
-        <Corners key={mode} photo={mode === "photo"} unit={unit} initial={value?.kind === "traced" ? value : null} onChange={onChange} />
-      )}
-      {value && <div className="inv-shape-preview"><ShapeDrawing points={value.points} edges={value.edges} unit={unit} label="Shape preview" /></div>}
-    </div>
+    <>
+      <div className="inv-card inv-drawing">{value ? <DimensionedShape points={value.points} lengths={value.edges} label="Shape preview" /> : <p className="inv-note">Type the length and width and the piece is drawn here.</p>}</div>
+      <EdgeBoxes names={["top", "right", "bottom", "left"]} values={[length, width, length, width]} unit={unit} onChange={(i, v) => (i % 2 === 0 ? set(v, width) : set(length, v))} />
+      <p className="inv-note">Fractions like 23 1/2 are fine.</p>
+    </>
   );
 }
 
@@ -90,48 +124,43 @@ function Corners({ photo, unit, initial, onChange }: { photo: boolean; unit: str
     setClosed(true);
   }
   const restart = () => { setCorners([]); setClosed(false); setLengths([]); onChange(null); };
+  const outline = solved?.points ?? corners;
 
   return (
-    <div className="k-stack">
+    <>
       {photo && !closed && (
-        <label className="k-field">Photo of the piece
+        <label className="inv-field">Photo of the piece
           <input type="file" accept="image/*" capture="environment" aria-label="Photo of the piece" onChange={(e) => { const f = e.target.files?.[0]; if (f) void showPhoto(f); }} />
-          <span className="k-hint">Lay it flat next to nothing else, shot straight from above. The photo is only used for tracing and is not saved.</span>
+          <span className="inv-fieldhint">Lay it flat, shot straight from above. The photo is only used for tracing and is not saved.</span>
         </label>
       )}
       {!closed ? (
         <>
-          <p className="k-hint">Click each corner in order, going round the piece. Then press Done corners.</p>
+          <p className="inv-note">Click each corner in order, going round the piece. Then press Done corners.</p>
           <div className="inv-canvas-wrap">
             <canvas ref={backdrop} width={CANVAS.w} height={CANVAS.h} className="inv-canvas-photo" hidden={!hasPhoto} aria-hidden="true" />
-          <svg className="inv-canvas" viewBox={`0 0 ${CANVAS.w} ${CANVAS.h}`} onClick={click} role="img" aria-label="Click to place corners">
-            {corners.length > 1 && <polyline points={corners.map((p) => p.join(",")).join(" ")} className="inv-canvas-line" />}
-            {corners.map(([x, y], i) => <g key={i}><circle cx={x} cy={y} r="5" className="inv-canvas-dot" /><text x={x + 8} y={y - 8} fontSize="12" className="inv-shape-text">{i + 1}</text></g>)}
-          </svg>
+            <svg className="inv-canvas" viewBox={`0 0 ${CANVAS.w} ${CANVAS.h}`} onClick={click} role="img" aria-label="Click to place corners">
+              {corners.length > 1 && <polyline points={corners.map((p) => p.join(",")).join(" ")} className="inv-canvas-line" />}
+              {corners.map(([x, y], i) => <g key={i}><circle cx={x} cy={y} r="5" className="inv-canvas-dot" /><text x={x + 8} y={y - 8} fontSize="12" className="inv-shape-text">{i + 1}</text></g>)}
+            </svg>
           </div>
           <div className="k-row">
-            <Btn small disabled={!corners.length} onClick={() => setCorners(corners.slice(0, -1))}>Undo last corner</Btn>
-            <Btn small disabled={!corners.length} onClick={restart}>Start over</Btn>
-            <Btn small kind="primary" disabled={!clicked} onClick={finish}>Done corners ({corners.length})</Btn>
+            <button type="button" className="inv-btn is-small" disabled={!corners.length} onClick={() => setCorners(corners.slice(0, -1))}>Undo last corner</button>
+            <button type="button" className="inv-btn is-small" disabled={!corners.length} onClick={restart}>Start over</button>
+            <button type="button" className="inv-btn is-small is-primary" disabled={!clicked} onClick={finish}>Done corners ({corners.length})</button>
           </div>
         </>
       ) : (
         <>
-          <h4 className="k-label">Edge lengths</h4>
-          <p className="k-hint">Each edge has a letter. Type its length ({unit}); the outline is redrawn true to size. Corners marked ∟ are kept square.</p>
-          <div className="inv-edges">
-            {corners.map((_, i) => (
-              <div key={i} className="inv-edge">
-                <label>{edgeLetter(i)}<input aria-label={`Edge ${edgeLetter(i)} length`} value={lengths[i] ?? ""} onChange={(e) => setLengths(lengths.map((l, k) => (k === i ? e.target.value : l)))} placeholder={unit} /></label>
-                <button type="button" className="k-iconbtn" aria-pressed={square[i]} title={square[i] ? "Corner is square" : "Corner is not square"} aria-label={`Corner ${i + 1} ${square[i] ? "is" : "is not"} square`} onClick={() => setSquare(square.map((s, k) => (k === i ? !s : s)))}>{square[i] ? "∟" : "∠"}</button>
-              </div>
-            ))}
-          </div>
+          <div className="inv-card inv-drawing"><DimensionedShape points={outline} lengths={nums.map((n) => n || undefined)} label="Shape preview" /></div>
+          <EdgeBoxes names={corners.map((_, i) => edgeName(outline.length === corners.length ? outline : corners, i))} values={lengths} unit={unit} onChange={(i, v) => setLengths(lengths.map((l, k) => (k === i ? v : l)))} />
+          <p className="inv-note">Corners marked ∟ are kept square; tap one to change it.</p>
+          <div className="k-row">{corners.map((_, i) => <button key={i} type="button" className="k-chip" aria-pressed={square[i]} aria-label={`Corner ${i + 1} ${square[i] ? "is" : "is not"} square`} onClick={() => setSquare(square.map((s, k) => (k === i ? !s : s)))}>{i + 1} {square[i] ? "∟" : "∠"}</button>)}</div>
           {solved?.adjusted.length ? <Note tone="bad">These measurements don't quite close into a shape, so {solved.adjusted.map((a) => `edge ${edgeLetter(a.edge)} (${fmtLength(a.from)} → ${fmtLength(a.to)})`).join(", ")} had to change. Re-measure those edges, or unmark square corners that aren't really square.</Note> : null}
           {solved && selfIntersects(solved.points) ? <Note tone="bad">That outline crosses itself. Check the corner order.</Note> : null}
-          <div className="k-row"><Btn small onClick={restart}>Redraw the corners</Btn></div>
+          <div className="k-row"><button type="button" className="inv-btn is-small" onClick={restart}>Redraw the corners</button></div>
         </>
       )}
-    </div>
+    </>
   );
 }

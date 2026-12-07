@@ -259,8 +259,7 @@ describe("packing list", () => {
   it("moving a group to another section moves its contents", async () => {
     const rows = await store.list("packingItems");
     const tools = rows.find((p) => p.name === "Tools")!;
-    const cart = rows.find((p) => p.name === "Robot cart")!;
-    await svc.packingUpdate(tools.id, { parentId: cart.id });
+    await svc.packingUpdate(tools.id, { section: "loadout" });
     const after = await store.list("packingItems");
     expect(after.filter((p) => p.parentId === tools.id).every((p) => p.section === "loadout")).toBe(true);
   });
@@ -275,7 +274,8 @@ describe("packing list", () => {
     expect(reset.changes.packingMeta?.event).toBe("Beach Blitz");
     const tools = rows.find((p) => p.name === "Tools")!;
     const del = await svc.packingDelete(tools.id);
-    expect(del.value).toHaveLength(leaves.length + 1);
+    expect(del.value).toHaveLength(7); // Tools, its three items and the three sizes inside Hex keys
+    await svc.packingCreate({ name: "Polybelts", section: "season" });
     expect((await svc.packingClearSeason()).value).toBe(1);
   });
 

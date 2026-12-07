@@ -9,7 +9,7 @@ export function FormHeader({ crumb, href, title, sub, cancelHref, save, saving }
     <div className="inv-formhead">
       <div className="inv-crumb"><a href={href}>{crumb}</a> /</div>
       <div className="inv-formhead-row">
-        <div><h2 className="inv-h">{title}</h2>{sub && <p className="inv-sub">{sub}</p>}</div>
+        <div><h1 className="inv-h">{title}</h1>{sub && <p className="inv-sub">{sub}</p>}</div>
         <a className="inv-btn" href={cancelHref}>Cancel</a>
         <button type="button" className="inv-btn is-primary" disabled={save.disabled || saving} onClick={save.onClick}>{save.label}</button>
       </div>
@@ -42,3 +42,13 @@ export const FieldL = ({ label, hint, children }: { label: string; hint?: ReactN
 export const Link = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => <button type="button" className="inv-linkbtn" onClick={onClick}>{children}</button>;
 
 export { Pencil };
+
+/** The heading of a page that has a crumb ("Parts /") and buttons at the right. */
+export function Head({ crumb, href, title, sub, children }: { crumb: string; href: string; title: string; sub?: string; children?: ReactNode }) {
+  return (
+    <div className="inv-formhead">
+      <div className="inv-crumb"><a href={href}>{crumb}</a> /</div>
+      <div className="inv-formhead-row"><div><h1 className="inv-h">{title}</h1>{sub && <p className="inv-sub">{sub}</p>}</div>{children}</div>
+    </div>
+  );
+}

@@ -2,7 +2,7 @@
 // ("Plan cuts"). A piece's edit form is StockEdit: /apps/inventory/raw?id=<piece>&edit=1 (or ?new=1&kind=sheet|tube|shaft).
 import { useMemo, useState } from "react";
 import type { RawKind, Row } from "@team6220/data/inventory";
-import { Btn, FilterMenu, PageHeader, Screen, SearchBox, Tabs, Toggle } from "@team6220/ui";
+import { Btn, FilterMenu, PageHeader, Screen, SearchBox, Tabs } from "@team6220/ui";
 import { BarDrawing, ShapeDrawing } from "./ShapeDrawing";
 import { isLeftover, kindOf, rawSub, rawTitle, thicknessOf, unitOf } from "./rawInfo";
 import { StockEdit } from "./StockEdit";
@@ -63,8 +63,8 @@ function RawList({ data }: { data: InventoryData }) {
         <FilterMenu label="Material" options={options((r) => String(r.materialTypeId), (r) => data.name("lists", r.materialTypeId))} selected={f.material} onChange={(material) => setF({ ...f, material })} />
         {kind !== "shaft" && <FilterMenu label="Thickness" options={options(thicknessLabel, thicknessLabel)} selected={f.thickness} onChange={(thickness) => setF({ ...f, thickness })} />}
         <FilterMenu label="Location" options={options((r) => String(r.locationId), (r) => data.where(r.locationId))} selected={f.location} onChange={(location) => setF({ ...f, location })} />
-        <Toggle label="Whole pieces first" checked={wholeFirst} onChange={setWholeFirst} />
-        <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)}>
+        <button type="button" className="inv-togglechip" aria-pressed={wholeFirst} onClick={() => setWholeFirst(!wholeFirst)}>Whole pieces first</button>
+        <select aria-label="Sort" className="inv-sort" value={sort} onChange={(e) => setSort(e.target.value)}>
           <option value="match">Sort: Best match</option>
           <option value="material">Sort: Material</option>
           <option value="largest">Sort: Largest</option>
@@ -80,7 +80,7 @@ function RawList({ data }: { data: InventoryData }) {
           <p>{inTab.length ? "Try clearing the search or filters." : kind === "sheet" ? "Add each sheet or offcut. Full sheets are a quick rectangle; odd-shaped offcuts are traced from a photo." : "Add each length of stock with its profile and length."}</p>
         </div>
       ) : (
-        <div className="inv-stock-grid">
+        <div className="inv-stock-grid" role="list">
           {sorted.map((r) => <StockCard key={r.id} data={data} r={r} />)}
         </div>
       )}
@@ -94,24 +94,18 @@ function StockCard({ data, r }: { data: InventoryData; r: Row }) {
   const points = shape?.points && shape.points.length >= 3 ? shape.points : r.lengthValue && r.widthValue ? ([[0, 0], [Number(r.lengthValue), 0], [Number(r.lengthValue), Number(r.widthValue)], [0, Number(r.widthValue)]] as Point[]) : null;
   const title = rawTitle(data, r);
   return (
-    <div className="inv-stock-card" role="listitem">
+    <article className="inv-stock-card" role="listitem">
       <div className="inv-stock-pic">
-        {k === "sheet" ? (points ? <ShapeDrawing points={points} edges={shape?.edges} unit={unitOf(data, r)} label={`${title} shape`} /> : <span className="k-muted">No shape yet</span>) : <BarDrawing length={Number(r.lengthValue) || 0} unit={unitOf(data, r)} label={`${title}, ${r.length} long`} />}
+        {k === "sheet" ? (points ? <ShapeDrawing plain points={points} label={`${title} shape`} /> : <span className="k-muted">No shape yet</span>) : <BarDrawing length={Number(r.lengthValue) || 0} unit={unitOf(data, r)} label={`${title}, ${r.length} long`} />}
       </div>
-      <div className="inv-stock-info">
-        <div>
-          <strong>{title}</strong>
-          <div className="k-muted">{rawSub(data, r)}</div>
-          {r.locationId ? <div className="k-muted">{data.where(r.locationId)}</div> : null}
-        </div>
-        <div className="inv-stock-badges">
-          {Number(r.quantity) > 1 && <span className="inv-tag" title={`${r.quantity} identical pieces`}>×{String(r.quantity)}</span>}
-          {Number(r.quantity) === 0 && <span className="inv-flag is-low">None left</span>}
-          {r.needsCheck ? <span className="inv-flag is-check">Needs check</span> : null}
-          <a className="k-link" href="/apps/production/planner">Plan cuts</a>
-          {!data.readOnly && <Btn small icon="edit" href={rawHref(r.id)} />}
-        </div>
+      <div className="inv-stock-foot">
+        <div className="inv-stock-name"><strong>{title}</strong><br /><span>{rawSub(data, r)}</span></div>
+        {Number(r.quantity) > 1 && <span className="inv-count" title={`${r.quantity} identical pieces`}>×{String(r.quantity)}</span>}
+        {Number(r.quantity) === 0 && <span className="inv-flag is-low">None left</span>}
+        {r.needsCheck ? <span className="inv-flag is-check">Needs check</span> : null}
+        <a className="inv-gold" href="/apps/production/planner">Plan cuts</a>
+        {!data.readOnly && <a className="inv-iconbtn" href={rawHref(r.id)} title="Edit shape" aria-label="Edit shape">✎</a>}
       </div>
-    </div>
+    </article>
   );
 }

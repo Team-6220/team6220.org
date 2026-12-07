@@ -102,16 +102,19 @@ export function demoData(): { tables: Tables; packingMeta: PackingMeta } {
   add("collections", { name: "Swerve Components", section: "parts", filter: { tagIds: tag("Swerve"), tagMode: "any" } });
   add("collections", { name: "Electrical Components", section: "parts", filter: { categoryIds: [byName("categories", "Electrical")] } });
 
+  add("packingItems", { section: "always", name: "Gold zip ties, 100 pack", parentId: "" });
+  add("packingItems", { section: "always", name: "Anderson connectors", parentId: "" });
+  add("packingItems", { section: "always", name: "HTD 5mm belt 70T", parentId: "" });
   const tools = add("packingItems", { section: "always", name: "Tools", parentId: "" });
-  add("packingItems", { section: "always", name: "Hex keys", parentId: tools.id, linkTable: "tools", linkId: t.tools[1].id });
+  const hex = add("packingItems", { section: "always", name: "Hex keys", parentId: tools.id, linkTable: "tools", linkId: t.tools[1].id });
+  add("packingItems", { section: "always", name: '3/32"', parentId: hex.id });
+  add("packingItems", { section: "always", name: '1/8" (3mm)', parentId: hex.id });
+  add("packingItems", { section: "always", name: '5/32" (4mm)', parentId: hex.id });
   add("packingItems", { section: "always", name: "Calipers", parentId: tools.id, linkTable: "tools", linkId: t.tools[0].id });
   add("packingItems", { section: "always", name: "Battery tester", parentId: tools.id });
   const spares = add("packingItems", { section: "always", name: "Spare parts", parentId: "" });
   add("packingItems", { section: "always", name: "Bearings", parentId: spares.id, linkTable: "parts", linkId: t.parts[0].id });
   add("packingItems", { section: "always", name: "Motor controllers", parentId: spares.id });
-  add("packingItems", { section: "season", name: "Polybelts", parentId: "" });
-  add("packingItems", { section: "loadout", name: "Robot cart", parentId: "" });
-  add("packingItems", { section: "loadout", name: "Batteries (8)", parentId: "" });
   t.packingItems.forEach((r) => {
     r.packed = false;
     r.verified = false;

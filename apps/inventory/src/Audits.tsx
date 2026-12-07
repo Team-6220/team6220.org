@@ -37,11 +37,12 @@ function StartAudit({ data }: { data: InventoryData }) {
     <Screen>
       <PageHeader title="Inventory Audits" sub="Preseason and postseason counts" actions={!data.readOnly && <Btn kind="primary" onClick={() => setOpen(true)}>Start an audit</Btn>} />
       <Message message={data.message} />
-      <section className="inv-intro">
-        <h2>Count everything, together.</h2>
-        <p>Starting an audit marks every item in the sections you choose as not checked. Split up; anyone with the link can mark items Confirmed, Different (enter the real count) or Missing. Finalize when you're done: quantities update and missing items get a Needs check flag.</p>
-        <p className="k-hint">Fastener Reference isn't audited because it has no quantities. Right now: {AUDIT_SECTIONS.map((s) => `${SECTION_TITLE[s]} ${count(s)} ${NOUN[s][0]}`).join(" · ")}.</p>
-      </section>
+      <p className="inv-note"><b>Count everything, together.</b> Starting an audit marks every item in the sections you choose as not checked. Split up; anyone with the link can mark items Confirmed, Different (enter the real count) or Missing. Finalize when you're done: quantities update and missing items get a Needs check flag.</p>
+      <div className="inv-statcards">
+        {AUDIT_SECTIONS.map((s) => (
+          <div key={s} className="inv-card inv-stat"><span className="inv-sectionlabel">{SECTION_TITLE[s]}</span><strong>{count(s)}</strong><span className="inv-fieldhint">{NOUN[s][0]}</span></div>
+        ))}
+      </div>
       {open && !data.readOnly && (
         <section className="k-box inv-start k-stack">
           <label className="k-field">Name<input aria-label="Audit name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
@@ -56,7 +57,7 @@ function StartAudit({ data }: { data: InventoryData }) {
           <div className="k-row"><Btn kind="primary" disabled={!name.trim() || !sections.length} onClick={() => void start()}>Start audit</Btn><Btn onClick={() => setOpen(false)}>Cancel</Btn></div>
         </section>
       )}
-      <h3 className="k-label">Past audits</h3>
+      <h3 className="inv-sectionlabel">Past audits</h3>
       <div className="k-box inv-set">
         {past.length === 0 && <p className="inv-set-empty">No audits yet.</p>}
         {past.slice(0, 30).map((s) => {

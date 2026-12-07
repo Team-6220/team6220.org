@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Row } from "@team6220/data/inventory";
 import { Btn, Note, PageHeader, Screen, SearchBox, Tabs } from "@team6220/ui";
 import { PackingEditor } from "./PackingEditor";
-import { Thumb } from "./photos";
+import { Frame } from "./icons";
+import { Photo } from "./photos";
 import { Message, plural, type InventoryData } from "./shared";
 
 type Tab = "packing" | "check" | "edit";
@@ -83,25 +84,86 @@ function useLinkedImage(data: InventoryData) {
   };
 }
 
-function Entry({ data, node, field, onTick, depth }: { data: InventoryData; node: Node; field: "packed" | "verified"; onTick: (ids: string[], value: boolean) => void; depth: number }) {
+/** A tick box that shows "some" when only part of what is inside is ticked. */
+function Tick({ checked, mixed, label, onChange, size = 22, disabled }: { checked: boolean; mixed?: boolean; label: string; onChange: (value: boolean) => void; size?: number; disabled?: boolean }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (ref.current) ref.current.indeterminate = !!mixed; }, [mixed]);
+  return <input ref={ref} type="checkbox" className="pk-tick" style={{ width: size, height: size }} checked={checked} disabled={disabled} aria-label={label} onChange={(e) => onChange(e.target.checked)} />;
+}
+
+type TickFn = (ids: string[], value: boolean) => void;
+
+function Count({ rows, field }: { rows: Row[]; field: "packed" | "verified" }) {
+  return <span className="pk-n">{rows.filter((r) => r[field]).length}/{rows.length}</span>;
+}
+
+/** One line of the list, with the picture of the part or tool of the same name. */
+function Line({ data, row, field, onTick, deep }: { data: InventoryData; row: Row; field: "packed" | "verified"; onTick: TickFn; deep?: { last: boolean } }) {
+  const image = useLinkedImage(data)(String(row.name));
+  const off = data.readOnly && field === "verified";
+  if (deep) {
+    return (
+      <label className="pk-row pk-deep">
+        <i className="pk-line-v" style={deep.last ? { height: "calc(50% - 3px)", bottom: "auto" } : undefined} /><i className="pk-line-h" />
+        <span className="pk-nm">{String(row.name)}</span>
+        <Tick checked={!!row[field]} label={String(row.name)} size={20} disabled={off} onChange={(v) => onTick([row.id], v)} />
+      </label>
+    );
+  }
+  return (
+    <label className="pk-row">
+      {image && <Frame><Photo imageId={image} width={96} alt="" className="inv-framepic" /></Frame>}
+      <span className="pk-nm">{String(row.name)}</span>
+      <Tick checked={!!row[field]} label={String(row.name)} disabled={off} onChange={(v) => onTick([row.id], v)} />
+    </label>
+  );
+}
+
+/** Something with items inside it (Hex keys → 3/32", 1/8"…): its own line, then the items indented with a line down the side. */
+function Sub({ data, node, field, onTick }: { data: InventoryData; node: Node; field: "packed" | "verified"; onTick: TickFn }) {
   const image = useLinkedImage(data)(String(node.row.name));
   const own = leaves(node);
   const done = own.filter((r) => r[field]).length;
-  const whole = own.length > 0 && done === own.length;
-  const mixed = done > 0 && !whole;
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (ref.current) ref.current.indeterminate = mixed; }, [mixed]);
-  const group = node.children.length > 0;
   return (
-    <li className={`inv-pack-item${group ? " is-group" : ""}`} style={{ marginLeft: depth ? 18 : 0 }}>
-      <label className="inv-pack-row">
-        <input ref={ref} type="checkbox" checked={whole} disabled={data.readOnly && field === "verified"} aria-label={group ? `Pack all of ${node.row.name}` : String(node.row.name)} onChange={(e) => onTick(own.map((r) => r.id), e.target.checked)} />
-        {image && <Thumb imageId={image} name={String(node.row.name)} />}
-        <span className={whole ? "is-done" : ""}>{String(node.row.name)}</span>
-        {group && <span className="k-muted inv-pack-count">{done}/{own.length}</span>}
+    <div className="pk-subg">
+      <label className="pk-row pk-subhead">
+        {image && <Frame><Photo imageId={image} width={96} alt="" className="inv-framepic" /></Frame>}
+        <span className="pk-nm">{String(node.row.name)}</span>
+        <Count rows={own} field={field} />
+        <Tick checked={done === own.length} mixed={done > 0 && done < own.length} label={`Pack all of ${node.row.name}`} disabled={data.readOnly && field === "verified"} onChange={(v) => onTick(own.map((r) => r.id), v)} />
       </label>
-      {group && <ul className="inv-pack-list">{node.children.map((c) => <Entry key={c.row.id} data={data} node={c} field={field} onTick={onTick} depth={depth + 1} />)}</ul>}
-    </li>
+      {node.children.map((c, i) => <Line key={c.row.id} data={data} row={c.row} field={field} onTick={onTick} deep={{ last: i === node.children.length - 1 }} />)}
+    </div>
+  );
+}
+
+/** A top-level group: a bar with its name, how many are packed and a chevron to fold it away. */
+function Group({ data, node, field, onTick }: { data: InventoryData; node: Node; field: "packed" | "verified"; onTick: TickFn }) {
+  const own = leaves(node);
+  const done = own.filter((r) => r[field]).length;
+  return (
+    <details open className="pk-group">
+      <summary>
+        <Tick checked={done === own.length} mixed={done > 0 && done < own.length} label={`Pack all of ${node.row.name}`} disabled={data.readOnly && field === "verified"} onChange={(v) => onTick(own.map((r) => r.id), v)} />
+        <strong>{String(node.row.name)}</strong>
+        <Count rows={own} field={field} />
+        <span className="pk-chev" title="Show or hide this group"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></span>
+      </summary>
+      <div className="pk-list">
+        {node.children.map((c) => (c.children.length ? <Sub key={c.row.id} data={data} node={c} field={field} onTick={onTick} /> : <Line key={c.row.id} data={data} row={c.row} field={field} onTick={onTick} />))}
+      </div>
+    </details>
+  );
+}
+
+/** The whole list: loose items in one card, then a card for each group. */
+function Items({ data, nodes, field, onTick }: { data: InventoryData; nodes: Node[]; field: "packed" | "verified"; onTick: TickFn }) {
+  const loose = nodes.filter((n) => !n.children.length);
+  return (
+    <div className="pk-zoom">
+      {loose.length > 0 && <div className="pk-list pk-card">{loose.map((n) => <Line key={n.row.id} data={data} row={n.row} field={field} onTick={onTick} />)}</div>}
+      {nodes.filter((n) => n.children.length).map((n) => <Group key={n.row.id} data={data} node={n} field={field} onTick={onTick} />)}
+    </div>
   );
 }
 
@@ -111,9 +173,7 @@ function PackingChecklist({ data, tree, q, setQ }: { data: InventoryData; tree: 
     <>
       <SearchBox value={q} onChange={setQ} placeholder="Search the packing list" />
       {tree.length === 0 && <p className="k-hint">The list is empty. {!data.readOnly && "Use Edit list to add what the team packs."}</p>}
-      <ul className="inv-pack-list">
-        {shown.map((n) => <Entry key={n.row.id} data={data} node={n} field="packed" depth={0} onTick={(ids, value) => void data.write(() => data.svc.packingSetPacked(ids, value))} />)}
-      </ul>
+      <Items data={data} nodes={shown} field="packed" onTick={(ids, value) => void data.write(() => data.svc.packingSetPacked(ids, value))} />
     </>
   );
 }
@@ -158,9 +218,7 @@ function FinalCheck({ data, tree, q, setQ }: { data: InventoryData; tree: Node[]
         <Note>You're doing the final check ({fc.by}). Tick each item as you confirm it's actually packed. Stay on this page — leaving pauses the check.</Note>
         <div className="k-row"><Btn onClick={() => void pause()}>Pause</Btn><Btn kind="primary" onClick={() => void complete()}>Complete final check</Btn></div>
         <SearchBox value={q} onChange={setQ} placeholder="Search the packing list" />
-        <ul className="inv-pack-list">
-          {shown.map((n) => <Entry key={n.row.id} data={data} node={n} field="verified" depth={0} onTick={(ids, value) => void data.write(() => data.svc.finalCheckVerify(token, ids, value))} />)}
-        </ul>
+        <Items data={data} nodes={shown} field="verified" onTick={(ids, value) => void data.write(() => data.svc.finalCheckVerify(token, ids, value))} />
       </>
     );
   }

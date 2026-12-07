@@ -2,7 +2,9 @@
 // edit form (PartEdit). Opened from the Parts list at /apps/inventory/part?id=<part>.
 import { useEffect, useState } from "react";
 import { bom, icarus, ops, type HistoryEntry, type Task } from "@team6220/data";
-import { Btn, KeyValue, PageHeader, Screen, Section } from "@team6220/ui";
+import { KeyValue, PageHeader, Screen, Section } from "@team6220/ui";
+import { Head } from "./FormShell";
+import { Pencil } from "./icons";
 import { AddToBom, Qty } from "./controls";
 import { logPartChange } from "./history";
 import { PartEdit } from "./PartEdit";
@@ -66,18 +68,15 @@ function PartDetails({ data, partId }: { data: InventoryData; partId: string }) 
 
   return (
     <Screen>
-      <PageHeader
-        title={String(part.name)}
-        sub={sub}
-        back={{ label: "Parts", href: "/apps/inventory" }}
-        actions={!data.readOnly && (
+      <Head crumb="Parts" href="/apps/inventory" title={String(part.name)} sub={sub}>
+        {!data.readOnly && (
           <>
-            <Btn icon="edit" href={partHref(part.id, true)} />
-            <Btn onClick={() => void archive()}>Archive</Btn>
-            <AddToBom data={data} items={[{ name: String(part.name), quantity: wantedFor(part) }]} note={isLow(part) ? "low stock" : "Parts"} />
+            <a className="inv-iconbtn is-big" href={partHref(part.id, true)} title="Edit" aria-label="Edit"><Pencil /></a>
+            <button type="button" className="inv-btn" onClick={() => void archive()}>Archive</button>
+            <AddToBom data={data} items={[{ name: String(part.name), quantity: wantedFor(part) }]} note={isLow(part) ? "low stock" : "Parts"} big />
           </>
         )}
-      />
+      </Head>
       <Message message={data.message} />
       <div className="inv-split">
         <div className="k-stack">

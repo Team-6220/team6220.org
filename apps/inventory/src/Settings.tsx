@@ -91,6 +91,7 @@ function NameList({ data, table, rows, heading, counts, add, placeholder, makeIn
   makeInput: (name: string) => Record<string, unknown>; field?: string; summary?: (r: Row) => string; noAdd?: boolean; website?: boolean;
 }) {
   const [fresh, setFresh] = useState("");
+  const [adding, setAdding] = useState(false);
   const ids = rows.map((r) => r.id);
   const label = (r: Row) => String(r[field] ?? "");
 
@@ -117,6 +118,7 @@ function NameList({ data, table, rows, heading, counts, add, placeholder, makeIn
     const v = fresh.trim();
     if (!v) return;
     setFresh("");
+    setAdding(false);
     await data.write(() => data.svc.create(table, makeInput(v)));
   }
 
@@ -142,12 +144,13 @@ function NameList({ data, table, rows, heading, counts, add, placeholder, makeIn
           </div>
         ))}
       </div>
-      {!noAdd && !data.readOnly && (
+      {!noAdd && !data.readOnly && (adding ? (
         <div className="k-row">
-          <input className="inv-add-input" aria-label={placeholder} placeholder={placeholder} value={fresh} onChange={(e) => setFresh(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void create(); }} />
-          <Btn disabled={!fresh.trim()} onClick={() => void create()}>+ {add}</Btn>
+          <input className="inv-add-input" aria-label={placeholder} placeholder={placeholder} autoFocus value={fresh} onChange={(e) => setFresh(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void create(); if (e.key === "Escape") setAdding(false); }} />
+          <button type="button" className="inv-btn is-primary" disabled={!fresh.trim()} onClick={() => void create()}>Add</button>
+          <button type="button" className="inv-btn" onClick={() => { setAdding(false); setFresh(""); }}>Cancel</button>
         </div>
-      )}
+      ) : <div><button type="button" className="inv-btn" onClick={() => setAdding(true)}>+ {add}</button></div>)}
       {noAdd && <div className="k-row"><Btn href="/apps/inventory">Go to Parts</Btn></div>}
     </div>
   );

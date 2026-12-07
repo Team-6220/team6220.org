@@ -412,9 +412,9 @@ test.describe("inventory ?demo= modes (mock build)", () => {
   test("Packing List ticks an item and counts it in its group", async ({ page, collected }) => {
     await page.goto(`${MOCK_ORIGIN}apps/inventory/packing?demo=lead`);
     await settle(page);
-    await expect(page.getByText("0 of 8 packed")).toBeVisible();
+    await expect(page.getByText("0 of 10 packed")).toBeVisible();
     await page.getByRole("checkbox", { name: "Calipers" }).check();
-    await expect(page.getByText("1 of 8 packed")).toBeVisible();
+    await expect(page.getByText("1 of 10 packed")).toBeVisible();
     await page.getByRole("tab", { name: "Edit list" }).click();
     await expect(page.getByRole("textbox", { name: "Packing list" })).toHaveValue(/Tools\n- Hex keys/);
     expect(collected.errors).toEqual([]);
