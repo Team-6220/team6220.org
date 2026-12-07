@@ -54,7 +54,8 @@ export function demoData(): { tables: Tables; packingMeta: PackingMeta } {
   for (const [group, names] of Object.entries(SEED.tags)) {
     names.forEach((name) => add("tags", { name, categoryId: group ? byName("categories", group) : "" }));
   }
-  SEED.suppliers.forEach((name) => add("suppliers", { name }));
+  const sites: Record<string, string> = { AndyMark: "andymark.com", "CTR Electronics": "ctr-electronics.com", "McMaster-Carr": "mcmaster.com", "REV Robotics": "revrobotics.com", ThriftyBot: "thethriftybot.com", "West Coast Products": "wcproducts.com" };
+  SEED.suppliers.forEach((name) => add("suppliers", { name, url: sites[name] ?? "" }));
   for (const [k, values] of Object.entries(SEED.lists)) values.forEach((value) => add("lists", { listKey: k, value }));
 
   const shop = add("locations", { name: "Shop", parentId: "" });
@@ -68,43 +69,52 @@ export function demoData(): { tables: Tables; packingMeta: PackingMeta } {
   add("parts", { name: "Flanged bearing 1/2\" hex", quantity: 48, categoryId: byName("categories", "Mechanical"), tagIds: tag("Bearings", "Swerve"), locationId: drawerA.id, supplierId: byName("suppliers", "West Coast Products"), lowStockThreshold: 20, aliases: "FR8 hex bearing" });
   add("parts", { name: "HTD 5mm belt 70T 15mm wide", quantity: 3, categoryId: byName("categories", "Mechanical"), tagIds: tag("Belts"), locationId: drawerB.id, supplierId: byName("suppliers", "West Coast Products"), lowStockThreshold: 4 });
   add("parts", { name: "Kraken X60 motor", quantity: 6, categoryId: byName("categories", "Electrical"), tagIds: tag("Motors", "Swerve"), locationId: shelf.id, supplierId: byName("suppliers", "West Coast Products"), lowStockThreshold: 2 });
-  add("parts", { name: "CANcoder", quantity: 5, categoryId: byName("categories", "Electrical"), tagIds: tag("Sensors", "Swerve"), locationId: drawerA.id, supplierId: byName("suppliers", "CTR Electronics") });
+  add("parts", { name: "CANcoder", quantity: 5, categoryId: byName("categories", "Electrical"), tagIds: tag("Sensors", "Swerve"), locationId: drawerA.id, supplierId: byName("suppliers", "CTR Electronics"), lowStockThreshold: 2, description: "Magnetic absolute encoder for swerve modules. One per module plus two spares." });
   add("parts", { name: "Spacer 1/2\" hex 0.25\" long", quantity: 120, categoryId: byName("categories", "Mechanical"), tagIds: tag("Spacers", "Dead Axle"), locationId: drawerB.id, supplierId: byName("suppliers", "ThriftyBot"), description: "Aluminum, black." });
   add("parts", { name: "Compliant wheel 4\" 35A", quantity: 10, categoryId: byName("categories", "Mechanical"), tagIds: tag("Wheels", "Intake"), locationId: shelf.id, supplierId: byName("suppliers", "AndyMark"), needsCheck: true });
   add("parts", { name: "SPARK MAX", quantity: 1, categoryId: byName("categories", "Electrical"), tagIds: tag("Motor Controllers"), locationId: pitBin.id, supplierId: byName("suppliers", "REV Robotics"), lowStockThreshold: 2 });
 
-  add("tools", { name: "Digital calipers 6\"", quantity: 3, locationId: drawerA.id });
-  add("tools", { name: "Hex key set (inch)", quantity: 4, locationId: pitBin.id });
-  add("tools", { name: "Battery tester", quantity: 1, locationId: pit.id, description: "CBA IV" });
+  add("tools", { name: "Digital calipers 6\"", quantity: 3, subteam: "Manufacturing", locationId: drawerA.id });
+  add("tools", { name: "Hex key set (inch)", quantity: 4, subteam: "Design", locationId: pitBin.id });
+  add("tools", { name: "Battery tester", quantity: 1, subteam: "Electrical", locationId: pit.id, description: "Checks battery voltage and internal resistance before each match." });
 
   const rect = (L: number, W: number) => ({ kind: "rect", points: [[0, 0], [L, 0], [L, W], [0, W]], edges: [L, W, L, W] });
   const sheet = add("rawMaterials", { materialTypeId: list("materialType", "6061 Aluminum"), thickness: "1/8", thicknessValue: 0.125, thicknessUnitId: list("unit", "in"), length: "24", lengthValue: 24, width: "12", widthValue: 12, dimUnitId: list("unit", "in"), shape: rect(24, 12), area: 288, quantity: 2, locationId: shelf.id });
   add("rawMaterials", { materialTypeId: list("materialType", "Polycarbonate"), thickness: "1/4", thicknessValue: 0.25, thicknessUnitId: list("unit", "in"), length: "18 1/2", lengthValue: 18.5, width: "9", widthValue: 9, dimUnitId: list("unit", "in"), shape: rect(18.5, 9), area: 166.5, quantity: 1, locationId: shelf.id, description: "Leftover from intake plates" });
   add("rawMaterials", { materialTypeId: list("materialType", "6061 Aluminum"), thickness: "1/8", thicknessValue: 0.125, thicknessUnitId: list("unit", "in"), length: "10", lengthValue: 10, width: "8", widthValue: 8, dimUnitId: list("unit", "in"), shape: { kind: "traced", points: [[0, 0], [10, 0], [10, 4], [5, 8], [0, 8]], edges: [10, 4, 6.4031, 5, 8] }, area: 70, quantity: 1, locationId: drawerB.id, description: "Offcut" });
+  const line = (L: number) => ({ length: String(L), lengthValue: L, dimUnitId: list("unit", "in") });
+  const wall = (t: string, v: number) => ({ thickness: t, thicknessValue: v, thicknessUnitId: list("unit", "in") });
+  add("rawMaterials", { kind: "tube", name: "1 × 1 Aluminum tube", materialTypeId: list("materialType", "6061 Aluminum"), ...wall("1/16", 0.0625), ...line(36), quantity: 4, locationId: shelf.id });
+  add("rawMaterials", { kind: "tube", name: "1 × 2 Aluminum tube", materialTypeId: list("materialType", "6061 Aluminum"), ...wall("1/16", 0.0625), ...line(18), quantity: 1, locationId: shelf.id, description: "leftover" });
+  add("rawMaterials", { kind: "shaft", name: "1/2 in hex shaft", materialTypeId: list("materialType", "6061 Aluminum"), ...line(36), quantity: 3, locationId: drawerB.id });
+  add("rawMaterials", { kind: "shaft", name: "3/8 in round shaft", materialTypeId: list("materialType", "6061 Aluminum"), ...line(24), quantity: 1, locationId: drawerB.id });
   add("production", { partName: "Gusset plate", materialTypeId: list("materialType", "6061 Aluminum"), thickness: "1/8", thicknessValue: 0.125, partLength: 4, partWidth: 3, method: "handmade", stockLength: 4.25, stockWidth: 3.25, rawMaterialId: sheet.id, copyIndex: 0, placement: { x: 0, y: 0, w: 4.25, h: 3.25, angle: 0 }, status: "planned", createdAt: created, updatedAt: created });
 
   add("fasteners", { typeId: list("fastenerType", "Socket Head Cap Screw"), threadSizeId: list("threadSize", "#10"), pitchId: list("threadPitch", "32 TPI"), length: "1/2", lengthValue: 0.5, lengthUnitId: list("unit", "in"), materialId: list("fastenerMaterial", "Alloy Steel") });
   add("fasteners", { typeId: list("fastenerType", "Button Head Cap Screw"), threadSizeId: list("threadSize", "#10"), pitchId: list("threadPitch", "32 TPI"), length: "3/4", lengthValue: 0.75, lengthUnitId: list("unit", "in"), materialId: list("fastenerMaterial", "Alloy Steel") });
   add("fasteners", { typeId: list("fastenerType", "Nylock Nut"), threadSizeId: list("threadSize", "#10"), pitchId: list("threadPitch", "32 TPI"), lengthUnitId: list("unit", "in"), materialId: list("fastenerMaterial", "Steel") });
 
-  add("wire", { gaugeId: list("wireGauge", "12 AWG"), approxLength: 40, lengthUnitId: list("unit", "ft"), typeColor: "Red, silicone", locationId: shelf.id });
-  add("wire", { gaugeId: list("wireGauge", "12 AWG"), approxLength: 35, lengthUnitId: list("unit", "ft"), typeColor: "Black, silicone", locationId: shelf.id });
-  add("wire", { gaugeId: list("wireGauge", "22 AWG"), approxLength: 100, lengthUnitId: list("unit", "ft"), typeColor: "CAN yellow/green twisted", locationId: drawerA.id });
+  add("wire", { gaugeId: list("wireGauge", "12 AWG"), approxLength: 40, lengthUnitId: list("unit", "ft"), typeColor: "Red", insulation: "Silicone", locationId: shelf.id });
+  add("wire", { gaugeId: list("wireGauge", "12 AWG"), approxLength: 35, lengthUnitId: list("unit", "ft"), typeColor: "Black", insulation: "Silicone", locationId: shelf.id });
+  add("wire", { name: "CAN wire", gaugeId: list("wireGauge", "22 AWG"), approxLength: 100, lengthUnitId: list("unit", "ft"), typeColor: "Yellow/green twisted", insulation: "PVC", locationId: drawerA.id });
 
   add("collections", { name: "All Bearings", section: "parts", filter: { tagIds: tag("Bearings"), tagMode: "any" } });
   add("collections", { name: "Swerve Components", section: "parts", filter: { tagIds: tag("Swerve"), tagMode: "any" } });
   add("collections", { name: "Electrical Components", section: "parts", filter: { categoryIds: [byName("categories", "Electrical")] } });
 
+  add("packingItems", { section: "always", name: "Gold zip ties, 100 pack", parentId: "" });
+  add("packingItems", { section: "always", name: "Anderson connectors", parentId: "" });
+  add("packingItems", { section: "always", name: "HTD 5mm belt 70T", parentId: "" });
   const tools = add("packingItems", { section: "always", name: "Tools", parentId: "" });
-  add("packingItems", { section: "always", name: "Hex keys", parentId: tools.id, linkTable: "tools", linkId: t.tools[1].id });
+  const hex = add("packingItems", { section: "always", name: "Hex keys", parentId: tools.id, linkTable: "tools", linkId: t.tools[1].id });
+  add("packingItems", { section: "always", name: '3/32"', parentId: hex.id });
+  add("packingItems", { section: "always", name: '1/8" (3mm)', parentId: hex.id });
+  add("packingItems", { section: "always", name: '5/32" (4mm)', parentId: hex.id });
   add("packingItems", { section: "always", name: "Calipers", parentId: tools.id, linkTable: "tools", linkId: t.tools[0].id });
   add("packingItems", { section: "always", name: "Battery tester", parentId: tools.id });
   const spares = add("packingItems", { section: "always", name: "Spare parts", parentId: "" });
   add("packingItems", { section: "always", name: "Bearings", parentId: spares.id, linkTable: "parts", linkId: t.parts[0].id });
   add("packingItems", { section: "always", name: "Motor controllers", parentId: spares.id });
-  add("packingItems", { section: "season", name: "Polybelts", parentId: "" });
-  add("packingItems", { section: "loadout", name: "Robot cart", parentId: "" });
-  add("packingItems", { section: "loadout", name: "Batteries (8)", parentId: "" });
   t.packingItems.forEach((r) => {
     r.packed = false;
     r.verified = false;

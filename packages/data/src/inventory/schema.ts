@@ -86,6 +86,9 @@ export const LIST_KEYS = {
 export type ListKey = keyof typeof LIST_KEYS;
 export const LIST_KEY_NAMES = Object.keys(LIST_KEYS) as ListKey[];
 
+export const RAW_KINDS = ["sheet", "tube", "shaft"] as const;
+export type RawKind = (typeof RAW_KINDS)[number];
+
 export const INVENTORY_SECTIONS = ["parts", "rawMaterials", "tools", "fasteners", "wire"] as const;
 export type InventorySection = (typeof INVENTORY_SECTIONS)[number];
 /** Fasteners have no quantity, so they are never audited. */
@@ -149,6 +152,10 @@ export const TABLES: Record<TableKey, TableDef> = {
     label: "Raw Materials", qtyField: "quantity", auditable: true,
     columns: [
       { name: "id", type: "id", system: true },
+      // sheet (a flat piece with a shape), tube (a length of tubing) or shaft (a length of round/hex shaft). Empty means sheet.
+      { name: "kind", type: "enum", values: RAW_KINDS, label: "Kind" },
+      // The profile of a tube or shaft ("1 × 1 tube", "1/2 in hex shaft"). Sheets have none.
+      { name: "name", type: "string", max: 80, label: "Profile" },
       { name: "materialTypeId", type: "ref", ref: "lists", listKey: "materialType", required: true, label: "Material" },
       { name: "thickness", type: "measure", max: 30, valueColumn: "thicknessValue" },
       { name: "thicknessValue", type: "number", system: true },
@@ -175,6 +182,7 @@ export const TABLES: Record<TableKey, TableDef> = {
       { name: "id", type: "id", system: true },
       { name: "name", type: "string", required: true, max: 150 },
       { name: "quantity", type: "int", required: true, min: 0, max: MAXQ },
+      { name: "subteam", type: "string", max: 40, label: "Subteam" },
       { name: "locationId", type: "ref", ref: "locations", label: "Location" },
       { name: "description", type: "text", max: 2000 },
       { name: "imageId", type: "string", system: true, label: "Photo (Drive file ID)" },
@@ -202,10 +210,12 @@ export const TABLES: Record<TableKey, TableDef> = {
     qtyField: "approxLength", auditable: true,
     columns: [
       { name: "id", type: "id", system: true },
+      { name: "name", type: "string", max: 100, label: "Name" },
       { name: "gaugeId", type: "ref", ref: "lists", listKey: "wireGauge", required: true, label: "Gauge" },
       { name: "approxLength", type: "number", required: true, min: 0, max: MAXQ, label: "Approximate length" },
       { name: "lengthUnitId", type: "ref", ref: "lists", listKey: "unit", label: "Length unit" },
-      { name: "typeColor", type: "string", max: 80, label: "Type / color" },
+      { name: "typeColor", type: "string", max: 80, label: "Color" },
+      { name: "insulation", type: "string", max: 40, label: "Insulation" },
       { name: "locationId", type: "ref", ref: "locations", label: "Location" },
       { name: "description", type: "text", max: 2000 },
       ...inventorySystemColumns(true),
@@ -244,6 +254,7 @@ export const TABLES: Record<TableKey, TableDef> = {
     columns: [
       { name: "id", type: "id", system: true },
       { name: "name", type: "string", required: true, max: 80 },
+      { name: "url", type: "string", max: 200, label: "Website" },
       { name: "sortOrder", type: "int", system: true },
     ],
   },
@@ -361,7 +372,7 @@ export const TABLE_KEYS = Object.keys(TABLES) as TableKey[];
 
 /** Extra collection for small app-wide values (Apps Script kept these in Script Properties). */
 export const META_COLLECTION = "inventory_meta";
-export const META_KEYS = ["packingMeta"] as const;
+export const META_KEYS = ["packingMeta", "packingList"] as const;
 export type MetaKey = (typeof META_KEYS)[number];
 
 /** Default Wix field type for a column. */

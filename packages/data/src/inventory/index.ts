@@ -29,6 +29,7 @@ export {
 } from "./service.ts";
 export { createScriptApi, isNetworkError, PHOTOS_UNAVAILABLE, type ScriptApi, type ScriptApiOptions, type ScriptReply } from "./script-api.ts";
 export { MemoryStore } from "./memory-store.ts";
+export { inventoryForOtherApps } from "./connection.ts";
 export { demoData } from "./mock-data.ts";
 // The Wix adapter is loaded on demand by connectInventory() (import "./wix-store.ts" directly if you need it).
 export type { WixItemsApi } from "./wix-store.ts";
