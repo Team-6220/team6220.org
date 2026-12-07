@@ -4,6 +4,7 @@ import { auth, ops, type Me } from "@team6220/data";
 import { Btn, Note, PageHeader, Screen as Page } from "@team6220/ui";
 import { Fasteners } from "./Fasteners";
 import { Parts } from "./Parts";
+import { Packing } from "./Packing";
 import { Raw } from "./Raw";
 import { PartPage } from "./PartPage";
 import { Settings } from "./Settings";
@@ -64,6 +65,7 @@ function pageFor(screen: Screen, data: InventoryData): ReactNode {
     case "fasteners": return <Fasteners data={data} />;
     case "settings": return <Settings data={data} />;
     case "raw": return <Raw data={data} />;
+    case "packing": return <Packing data={data} />;
     default: return <Parts data={data} />;
   }
 }

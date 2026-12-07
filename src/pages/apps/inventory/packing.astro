@@ -1,0 +1,13 @@
+---
+// /apps/inventory/packing: the team inventory rebuilt to the design (apps/inventory/src). One page per menu item.
+import AppLayout from "../../../layouts/AppLayout.astro";
+import { Inventory } from "@team6220/inventory";
+import "@team6220/inventory/inventory.css";
+---
+
+<AppLayout title="Inventory | Los Al Robotics" description="Parts, tools, raw materials and the packing list of Los Al Robotics (FRC Team 6220).">
+  <Inventory client:only="react" screen="packing">
+    <main class="t-page" slot="fallback"><p class="t-muted">Loading…</p></main>
+  </Inventory>
+  <noscript><p class="t-page">The inventory needs JavaScript turned on.</p></noscript>
+</AppLayout>
