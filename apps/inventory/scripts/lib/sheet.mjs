@@ -94,7 +94,7 @@ export function readTable(key, csvText) {
   const idx = new Map();
   headers.forEach((h, i) => h && !idx.has(h) && idx.set(h, i));
   // Columns added after the old Google Sheet was made (a tool's subteam, a supplier's website, a wire's insulation) may be missing from it.
-  const newerThanTheSheet = new Set(["subteam", "url", "insulation", "name"]);
+  const newerThanTheSheet = new Set(["subteam", "url", "insulation", "name", "kind"]);
   const missing = def.columns.filter((c) => !idx.has(c.name) && !newerThanTheSheet.has(c.name)).map((c) => c.name);
   if (missing.length) problems.push({ level: "error", message: `${def.sheet}: missing column(s) ${missing.join(", ")}.` });
   const extra = headers.filter((h) => h && !def.columns.some((c) => c.name === h));

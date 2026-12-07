@@ -86,6 +86,9 @@ export const LIST_KEYS = {
 export type ListKey = keyof typeof LIST_KEYS;
 export const LIST_KEY_NAMES = Object.keys(LIST_KEYS) as ListKey[];
 
+export const RAW_KINDS = ["sheet", "tube", "shaft"] as const;
+export type RawKind = (typeof RAW_KINDS)[number];
+
 export const INVENTORY_SECTIONS = ["parts", "rawMaterials", "tools", "fasteners", "wire"] as const;
 export type InventorySection = (typeof INVENTORY_SECTIONS)[number];
 /** Fasteners have no quantity, so they are never audited. */
@@ -149,6 +152,10 @@ export const TABLES: Record<TableKey, TableDef> = {
     label: "Raw Materials", qtyField: "quantity", auditable: true,
     columns: [
       { name: "id", type: "id", system: true },
+      // sheet (a flat piece with a shape), tube (a length of tubing) or shaft (a length of round/hex shaft). Empty means sheet.
+      { name: "kind", type: "enum", values: RAW_KINDS, label: "Kind" },
+      // The profile of a tube or shaft ("1 × 1 tube", "1/2 in hex shaft"). Sheets have none.
+      { name: "name", type: "string", max: 80, label: "Profile" },
       { name: "materialTypeId", type: "ref", ref: "lists", listKey: "materialType", required: true, label: "Material" },
       { name: "thickness", type: "measure", max: 30, valueColumn: "thicknessValue" },
       { name: "thicknessValue", type: "number", system: true },
