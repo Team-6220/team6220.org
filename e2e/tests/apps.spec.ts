@@ -382,6 +382,55 @@ test.describe("inventory ?demo= modes (mock build)", () => {
     expect(collected.errors).toEqual([]);
   });
 
+  test("Raw Materials has Sheets, Tubing and Shafts tabs, drawn to scale", async ({ page, collected }) => {
+    await page.goto(`${MOCK_ORIGIN}apps/inventory/raw?demo=lead`);
+    await settle(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Raw Materials" })).toBeVisible();
+    await expect(page.getByRole("img", { name: "6061 Aluminum shape" }).first()).toBeVisible();
+    await page.getByRole("tab", { name: "Tubing" }).click();
+    await expect(page.getByText("1 × 1 Aluminum tube")).toBeVisible();
+    await expect(page.getByText("×4")).toBeVisible();
+    await page.getByRole("tab", { name: "Shafts" }).click();
+    await expect(page.getByText("1/2 in hex shaft")).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("Settings renames a category and opens the other tabs", async ({ page, collected }) => {
+    await page.goto(`${MOCK_ORIGIN}apps/inventory/settings?demo=lead`);
+    await settle(page);
+    const name = page.getByRole("textbox", { name: "Rename Design" });
+    await name.fill("Industrial design");
+    await name.press("Enter");
+    await expect(page.getByRole("textbox", { name: "Rename Industrial design" })).toBeVisible();
+    for (const tab of ["Tags", "Locations", "Suppliers", "Dropdown lists", "Collections", "Archive"]) {
+      await page.getByRole("tab", { name: tab }).click();
+      await expect(page.getByRole("tab", { name: tab, selected: true })).toBeVisible();
+    }
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("Packing List ticks an item and counts it in its group", async ({ page, collected }) => {
+    await page.goto(`${MOCK_ORIGIN}apps/inventory/packing?demo=lead`);
+    await settle(page);
+    await expect(page.getByText("0 of 8 packed")).toBeVisible();
+    await page.getByRole("checkbox", { name: "Calipers" }).check();
+    await expect(page.getByText("1 of 8 packed")).toBeVisible();
+    await page.getByRole("tab", { name: "Edit list" }).click();
+    await expect(page.getByRole("textbox", { name: "Packing list" })).toHaveValue(/Tools\n- Hex keys/);
+    expect(collected.errors).toEqual([]);
+  });
+
+  test("Audits start, count an item and show the progress", async ({ page, collected }) => {
+    await page.goto(`${MOCK_ORIGIN}apps/inventory/audits?demo=lead`);
+    await settle(page);
+    await page.getByRole("button", { name: "Start an audit" }).click();
+    await page.getByRole("button", { name: "Start audit" }).click();
+    await expect(page.getByText(/0 of \d+ checked/)).toBeVisible();
+    await page.getByRole("button", { name: /^✓/ }).first().click();
+    await expect(page.getByText(/1 of \d+ checked/)).toBeVisible();
+    expect(collected.errors).toEqual([]);
+  });
+
   test("?demo=signed-out shows the sign-in prompt", async ({ page, collected }) => {
     await page.goto(`${MOCK_ORIGIN}apps/inventory?demo=signed-out`);
     await settle(page);
