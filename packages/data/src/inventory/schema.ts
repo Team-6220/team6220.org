@@ -372,7 +372,7 @@ export const TABLE_KEYS = Object.keys(TABLES) as TableKey[];
 
 /** Extra collection for small app-wide values (Apps Script kept these in Script Properties). */
 export const META_COLLECTION = "inventory_meta";
-export const META_KEYS = ["packingMeta"] as const;
+export const META_KEYS = ["packingMeta", "packingList"] as const;
 export type MetaKey = (typeof META_KEYS)[number];
 
 /** Default Wix field type for a column. */

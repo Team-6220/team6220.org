@@ -5,6 +5,7 @@
 // Same behaviour as WixStore (wix-store.ts): version-checked replace, atomic +/- quantity, bulk insert and remove.
 // The Wix calls come in as plain functions (`fns`) so they can be elevated on Wix hosting and faked in tests.
 import { META_COLLECTION, TABLES, type MetaKey, type TableKey } from "./schema.ts";
+import { changePackingList, PACKING_LIST_KEY, packingRowsOf } from "./packing-list.ts";
 import type { Row } from "./types.ts";
 import { fromWixItem, toWixItem } from "./wix-mapping.ts";
 
@@ -34,7 +35,14 @@ export class InventoryWrites {
     return TABLES[table].wix;
   }
 
+  /** The packing list is one stored item, not one item per entry (packing-list.ts). */
+  private async changePacking(change: (rows: Row[]) => Row[]): Promise<void> {
+    const read = async () => ((await this.fns.get(META_COLLECTION, PACKING_LIST_KEY, { consistentRead: true })) ?? {}).value ?? null;
+    await changePackingList(read, (value) => this.setMeta(PACKING_LIST_KEY, value), change);
+  }
+
   async insert(table: TableKey, rows: Row[]): Promise<void> {
+    if (table === "packingItems") return this.changePacking((all) => [...all, ...rows]);
     for (let i = 0; i < rows.length; i += PAGE) {
       const chunk = rows.slice(i, i + PAGE).map((r) => toWixItem(table, r, "sdk"));
       throwBulkErrors(await this.fns.bulkInsert(this.coll(table), chunk), `saving to ${TABLES[table].label}`);
@@ -43,6 +51,12 @@ export class InventoryWrites {
 
   /** Replaces a record; with `ifVersion`, only if the stored version still matches. False means a version conflict or a missing record. */
   async replace(table: TableKey, row: Row, ifVersion?: number): Promise<boolean> {
+    if (table === "packingItems") {
+      const found = packingRowsOf(((await this.fns.get(META_COLLECTION, PACKING_LIST_KEY, { consistentRead: true })) ?? {}).value).some((r) => r.id === row.id);
+      if (!found) return false;
+      await this.changePacking((all) => all.map((r) => (r.id === row.id ? row : r)));
+      return true;
+    }
     const item = toWixItem(table, row, "sdk");
     const options = typeof ifVersion === "number" ? { condition: this.fns.versionIs(ifVersion) } : undefined;
     try {
@@ -74,6 +88,7 @@ export class InventoryWrites {
   }
 
   async remove(table: TableKey, ids: string[]): Promise<void> {
+    if (table === "packingItems") return this.changePacking((all) => all.filter((r) => !ids.includes(r.id)));
     for (let i = 0; i < ids.length; i += PAGE) {
       throwBulkErrors(await this.fns.bulkRemove(this.coll(table), ids.slice(i, i + PAGE)), `removing from ${TABLES[table].label}`);
     }

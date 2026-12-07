@@ -8,6 +8,7 @@
 //     a failure halfway leaves the earlier writes in place. See apps/inventory/docs/DATA-MODEL.md.
 
 import { META_COLLECTION, TABLES, type MetaKey, type TableKey } from "./schema.ts";
+import { changePackingList, PACKING_LIST_KEY, packingRowsOf } from "./packing-list.ts";
 import type { InventoryStore, Row } from "./types.ts";
 import { fromWixItem, toWixItem } from "./wix-mapping.ts";
 
@@ -63,6 +64,7 @@ export class WixStore implements InventoryStore {
   }
 
   async list(table: TableKey): Promise<Row[]> {
+    if (table === "packingItems") return packingRowsOf(await this.getMeta(PACKING_LIST_KEY));
     const out: Row[] = [];
     let res = await this.items.query(this.coll(table)).limit(PAGE).find({ consistentRead: true });
     for (;;) {
@@ -74,11 +76,13 @@ export class WixStore implements InventoryStore {
   }
 
   async get(table: TableKey, id: string): Promise<Row | null> {
+    if (table === "packingItems") return (await this.list(table)).find((r) => r.id === id) ?? null;
     const it = await this.items.get(this.coll(table), id, { consistentRead: true });
     return it ? fromWixItem(table, it) : null;
   }
 
   async insert(table: TableKey, rows: Row[]): Promise<void> {
+    if (table === "packingItems") return this.changePacking((all) => [...all, ...rows]);
     for (let i = 0; i < rows.length; i += PAGE) {
       const chunk = rows.slice(i, i + PAGE).map((r) => toWixItem(table, r, "sdk"));
       const res = await this.items.bulkInsert(this.coll(table), chunk);
@@ -87,6 +91,11 @@ export class WixStore implements InventoryStore {
   }
 
   async replace(table: TableKey, row: Row, ifVersion?: number): Promise<boolean> {
+    if (table === "packingItems") {
+      if (!(await this.get(table, row.id))) return false;
+      await this.changePacking((all) => all.map((r) => (r.id === row.id ? row : r)));
+      return true;
+    }
     const item = toWixItem(table, row, "sdk");
     const options = typeof ifVersion === "number" ? { condition: this.items.filter().eq("version", ifVersion) } : undefined;
     try {
@@ -112,10 +121,15 @@ export class WixStore implements InventoryStore {
   }
 
   async remove(table: TableKey, ids: string[]): Promise<void> {
+    if (table === "packingItems") return this.changePacking((all) => all.filter((r) => !ids.includes(r.id)));
     for (let i = 0; i < ids.length; i += PAGE) {
       const res = await this.items.bulkRemove(this.coll(table), ids.slice(i, i + PAGE));
       throwBulkErrors(res, `removing from ${TABLES[table].label}`);
     }
+  }
+
+  private changePacking(change: (rows: Row[]) => Row[]): Promise<void> {
+    return changePackingList(() => this.getMeta(PACKING_LIST_KEY), (value) => this.setMeta(PACKING_LIST_KEY, value), change);
   }
 
   async getMeta(key: MetaKey): Promise<unknown> {

@@ -197,7 +197,7 @@ async function main() {
 
   // Read-only checks: do the collections exist, and are they empty?
   console.log("\nChecking Wix collections (read-only)…");
-  const needed = [...IMPORT_ORDER.filter((k) => keys.includes(k)).map((k) => TABLES[k].wix), META_COLLECTION];
+  const needed = [...IMPORT_ORDER.filter((k) => keys.includes(k) && k !== "packingItems").map((k) => TABLES[k].wix), META_COLLECTION];
   const missing = [];
   for (const id of needed) {
     const ok = await collectionExists(wix, id);
@@ -235,6 +235,14 @@ async function main() {
     if (!keys.includes(k) || !tables[k].length) continue;
     const def = TABLES[k];
     const rows = tables[k];
+    if (k === "packingItems") {
+      // The packing list is ONE item (meta key "packingList"), not one for each entry (packages/data/src/inventory/packing-list.ts).
+      const res = await wix.call("POST", "/bulk/items/save", { dataCollectionId: META_COLLECTION, dataItems: [{ id: "packingList", data: { key: "packingList", value: { rows } } }], returnEntity: false });
+      const failed = (res.results ?? []).filter((x) => x.itemMetadata && x.itemMetadata.success === false);
+      if (failed.length) throw new Error(`The packing list didn't save: ${failed[0].itemMetadata.error?.description ?? "unknown error"}`);
+      console.log(`  ${META_COLLECTION}: packing list (${rows.length} entries in one item)`);
+      continue;
+    }
     for (let i = 0; i < rows.length; i += BATCH) {
       const dataItems = rows.slice(i, i + BATCH).map((r) => {
         const { _id, ...data } = toWixItem(k, r, "rest");
