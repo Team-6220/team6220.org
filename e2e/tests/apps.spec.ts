@@ -348,7 +348,7 @@ test.describe("inventory ?demo= modes (mock build)", () => {
     await settle(page);
     await expect(page.getByRole("heading", { level: 1, name: "Parts Inventory" })).toBeVisible();
     await expect(page.getByText("7 parts, 2 low stock, 1 needs checking")).toBeVisible();
-    const row = page.locator("[data-tr]", { hasText: "CANcoder" });
+    const row = page.locator("[data-tr]", { hasText: "CANcoder" }).first();
     await expect(row.getByText("5", { exact: true })).toBeVisible();
     await row.getByRole("button", { name: /One more/ }).click();
     await expect(row.getByText("6", { exact: true })).toBeVisible();
