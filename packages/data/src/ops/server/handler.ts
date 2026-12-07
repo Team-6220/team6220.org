@@ -23,6 +23,7 @@ import type { CalEvent } from "../../calendar/types";
 import { Ctx, sha256Hex, VISITOR, type Actor } from "./context";
 import { ApiError, apiError, type Doc, type OpsEnv } from "./env";
 import * as events from "./events";
+import * as inventoryPhotos from "./inventory-photos";
 import * as fundraising from "./fundraising";
 import * as resources from "./resources";
 import * as benefits from "./benefits";
@@ -96,6 +97,8 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   savePart: { who: "team", agent: true, run: production.savePart },
   listParts: { who: "team", agent: true, run: production.listParts },
   uploadPartFile: { who: "team", run: production.uploadPartFile },
+  uploadInventoryPhoto: { who: "team", run: inventoryPhotos.uploadInventoryPhoto },
+  getInventoryPhoto: { who: "anyone", run: inventoryPhotos.getInventoryPhoto },
   getPartFile: { who: "team", run: production.getPartFile },
   savePrint: { who: "team", run: production.savePrint },
   addPartComment: { who: "team", agent: true, run: production.addPartComment },

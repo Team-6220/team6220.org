@@ -82,8 +82,10 @@ function ToolEdit({ data, tool }: { data: InventoryData; tool?: Row }) {
     const input = { name, quantity: Number(quantity) || 0, subteam, locationId, description };
     try {
       const saved = await (tool ? data.write(() => data.svc.update("tools", tool.id, input, Number(tool.version))) : data.write(() => data.svc.create("tools", input)));
-      if (saved) location.assign(back);
-      else setBusy(false);
+      if (saved) {
+        if (imageId !== String(tool?.imageId ?? "")) await data.write(() => data.svc.setImage("tools", (saved as Row).id, imageId));
+        location.assign(back);
+      } else setBusy(false);
     } catch (err) { setError(saveError(err)); setBusy(false); }
   }
   async function archive() {

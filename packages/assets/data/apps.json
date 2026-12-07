@@ -311,6 +311,7 @@
     "status": "live",
     "access": "team",
     "guests": true,
+    "ready": true,
     "category": "Mechanical",
     "icon": "inv",
     "sections": [

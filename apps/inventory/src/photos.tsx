@@ -2,14 +2,34 @@
 // (`imageId`). Drive makes the sizes. Uploading a new one goes through the team's Files helper (see photoUpload in ./photoUpload.ts).
 import { useEffect, useState, type ReactNode } from "react";
 import { Btn } from "@team6220/ui";
+import { photoUrl } from "./photoUpload";
 
 /** The address of a Drive photo at a given width. */
 export const driveThumb = (fileId: string, width = 400) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w${width}`;
 
+/** What to show for a photo: older ones come straight from Drive; ones uploaded here ("drive:<id>") are fetched through the site. */
+export function usePhotoSrc(imageId: string, width: number): string {
+  const kept = imageId.startsWith("drive:");
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    if (!kept) return;
+    let live = true;
+    photoUrl(imageId).then((url) => live && setSrc(url), () => live && setSrc(""));
+    return () => { live = false; };
+  }, [imageId, kept]);
+  return kept ? src : imageId ? driveThumb(imageId, width) : "";
+}
+
+/** A picture of an item at a size. */
+export function Photo({ imageId, width, ...rest }: { imageId: string; width: number } & Omit<React.ImgHTMLAttributes<HTMLImageElement>, "src">) {
+  const src = usePhotoSrc(imageId, width);
+  return src ? <img src={src} {...rest} /> : <span className="inv-thumb is-loading" aria-hidden="true" />;
+}
+
 /** A small square picture for a list row. */
 export function Thumb({ imageId, name }: { imageId: string; name: string }) {
   if (!imageId) return null;
-  return <img className="inv-thumb" src={driveThumb(imageId, 96)} alt="" aria-hidden="true" width={34} height={34} loading="lazy" title={name} />;
+  return <Photo imageId={imageId} width={96} className="inv-thumb" alt="" aria-hidden="true" height={34} loading="lazy" title={name} />;
 }
 
 /** The picture on a page. Press it to see it large (the photo preview from the design). */
@@ -30,7 +50,7 @@ export function PhotoBox({ imageId, name, caption, previous, next, more }: { ima
   return (
     <>
       <button type="button" className="inv-photo" aria-label={`Show ${name} large`} onClick={() => setOpen(true)}>
-        <img src={driveThumb(imageId, 800)} alt={name} />
+        <Photo imageId={imageId} width={800} alt={name} />
         <span className="inv-photo-hint">Tap to enlarge</span>
       </button>
       {open && (
@@ -42,7 +62,7 @@ export function PhotoBox({ imageId, name, caption, previous, next, more }: { ima
               {next && <Btn href={`${next}&photo=1`}>Next ›</Btn>}
               <Btn onClick={() => setOpen(false)}>Close</Btn>
             </div>
-            <img src={driveThumb(imageId, 1600)} alt={name} />
+            <Photo imageId={imageId} width={1600} alt={name} />
             <div className="inv-lightbox-name"><strong>{name}</strong>{caption && <span>{caption}</span>}</div>
             {more && <div className="k-row">{more}</div>}
           </div>

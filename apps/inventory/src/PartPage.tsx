@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { bom, icarus, ops, type HistoryEntry, type Task } from "@team6220/data";
 import { Btn, KeyValue, PageHeader, Screen, Section } from "@team6220/ui";
 import { AddToBom, Qty } from "./controls";
+import { logPartChange } from "./history";
 import { PartEdit } from "./PartEdit";
 import { PhotoBox } from "./photos";
 import { isLow, Message, partHref, wantedFor, type InventoryData } from "./shared";
@@ -60,7 +61,7 @@ function PartDetails({ data, partId }: { data: InventoryData; partId: string }) 
   async function archive() {
     if (!window.confirm(`Archive ${part.name}? It leaves the lists but can be restored in Settings.`)) return;
     const done = await data.write(() => data.svc.archive("parts", part.id));
-    if (done) location.assign("/apps/inventory");
+    if (done) { await logPartChange(part.id, "archive", "Archived"); location.assign("/apps/inventory"); }
   }
 
   return (

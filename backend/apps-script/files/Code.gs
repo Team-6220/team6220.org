@@ -4,7 +4,7 @@
  * The team's general file store for the website, on the programming account. It keeps uploads in Google Drive so they don't use the website's
  * storage and are never public. The website's server (/api/ops) is the only caller: it checks who the member is, then asks this script to put a
  * file away or hand one back. Everything lives under ONE Drive folder (FILES_FOLDER). Each kind of file is an "area", a folder of its own inside it
- * (production, icarus, and later media for the gallery), then a folder for each person who uploads. Adding an area is a word in AREAS below and in the
+ * (production, icarus, inventory photos, and later media for the gallery), then a folder for each person who uploads. Adding an area is a word in AREAS below and in the
  * server, not a new script. Business files stay in their own script (they send email as the business account).
  *
  * Script Properties (Project Settings > Script Properties):
@@ -16,7 +16,7 @@
  */
 
 /** The areas this script keeps files for. Anything else is refused. */
-const AREAS = ["production", "icarus"];
+const AREAS = ["production", "icarus", "inventory"];
 
 /** Opening the web address in a browser: a plain note that the script is there (it does nothing without the secret). */
 function doGet() {

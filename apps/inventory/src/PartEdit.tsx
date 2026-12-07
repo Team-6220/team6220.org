@@ -3,8 +3,17 @@ import { useState } from "react";
 import type { Row } from "@team6220/data/inventory";
 import { Btn, Field, Fields, Note, PageHeader, Screen } from "@team6220/ui";
 import { saveError } from "./forms";
+import { logPartChange } from "./history";
 import { PhotoEditor } from "./PhotoEditor";
 import { partHref, type InventoryData } from "./shared";
+
+/** "Edited name, supplier": the fields whose value is different now. */
+function changedFields(before: Row, input: Record<string, unknown>): string {
+  const labels: Record<string, string> = { name: "name", quantity: "quantity", lowStockThreshold: "warning level", categoryId: "category", supplierId: "supplier", tagIds: "tags", locationId: "location", aliases: "search aliases", description: "description" };
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
+  const names = Object.keys(labels).filter((k) => !same(before[k], input[k])).map((k) => labels[k]);
+  return names.length ? `Edited ${names.join(", ")}` : "Saved with no changes";
+}
 
 export function PartEdit({ data, part }: { data: InventoryData; part?: Row }) {
   const [name, setName] = useState(String(part?.name ?? new URLSearchParams(location.search).get("name") ?? ""));
@@ -59,7 +68,11 @@ export function PartEdit({ data, part }: { data: InventoryData; part?: Row }) {
     const input = { name, quantity: Number(quantity) || 0, lowStockThreshold: threshold === "" ? null : Number(threshold), categoryId, supplierId, tagIds, locationId, aliases, description };
     try {
       const saved = await (part ? data.write(() => data.svc.update("parts", part.id, input, Number(part.version))) : data.write(() => data.svc.create("parts", input)));
-      if (saved) location.assign(partHref((saved as Row).id));
+      if (saved) {
+        if (imageId !== String(part?.imageId ?? "")) await data.write(() => data.svc.setImage("parts", (saved as Row).id, imageId));
+        if (part) await logPartChange(part.id, "edit", changedFields(part, input));
+        location.assign(partHref((saved as Row).id));
+      }
       else setBusy(false);
     } catch (err) {
       setError(saveError(err));

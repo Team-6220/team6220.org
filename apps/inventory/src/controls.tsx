@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { bom } from "@team6220/data";
 import type { Row, TableKey } from "@team6220/data/inventory";
+import { logQuantity } from "./history";
 import { emptyChanges, type InventoryData } from "./shared";
 
 /** − 5 +: changes the quantity by one. It shows at once and is saved in the background. Guests see just the number. */
@@ -11,6 +12,7 @@ export function Qty({ data, table, row, step = 1, unit }: { data: InventoryData;
   const change = (delta: number) => {
     const next = Math.max(0, Math.round((q + delta) * 1000) / 1000);
     if (next === q) return;
+    if (table === "parts") logQuantity(row.id, q, next);
     void data.write(() => data.svc.adjustQuantity(table, row.id, next - q), emptyChanges(table, { ...row, [field]: next, updatedAt: new Date().toISOString() }));
   };
   if (data.readOnly) return <span className="inv-qty"><b>{q}{unit ? ` ${unit}` : ""}</b></span>;
