@@ -2,8 +2,10 @@
 // audits skip it. The list is /apps/inventory/fasteners; the edit form is /apps/inventory/fasteners?id=<fastener>&edit=1 (or ?new=1).
 import { useMemo, useState } from "react";
 import type { Row } from "@team6220/data/inventory";
-import { Btn, DataTable, Field, Fields, FilterMenu, Note, PageHeader, Screen, SearchBox, type Column } from "@team6220/ui";
+import { Btn, DataTable, FilterMenu, PageHeader, Screen, SearchBox, type Column } from "@team6220/ui";
 import { AddToBom } from "./controls";
+import { Card, FieldL, FormGrid, FormHeader } from "./FormShell";
+import { Pencil } from "./icons";
 import { ListField, listEntries, saveError } from "./forms";
 import { buildIndex } from "./search";
 import { Message, plural, type InventoryData } from "./shared";
@@ -68,7 +70,7 @@ function FastenerList({ data }: { data: InventoryData }) {
         statusKey="type"
         empty={rows0.length === 0 ? "No fasteners yet. Add the first one." : "No fastener matches."}
         actionsWidth={data.readOnly ? undefined : "auto"}
-        actions={data.readOnly ? undefined : (r) => <><AddToBom data={data} items={[{ name: fastenerName(data, r), quantity: 1 }]} note="Fasteners" /><Btn small icon="edit" href={fastenerHref(r.id, true)} /></>}
+        actions={data.readOnly ? undefined : (r) => <><AddToBom data={data} items={[{ name: fastenerName(data, r), quantity: 1 }]} note="Fasteners" /><a className="inv-iconbtn" href={fastenerHref(r.id, true)} title="Edit" aria-label="Edit"><Pencil /></a></>}
       />
     </Screen>
   );
@@ -103,24 +105,26 @@ function FastenerEdit({ data, fastener }: { data: InventoryData; fastener?: Row 
 
   return (
     <Screen>
-      <PageHeader
-        title={fastener ? "Edit fastener" : "Add fastener"}
-        sub={fastener ? fastenerName(data, fastener) : undefined}
-        back={{ label: "Fasteners", href: back }}
-        actions={<>{fastener && <Btn onClick={() => void archive()}>Archive</Btn>}<Btn href={back}>Cancel</Btn><Btn kind="primary" disabled={busy || !typeId || !threadSizeId} onClick={() => void save()}>Save fastener</Btn></>}
+      <FormHeader crumb="Fasteners" href={back} title={fastener ? "Edit fastener" : "Add fastener"} sub={fastener ? fastenerName(data, fastener) : undefined} cancelHref={back} save={{ label: "Save fastener", disabled: busy || !typeId || !threadSizeId, onClick: () => void save() }} />
+      <FormGrid
+        error={error}
+        main={
+          <>
+            <Card>
+              <ListField data={data} label="Type" listKey="fastenerType" value={typeId} onChange={setTypeId} required />
+              <ListField data={data} label="Diameter" listKey="threadSize" value={threadSizeId} onChange={setThreadSizeId} required hint="The thread size, like #10 or 1/4 in." />
+              <FieldL label="Length" hint="Leave blank for a nut or washer."><input aria-label="Length" value={length} onChange={(e) => setLength(e.target.value)} placeholder="1 1/2" maxLength={30} /></FieldL>
+              <ListField data={data} label="Length unit" listKey="unit" value={lengthUnitId} onChange={setLengthUnitId} />
+              <ListField data={data} label="Pitch" listKey="threadPitch" value={pitchId} onChange={setPitchId} />
+              <ListField data={data} label="Material" listKey="fastenerMaterial" value={materialId} onChange={setMaterialId} />
+            </Card>
+            <Card cols={1}>
+              <FieldL label="Description"><textarea aria-label="Description" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} /></FieldL>
+            </Card>
+            {fastener && <div><button type="button" className="inv-btn is-small is-danger" onClick={() => void archive()}>Archive this fastener</button></div>}
+          </>
+        }
       />
-      {error && <Note tone="bad">{error}</Note>}
-      <div className="inv-form">
-        <Fields>
-          <ListField data={data} label="Type" listKey="fastenerType" value={typeId} onChange={setTypeId} required />
-          <ListField data={data} label="Diameter" listKey="threadSize" value={threadSizeId} onChange={setThreadSizeId} required hint="The thread size, like #10 or 1/4 in." />
-          <Field label="Length" hint="Leave blank for a nut or washer."><input aria-label="Length" value={length} onChange={(e) => setLength(e.target.value)} placeholder="1 1/2" maxLength={30} /></Field>
-          <ListField data={data} label="Length unit" listKey="unit" value={lengthUnitId} onChange={setLengthUnitId} />
-          <ListField data={data} label="Pitch" listKey="threadPitch" value={pitchId} onChange={setPitchId} />
-          <ListField data={data} label="Material" listKey="fastenerMaterial" value={materialId} onChange={setMaterialId} />
-          <Field label="Description" wide><textarea aria-label="Description" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} /></Field>
-        </Fields>
-      </div>
     </Screen>
   );
 }

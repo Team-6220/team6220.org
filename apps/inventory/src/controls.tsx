@@ -56,7 +56,7 @@ function burst(button: HTMLElement) {
  * "Add to BOM": asks for these on the BOM, where each waits as a placeholder until someone picks the vendor and approves it.
  * With a `label` it is a wide button ("Add all 2 parts to BOM"); without, the small bomb.
  */
-export function AddToBom({ data, items, label, note }: { data: InventoryData; items: { name: string; quantity: number }[]; label?: string; note?: string }) {
+export function AddToBom({ data, items, label, note, count }: { data: InventoryData; items: { name: string; quantity: number }[]; label?: string; note?: string; count?: number }) {
   const [busy, setBusy] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   async function add() {
@@ -77,9 +77,9 @@ export function AddToBom({ data, items, label, note }: { data: InventoryData; it
     }
   }
   return (
-    <button ref={button} type="button" className={`inv-bom${label ? " is-wide" : ""}`} title={label ?? "Add to BOM"} aria-label={label ?? "Add to BOM"} disabled={busy} onClick={() => void add()}>
+    <button ref={button} type="button" className={`inv-bom${count ? " is-all" : ""}`} title={label ?? "Add to BOM"} aria-label={label ?? "Add to BOM"} disabled={busy} onClick={() => void add()}>
       {BOMB}
-      {label && <span>{label}</span>}
+      {count ? <span>×{count}</span> : null}
     </button>
   );
 }

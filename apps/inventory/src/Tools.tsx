@@ -2,16 +2,18 @@
 // The list is /apps/inventory/tools; a tool's edit form is /apps/inventory/tools?id=<tool>&edit=1 (or ?new=1).
 import { useMemo, useState } from "react";
 import type { Row } from "@team6220/data/inventory";
-import { Btn, DataTable, Field, Fields, FilterMenu, Note, PageHeader, Screen, SearchBox, type Column } from "@team6220/ui";
+import { Btn, DataTable, FilterMenu, PageHeader, Screen, SearchBox, type Column } from "@team6220/ui";
 import { Qty } from "./controls";
 import { LocationField, saveError } from "./forms";
 import { PhotoEditor } from "./PhotoEditor";
-import { Thumb } from "./photos";
+import { Frame, NoPhoto, Pencil } from "./icons";
+import { Photo } from "./photos";
 import { buildIndex } from "./search";
 import { Message, plural, type InventoryData } from "./shared";
 
 export const toolHref = (id: string, edit = false) => `/apps/inventory/tools?id=${encodeURIComponent(id)}${edit ? "&edit=1" : ""}`;
 
+import { Card, FieldL, FormGrid, FormHeader } from "./FormShell";
 export function Tools({ data }: { data: InventoryData }) {
   const query = new URLSearchParams(location.search);
   if (query.get("new") === "1" && !data.readOnly) return <ToolEdit data={data} />;
@@ -35,7 +37,15 @@ function ToolList({ data }: { data: InventoryData }) {
   });
 
   const columns: Column<Row>[] = [
-    { key: "name", label: "Tool", width: "minmax(0, 2fr)", menu: ["text"], render: (t) => <span className="inv-part"><a href={toolHref(t.id)} onClick={(e) => { if (data.readOnly) e.preventDefault(); else { e.preventDefault(); location.assign(toolHref(t.id, true)); } }} aria-label={`Open ${t.name}`}><Thumb imageId={String(t.imageId || "")} name={String(t.name)} />{String(t.name)}</a>{t.needsCheck && <span className="inv-part-flags"><span className="inv-flag is-check">Needs check</span></span>}</span> },
+    { key: "name", label: "Tool", width: "minmax(0, 2fr)", menu: ["text"], value: (t) => String(t.name), render: (t) => (
+      <span className="inv-partcell">
+        <a href={toolHref(t.id)} className="inv-partpic" aria-label={`Open ${t.name}`} onClick={(e) => { e.preventDefault(); if (!data.readOnly) location.assign(toolHref(t.id, true)); }}><Frame>{t.imageId ? <Photo imageId={String(t.imageId)} width={96} alt="" className="inv-framepic" /> : <NoPhoto />}</Frame></a>
+        <span className="inv-part">
+          <a href={toolHref(t.id)} onClick={(e) => { e.preventDefault(); if (!data.readOnly) location.assign(toolHref(t.id, true)); }}>{String(t.name)}</a>
+          {t.needsCheck ? <span className="inv-part-flags"><span className="inv-flag is-check">Needs check</span></span> : null}
+        </span>
+      </span>
+    ) },
     { key: "subteam", label: "Subteam", width: "minmax(0, 1fr)", menu: ["text", "group"], value: (t) => String(t.subteam || ""), render: (t) => String(t.subteam || "") },
     { key: "location", label: "Location", width: "minmax(0, 1.3fr)", menu: ["text", "group"], value: (t) => data.where(t.locationId), render: (t) => data.where(t.locationId) },
     { key: "quantity", label: "Quantity", width: "130px", menu: ["num"], value: (t) => Number(t.quantity), render: (t) => <Qty data={data} table="tools" row={t} /> },
@@ -59,7 +69,7 @@ function ToolList({ data }: { data: InventoryData }) {
         statusKey="quantity"
         empty={tools.length === 0 ? "No tools yet. Add the first one." : "No tool matches."}
         actionsWidth={data.readOnly ? undefined : "auto"}
-        actions={data.readOnly ? undefined : (t) => <Btn small icon="edit" href={toolHref(t.id, true)} />}
+        actions={data.readOnly ? undefined : (t) => <a className="inv-iconbtn" href={toolHref(t.id, true)} title="Edit" aria-label="Edit"><Pencil /></a>}
       />
     </Screen>
   );
@@ -95,28 +105,30 @@ function ToolEdit({ data, tool }: { data: InventoryData; tool?: Row }) {
 
   return (
     <Screen>
-      <PageHeader
-        title={tool ? "Edit tool" : "Add tool"}
-        sub={tool ? String(tool.name) : undefined}
-        back={{ label: "Tools", href: back }}
-        actions={<>{tool && <Btn onClick={() => void archive()}>Archive</Btn>}<Btn href={back}>Cancel</Btn><Btn kind="primary" disabled={busy || !name.trim()} onClick={() => void save()}>Save tool</Btn></>}
+      <FormHeader crumb="Tools" href={back} title={tool ? "Edit tool" : "Add tool"} sub={tool ? String(tool.name) : undefined} cancelHref={back} save={{ label: "Save tool", disabled: busy || !name.trim(), onClick: () => void save() }} />
+      <FormGrid
+        error={error}
+        main={
+          <>
+            <Card>
+              <FieldL label="Name"><input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={150} /></FieldL>
+              <FieldL label="Quantity"><input aria-label="Quantity" type="number" min={0} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} /></FieldL>
+              <FieldL label="Subteam">
+                <select aria-label="Subteam" value={subteam} onChange={(e) => setSubteam(e.target.value)}>
+                  <option value="">None</option>
+                  {data.subteams.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </FieldL>
+              <LocationField data={data} value={locationId} onChange={setLocationId} />
+            </Card>
+            <Card cols={1}>
+              <FieldL label="Description"><textarea aria-label="Description" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} /></FieldL>
+            </Card>
+            {tool && <div><button type="button" className="inv-btn is-small is-danger" onClick={() => void archive()}>Archive this tool</button></div>}
+          </>
+        }
+        side={<PhotoEditor data={data} table="tools" id={tool?.id} imageId={imageId} onChange={setImageId} />}
       />
-      {error && <Note tone="bad">{error}</Note>}
-      <div className="inv-form">
-        <Fields>
-          <Field label="Name" wide><input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={150} /></Field>
-          <Field label="Quantity"><input aria-label="Quantity" type="number" min={0} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
-          <Field label="Subteam">
-            <select aria-label="Subteam" value={subteam} onChange={(e) => setSubteam(e.target.value)}>
-              <option value="">None</option>
-              {data.subteams.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </Field>
-          <LocationField data={data} value={locationId} onChange={setLocationId} />
-          <Field label="Description" wide><textarea aria-label="Description" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} /></Field>
-          <Field label="Photo" wide><PhotoEditor data={data} table="tools" id={tool?.id} imageId={imageId} onChange={setImageId} /></Field>
-        </Fields>
-      </div>
     </Screen>
   );
 }

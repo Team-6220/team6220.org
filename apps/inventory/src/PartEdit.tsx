@@ -1,7 +1,8 @@
 // Design > Edit part (and "Add part"): name, quantity, warning level, category, supplier, tags, location, search aliases, description, photo.
 import { useState } from "react";
 import type { Row } from "@team6220/data/inventory";
-import { Btn, Field, Fields, Note, PageHeader, Screen } from "@team6220/ui";
+import { Screen } from "@team6220/ui";
+import { Card, FieldL, FormGrid, FormHeader, Link } from "./FormShell";
 import { saveError } from "./forms";
 import { logPartChange } from "./history";
 import { PhotoEditor } from "./PhotoEditor";
@@ -82,37 +83,34 @@ export function PartEdit({ data, part }: { data: InventoryData; part?: Row }) {
 
   return (
     <Screen>
-      <PageHeader
-        title={part ? "Edit part" : "Add part"}
-        sub={part ? String(part.name) : undefined}
-        back={{ label: "Parts", href: part ? partHref(part.id) : "/apps/inventory" }}
-        actions={<><Btn href={part ? partHref(part.id) : "/apps/inventory"}>Cancel</Btn><Btn kind="primary" disabled={busy || !name.trim()} onClick={() => void save()}>Save part</Btn></>}
-      />
-      {error && <Note tone="bad">{error}</Note>}
-      <div className="inv-form">
-        <Fields>
-          <Field label="Name" wide><input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={150} /></Field>
-          <Field label="Quantity"><input aria-label="Quantity" type="number" min={0} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
-          <Field label="Low-stock warning at" hint="Flag when quantity is at or below this."><input aria-label="Low-stock warning at" type="number" min={0} step={1} value={threshold} onChange={(e) => setThreshold(e.target.value)} /></Field>
-          <Field label="Category">
-            <select aria-label="Category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-              <option value="">None</option>
-              {categories.map((c) => <option key={c.id} value={c.id}>{String(c.name)}</option>)}
-            </select>
-          </Field>
-          <Field label="Supplier">
-            <select aria-label="Supplier" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
-              <option value="">None</option>
-              {suppliers.map((s) => <option key={s.id} value={s.id}>{String(s.name)}</option>)}
-            </select>
-          </Field>
-          <Field label="Tags" wide>
-            <div className="inv-tagbox">
-              <div className="inv-chosen">
-                {tagIds.map((t) => (
-                  <span key={t} className="inv-tag">{data.name("tags", t)}<button type="button" aria-label={`Remove ${data.name("tags", t)}`} onClick={() => setTagIds(tagIds.filter((x) => x !== t))}>×</button></span>
-                ))}
-                <input aria-label="Add a tag" placeholder="Add a tag" value={tagText} onChange={(e) => setTagText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (matching[0]) { setTagIds([...tagIds, matching[0].id]); setTagText(""); } else void createTag(); } }} />
+      <FormHeader crumb="Parts" href="/apps/inventory" title={part ? "Edit part" : "Add part"} sub={part ? String(part.name) : undefined} cancelHref={part ? partHref(part.id) : "/apps/inventory"} save={{ label: "Save part", disabled: busy || !name.trim(), onClick: () => void save() }} />
+      <FormGrid
+        error={error}
+        main={
+          <>
+            <Card>
+              <FieldL label="Name"><input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={150} /></FieldL>
+              <FieldL label="Quantity"><input aria-label="Quantity" type="number" min={0} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} /></FieldL>
+              <FieldL label="Low-stock warning at" hint="Flag when quantity is at or below this."><input aria-label="Low-stock warning at" type="number" min={0} step={1} value={threshold} onChange={(e) => setThreshold(e.target.value)} /></FieldL>
+              <FieldL label="Category">
+                <select aria-label="Category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                  <option value="">None</option>
+                  {categories.map((c) => <option key={c.id} value={c.id}>{String(c.name)}</option>)}
+                </select>
+              </FieldL>
+              <FieldL label="Supplier">
+                <select aria-label="Supplier" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+                  <option value="">None</option>
+                  {suppliers.map((s) => <option key={s.id} value={s.id}>{String(s.name)}</option>)}
+                </select>
+              </FieldL>
+            </Card>
+
+            <div className="inv-field">
+              Tags
+              <div className="inv-taginput">
+                {tagIds.map((t) => <span key={t} className="inv-chip">{data.name("tags", t)}<button type="button" title="Remove" aria-label={`Remove ${data.name("tags", t)}`} onClick={() => setTagIds(tagIds.filter((x) => x !== t))}>×</button></span>)}
+                <input aria-label="Add a tag" placeholder="Type to search or create a tag…" value={tagText} onChange={(e) => setTagText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (matching[0]) { setTagIds([...tagIds, matching[0].id]); setTagText(""); } else void createTag(); } }} />
               </div>
               {typed && (
                 <div className="inv-suggest" role="listbox" aria-label="Tags">
@@ -120,37 +118,42 @@ export function PartEdit({ data, part }: { data: InventoryData; part?: Row }) {
                   {!exact && <button type="button" role="option" aria-selected="false" onClick={() => void createTag()}>+ Create “{typed}”</button>}
                 </div>
               )}
-              <span className="k-hint">Type to search, or create a new tag.</span>
+              <span className="inv-fieldhint">Type to search, or create a new tag{typed && !exact ? <>: <Link onClick={() => void createTag()}>+ Create “{typed}”</Link></> : "."}</span>
             </div>
-          </Field>
-          <Field label="Storage location">
-            <select aria-label="Storage location" value={locationId} onChange={(e) => setLocationId(e.target.value)}>
-              <option value="">None</option>
-              {places.map((l) => <option key={l.id} value={l.id}>{data.where(l.id)}</option>)}
-            </select>
-            {newLocation ? (
-              <div className="inv-inline">
-                <input aria-label="New location name" placeholder="New location" value={newLocation.name} onChange={(e) => setNewLocation({ ...newLocation, name: e.target.value })} />
-                <select aria-label="Area" value={newLocation.parentId} onChange={(e) => setNewLocation({ ...newLocation, parentId: e.target.value })}>
-                  <option value="">A new area</option>
-                  {areas.map((a) => <option key={a.id} value={a.id}>In {String(a.name)}</option>)}
+
+            <div className="inv-formcol" style={{ gap: 6 }}>
+              <FieldL label="Storage location">
+                <select aria-label="Storage location" value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+                  <option value="">None</option>
+                  {places.map((l) => <option key={l.id} value={l.id}>{data.where(l.id)}</option>)}
                 </select>
-                <Btn small kind="primary" onClick={() => void createLocation()}>Add</Btn>
-                <Btn small onClick={() => setNewLocation(null)}>Cancel</Btn>
-              </div>
-            ) : <button type="button" className="k-link" onClick={() => setNewLocation({ name: "", parentId: "" })}>+ New location</button>}
-          </Field>
-          <Field label="New supplier" hint="Only if the supplier isn't in the list above.">
-            <div className="inv-inline">
-              <input aria-label="New supplier" value={newSupplier} onChange={(e) => setNewSupplier(e.target.value)} />
-              <Btn small disabled={!newSupplier.trim()} onClick={() => void createSupplier()}>+ New supplier</Btn>
+              </FieldL>
+              {newLocation ? (
+                <div className="inv-inline">
+                  <input aria-label="New location name" placeholder="New location" value={newLocation.name} onChange={(e) => setNewLocation({ ...newLocation, name: e.target.value })} />
+                  <select aria-label="Area" value={newLocation.parentId} onChange={(e) => setNewLocation({ ...newLocation, parentId: e.target.value })}>
+                    <option value="">A new area</option>
+                    {areas.map((a) => <option key={a.id} value={a.id}>In {String(a.name)}</option>)}
+                  </select>
+                  <button type="button" className="inv-btn is-small is-primary" onClick={() => void createLocation()}>Add</button>
+                  <button type="button" className="inv-btn is-small" onClick={() => setNewLocation(null)}>Cancel</button>
+                </div>
+              ) : <Link onClick={() => setNewLocation({ name: "", parentId: "" })}>+ New location</Link>}
             </div>
-          </Field>
-          <Field label="Search aliases" hint="Other names people might search for, separated by commas." wide><input aria-label="Search aliases" value={aliases} onChange={(e) => setAliases(e.target.value)} maxLength={500} /></Field>
-          <Field label="Description" wide><textarea aria-label="Description" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} /></Field>
-          <Field label="Photo" wide><PhotoEditor data={data} table="parts" id={part?.id} imageId={imageId} onChange={setImageId} /></Field>
-        </Fields>
-      </div>
+
+            <div className="inv-formcol" style={{ gap: 6 }}>
+              <FieldL label="New supplier" hint="Only if the supplier isn't in the list above"><input aria-label="New supplier" value={newSupplier} onChange={(e) => setNewSupplier(e.target.value)} /></FieldL>
+              <Link onClick={() => void createSupplier()}>+ New supplier</Link>
+            </div>
+
+            <Card cols={1}>
+              <FieldL label="Search aliases" hint="Other names people might search for, separated by commas."><input aria-label="Search aliases" value={aliases} onChange={(e) => setAliases(e.target.value)} maxLength={500} /></FieldL>
+              <FieldL label="Description"><textarea aria-label="Description" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} /></FieldL>
+            </Card>
+          </>
+        }
+        side={<PhotoEditor data={data} table="parts" id={part?.id} imageId={imageId} onChange={setImageId} />}
+      />
     </Screen>
   );
 }

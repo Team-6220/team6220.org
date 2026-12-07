@@ -2,7 +2,9 @@
 // The list is /apps/inventory/wire; the edit form is /apps/inventory/wire?id=<spool>&edit=1 (or ?new=1).
 import { useMemo, useState } from "react";
 import type { Row } from "@team6220/data/inventory";
-import { Btn, DataTable, Field, Fields, FilterMenu, Note, PageHeader, Screen, SearchBox, type Column } from "@team6220/ui";
+import { Btn, DataTable, FilterMenu, Screen, SearchBox, type Column, PageHeader } from "@team6220/ui";
+import { Card, FieldL, FormGrid, FormHeader } from "./FormShell";
+import { Frame, Pencil, Spool } from "./icons";
 import { AddToBom } from "./controls";
 import { LocationField, ListField, listEntries, saveError } from "./forms";
 import { buildIndex } from "./search";
@@ -38,7 +40,12 @@ function WireList({ data }: { data: InventoryData }) {
   const gaugeNumber = (w: Row) => parseFloat(data.name("lists", w.gaugeId)) || 0;
 
   const columns: Column<Row>[] = [
-    { key: "name", label: "Wire", width: "minmax(0, 1.6fr)", menu: ["text"], value: (w) => wireName(data, w), render: (w) => <a className="inv-link" href={data.readOnly ? wireHref(w.id) : wireHref(w.id, true)} onClick={(e) => { if (data.readOnly) e.preventDefault(); }}>{wireName(data, w)}</a> },
+    { key: "name", label: "Wire", width: "minmax(0, 1.6fr)", menu: ["text"], value: (w) => wireName(data, w), render: (w) => (
+      <span className="inv-partcell">
+        <a href={data.readOnly ? wireHref(w.id) : wireHref(w.id, true)} className="inv-partpic" aria-label={`Open ${wireName(data, w)}`} onClick={(e) => { if (data.readOnly) e.preventDefault(); }}><Frame><Spool color={String(w.typeColor || "")} /></Frame></a>
+        <span>{wireName(data, w)}</span>
+      </span>
+    ) },
     { key: "gauge", label: "Gauge", width: "minmax(0, 0.9fr)", menu: ["num", "group"], value: gaugeNumber, render: (w) => data.name("lists", w.gaugeId) },
     { key: "color", label: "Color", width: "minmax(0, 1.1fr)", menu: ["text", "group"], value: (w) => String(w.typeColor || ""), render: (w) => String(w.typeColor || "") },
     { key: "insulation", label: "Insulation", width: "minmax(0, 1fr)", menu: ["text", "group"], value: (w) => String(w.insulation || ""), render: (w) => String(w.insulation || "") },
@@ -66,7 +73,7 @@ function WireList({ data }: { data: InventoryData }) {
         statusKey="length"
         empty={spools.length === 0 ? "No wire yet. Add the first spool." : "No wire matches."}
         actionsWidth={data.readOnly ? undefined : "auto"}
-        actions={data.readOnly ? undefined : (w) => <><AddToBom data={data} items={[{ name: wireName(data, w), quantity: 1 }]} note="Wire" /><Btn small icon="edit" href={wireHref(w.id, true)} /></>}
+        actions={data.readOnly ? undefined : (w) => <><AddToBom data={data} items={[{ name: wireName(data, w), quantity: 1 }]} note="Wire" /><a className="inv-iconbtn" href={wireHref(w.id, true)} title="Edit" aria-label="Edit"><Pencil /></a></>}
       />
     </Screen>
   );
@@ -103,27 +110,29 @@ function WireEdit({ data, spool }: { data: InventoryData; spool?: Row }) {
 
   return (
     <Screen>
-      <PageHeader
-        title={spool ? "Edit wire" : "Add wire"}
-        sub={spool ? wireName(data, spool) : undefined}
-        back={{ label: "Wire", href: back }}
-        actions={<>{spool && <Btn onClick={() => void archive()}>Archive</Btn>}<Btn href={back}>Cancel</Btn><Btn kind="primary" disabled={busy || !gaugeId} onClick={() => void save()}>Save wire</Btn></>}
+      <FormHeader crumb="Wire" href={back} title={spool ? "Edit wire" : "Add wire"} sub={spool ? wireName(data, spool) : undefined} cancelHref={back} save={{ label: "Save wire", disabled: busy || !gaugeId, onClick: () => void save() }} />
+      <datalist id="inv-colors">{known("typeColor").map((c) => <option key={c} value={c} />)}</datalist>
+      <datalist id="inv-insulations">{known("insulation").map((c) => <option key={c} value={c} />)}</datalist>
+      <FormGrid
+        error={error}
+        main={
+          <>
+            <Card>
+              <FieldL label="Name" hint="Optional. Without one it shows as its gauge and colour."><input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} /></FieldL>
+              <ListField data={data} label="Gauge" listKey="wireGauge" value={gaugeId} onChange={setGaugeId} required />
+              <FieldL label="Approximate length"><input aria-label="Approximate length" type="number" min={0} step="any" value={length} onChange={(e) => setLength(e.target.value)} /></FieldL>
+              <ListField data={data} label="Length unit" listKey="unit" value={unitId} onChange={setUnitId} />
+              <FieldL label="Color"><input aria-label="Color" list="inv-colors" value={color} onChange={(e) => setColor(e.target.value)} maxLength={80} /></FieldL>
+              <FieldL label="Insulation"><input aria-label="Insulation" list="inv-insulations" value={insulation} onChange={(e) => setInsulation(e.target.value)} maxLength={40} placeholder="Silicone, PVC…" /></FieldL>
+              <LocationField data={data} value={locationId} onChange={setLocationId} />
+            </Card>
+            <Card cols={1}>
+              <FieldL label="Description"><textarea aria-label="Description" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} /></FieldL>
+            </Card>
+            {spool && <div><button type="button" className="inv-btn is-small is-danger" onClick={() => void archive()}>Archive this wire</button></div>}
+          </>
+        }
       />
-      {error && <Note tone="bad">{error}</Note>}
-      <div className="inv-form">
-        <datalist id="inv-colors">{known("typeColor").map((c) => <option key={c} value={c} />)}</datalist>
-        <datalist id="inv-insulations">{known("insulation").map((c) => <option key={c} value={c} />)}</datalist>
-        <Fields>
-          <Field label="Name" hint="Optional. Without one it shows as its gauge and colour." wide><input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} /></Field>
-          <ListField data={data} label="Gauge" listKey="wireGauge" value={gaugeId} onChange={setGaugeId} required />
-          <Field label="Approximate length"><input aria-label="Approximate length" type="number" min={0} step="any" value={length} onChange={(e) => setLength(e.target.value)} /></Field>
-          <ListField data={data} label="Length unit" listKey="unit" value={unitId} onChange={setUnitId} />
-          <Field label="Color"><input aria-label="Color" list="inv-colors" value={color} onChange={(e) => setColor(e.target.value)} maxLength={80} /></Field>
-          <Field label="Insulation"><input aria-label="Insulation" list="inv-insulations" value={insulation} onChange={(e) => setInsulation(e.target.value)} maxLength={40} placeholder="Silicone, PVC…" /></Field>
-          <LocationField data={data} value={locationId} onChange={setLocationId} />
-          <Field label="Description" wide><textarea aria-label="Description" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} /></Field>
-        </Fields>
-      </div>
     </Screen>
   );
 }

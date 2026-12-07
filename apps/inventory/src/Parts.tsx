@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import type { Row } from "@team6220/data/inventory";
 import { Btn, DataTable, FilterMenu, PageHeader, Screen, SearchBox, type Column } from "@team6220/ui";
 import { AddToBom, Qty } from "./controls";
+import { Frame, NoPhoto, Pencil } from "./icons";
+import { Photo } from "./photos";
 import { activeCount, Collections, emptyFilter, fromSnapshot, TagFilter, type PartsFilter } from "./PartsFilters";
 import { buildIndex } from "./search";
 import { isLow, Message, partHref, plural, wantedFor, type InventoryData } from "./shared";
@@ -75,12 +77,15 @@ export function Parts({ data }: { data: InventoryData }) {
         { id: "stale", label: "Least recently updated", by: (p) => String(p.updatedAt), dir: "asc" },
       ],
       render: (p) => (
-        <span className="inv-part">
-          <a href={partHref(p.id)} aria-label={`Open ${p.name}`}>{String(p.name)}</a>
-          <span className="inv-part-flags">
-            {isLow(p) && <span className="inv-flag is-low">Low</span>}
-            {p.needsCheck && <span className="inv-flag is-check">Needs check</span>}
-            {(p.tagIds as string[]).map((t) => <span key={t} className="inv-tag">{data.name("tags", t)}</span>)}
+        <span className="inv-partcell">
+          <a href={partHref(p.id)} aria-label={`Open ${p.name}`} className="inv-partpic"><Frame>{p.imageId ? <Photo imageId={String(p.imageId)} width={96} alt="" className="inv-framepic" /> : <NoPhoto />}</Frame></a>
+          <span className="inv-part">
+            <a href={partHref(p.id)}>{String(p.name)}</a>
+            <span className="inv-part-flags">
+              {isLow(p) && <span className="inv-flag is-low">Low</span>}
+              {p.needsCheck && <span className="inv-flag is-check">Needs check</span>}
+              {(p.tagIds as string[]).map((t) => <span key={t} className="inv-tag">{data.name("tags", t)}</span>)}
+            </span>
           </span>
         </span>
       ),
@@ -143,17 +148,18 @@ export function Parts({ data }: { data: InventoryData }) {
       {low.length > 0 && !f.lowStock && (
         <section className="inv-low" aria-label="Low stock">
           <header>
-            <span className="inv-flag is-low">LOW STOCK · {low.length}</span>
-            <span className="k-muted">at or below their warning level</span>
-            {!data.readOnly && <AddToBom data={data} items={low.map((p) => ({ name: String(p.name), quantity: wantedFor(p) }))} label={`Add all ${low.length} parts to BOM`} note="low stock" />}
+            <span className="inv-low-title">LOW STOCK · {low.length}</span>
+            {!data.readOnly && <AddToBom data={data} items={low.map((p) => ({ name: String(p.name), quantity: wantedFor(p) }))} label={`Add all ${low.length} parts to BOM`} count={low.length} note="low stock" />}
           </header>
           <div className="inv-low-list">
             {low.slice(0, 6).map((p) => (
               <div key={p.id} className="inv-low-item">
-                <a href={partHref(p.id)}><strong>{String(p.name)}</strong></a>
-                <span className="k-muted">{data.where(p.locationId) || "No location"}</span>
-                <span className="inv-low-qty">{Number(p.quantity)} / {Number(p.lowStockThreshold)}</span>
-                {!data.readOnly && <AddToBom data={data} items={[{ name: String(p.name), quantity: wantedFor(p) }]} note="low stock" />}
+                <a href={partHref(p.id)}><Frame>{p.imageId ? <Photo imageId={String(p.imageId)} width={96} alt="" className="inv-framepic" /> : <NoPhoto />}</Frame></a>
+                <span className="inv-low-name"><a href={partHref(p.id)}><strong>{String(p.name)}</strong></a><span>{data.where(p.locationId) || "No location"}</span></span>
+                <span className="inv-low-side">
+                  <span className="inv-low-qty">{Number(p.quantity)} / {Number(p.lowStockThreshold)}</span>
+                  {!data.readOnly && <AddToBom data={data} items={[{ name: String(p.name), quantity: wantedFor(p) }]} note="low stock" />}
+                </span>
               </div>
             ))}
           </div>
@@ -172,7 +178,7 @@ export function Parts({ data }: { data: InventoryData }) {
         actions={data.readOnly ? undefined : (p) => (
           <>
             <AddToBom data={data} items={[{ name: String(p.name), quantity: Math.max(1, wantedFor(p)) }]} note={isLow(p) ? "low stock" : "Parts"} />
-            <Btn small icon="edit" href={partHref(p.id, true)} />
+            <a className="inv-iconbtn" href={partHref(p.id, true)} title="Edit" aria-label="Edit"><Pencil /></a>
           </>
         )}
       />

@@ -2,7 +2,7 @@
 // buttons along the top of a form.
 import { useState } from "react";
 import type { ListKey } from "@team6220/data/inventory";
-import { Btn, Field } from "@team6220/ui";
+import { FieldL, Link } from "./FormShell";
 import type { InventoryData } from "./shared";
 
 /** What a failed save says: the service names each field that was wrong. */
@@ -24,11 +24,13 @@ export function LocationField({ data, value, onChange }: { data: InventoryData; 
     setFresh(null);
   }
   return (
-    <Field label="Storage location">
-      <select aria-label="Storage location" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">None</option>
-        {places.map((l) => <option key={l.id} value={l.id}>{data.where(l.id)}</option>)}
-      </select>
+    <div className="inv-formcol" style={{ gap: 6 }}>
+      <FieldL label="Storage location">
+        <select aria-label="Storage location" value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">None</option>
+          {places.map((l) => <option key={l.id} value={l.id}>{data.where(l.id)}</option>)}
+        </select>
+      </FieldL>
       {fresh ? (
         <div className="inv-inline">
           <input aria-label="New location name" placeholder="New location" value={fresh.name} onChange={(e) => setFresh({ ...fresh, name: e.target.value })} />
@@ -36,11 +38,11 @@ export function LocationField({ data, value, onChange }: { data: InventoryData; 
             <option value="">A new area</option>
             {areas.map((a) => <option key={a.id} value={a.id}>In {String(a.name)}</option>)}
           </select>
-          <Btn small kind="primary" onClick={() => void add()}>Add</Btn>
-          <Btn small onClick={() => setFresh(null)}>Cancel</Btn>
+          <button type="button" className="inv-btn is-small is-primary" onClick={() => void add()}>Add</button>
+          <button type="button" className="inv-btn is-small" onClick={() => setFresh(null)}>Cancel</button>
         </div>
-      ) : <button type="button" className="k-link" onClick={() => setFresh({ name: "", parentId: "" })}>+ New location</button>}
-    </Field>
+      ) : <Link onClick={() => setFresh({ name: "", parentId: "" })}>+ New location</Link>}
+    </div>
   );
 }
 
@@ -57,18 +59,20 @@ export function ListField({ data, label, listKey, value, onChange, hint, require
     setText(null);
   }
   return (
-    <Field label={label} hint={hint}>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} required={required}>
-        <option value="">{required ? "Choose…" : "None"}</option>
-        {listEntries(data, listKey).map((l) => <option key={l.id} value={l.id}>{String(l.value)}</option>)}
-      </select>
+    <div className="inv-formcol" style={{ gap: 6 }}>
+      <FieldL label={label} hint={hint}>
+        <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} required={required}>
+          <option value="">{required ? "Choose…" : "None"}</option>
+          {listEntries(data, listKey).map((l) => <option key={l.id} value={l.id}>{String(l.value)}</option>)}
+        </select>
+      </FieldL>
       {text !== null ? (
         <div className="inv-inline">
           <input aria-label={`New ${label.toLowerCase()}`} autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void add(); } }} />
-          <Btn small kind="primary" onClick={() => void add()}>Add</Btn>
-          <Btn small onClick={() => setText(null)}>Cancel</Btn>
+          <button type="button" className="inv-btn is-small is-primary" onClick={() => void add()}>Add</button>
+          <button type="button" className="inv-btn is-small" onClick={() => setText(null)}>Cancel</button>
         </div>
-      ) : <button type="button" className="k-link" onClick={() => setText("")}>+ New</button>}
-    </Field>
+      ) : <Link onClick={() => setText("")}>+ New</Link>}
+    </div>
   );
 }
