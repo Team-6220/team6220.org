@@ -10,6 +10,7 @@
  * Script Properties (Project Settings > Script Properties):
  *   FILES_FOLDER   required. The ID of the Drive folder to keep everything in (the long part of its address).
  *   FILES_SECRET   required. The same value as the Wix secret TEAM_FILES_SECRET (20 or more random characters). SECRET.
+ *   INVENTORY_BACKUP_SHEET   optional. The ID of a Google Sheet for the nightly inventory backup (a copy, not the old inventory Sheet). Needs a run of `authorize` again.
  *
  * Deploy as a web app: Execute as "Me", Who has access "Anyone". The address it gives goes in the Wix secret TEAM_FILES_URL.
  * Every request must carry the secret; without it this script answers { ok: false } and does nothing.
@@ -37,6 +38,7 @@ function doPost(e) {
     if (call.secret !== secret) return json_({ ok: false, error: "the secret does not match FILES_SECRET" });
     if (call.action === "put") return json_(put_(call));
     if (call.action === "get") return json_(get_(call));
+    if (call.action === "backup") return json_(backup_(call));
     if (call.action === "check") return json_(check_());
     return json_({ ok: false, error: "unknown action" });
   } catch (err) {
@@ -78,6 +80,28 @@ function get_(call) {
   const file = DriveApp.getFileById(call.id);
   if (!isInside_(file, root_(call.area).getId())) return { ok: false };
   return { ok: true, mime: file.getMimeType(), data: Utilities.base64Encode(file.getBlob().getBytes()) };
+}
+
+/**
+ * { action: "backup", sheets: { "Parts": { columns: [...], rows: [[...]] }, ... } } -> { ok, tabs, rows }.
+ * Replaces each tab of the backup Sheet (Script Property INVENTORY_BACKUP_SHEET, the ID of a Google Sheet that is NOT the old inventory's database)
+ * with the data sent: one header row, then one row for each record.
+ */
+function backup_(call) {
+  const id = PropertiesService.getScriptProperties().getProperty("INVENTORY_BACKUP_SHEET");
+  if (!id) throw new Error("INVENTORY_BACKUP_SHEET is not set in Script Properties");
+  const book = SpreadsheetApp.openById(id);
+  let rows = 0;
+  Object.keys(call.sheets || {}).forEach(function (name) {
+    const data = call.sheets[name];
+    const tab = book.getSheetByName(name) || book.insertSheet(name);
+    tab.clearContents();
+    const values = [data.columns].concat(data.rows);
+    tab.getRange(1, 1, values.length, data.columns.length).setValues(values);
+    tab.setFrozenRows(1);
+    rows += data.rows.length;
+  });
+  return { ok: true, tabs: Object.keys(call.sheets || {}).length, rows: rows };
 }
 
 /** The folder called `name` inside `parent`, made if it isn't there. */

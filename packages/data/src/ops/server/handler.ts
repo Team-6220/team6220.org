@@ -23,6 +23,7 @@ import type { CalEvent } from "../../calendar/types";
 import { Ctx, sha256Hex, VISITOR, type Actor } from "./context";
 import { ApiError, apiError, type Doc, type OpsEnv } from "./env";
 import * as events from "./events";
+import { backupInventory } from "./inventory-backup";
 import * as inventoryPhotos from "./inventory-photos";
 import * as fundraising from "./fundraising";
 import * as resources from "./resources";
@@ -242,6 +243,7 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
 const JOBS: Record<string, Action> = {
   syncGithub: (ctx) => github.syncGithub(ctx),
   archiveOldSeasons: (ctx) => archive.archiveOldSeasons(ctx),
+  backupInventory: (ctx) => backupInventory(ctx),
   refreshEvents: (ctx) => events.refreshEvents(ctx),
   sendDeliveries: (ctx) => notify.sendDeliveries(ctx),
   runReminders: (ctx) => runReminders(ctx),

@@ -16,6 +16,8 @@
  *   runRsvpReminders once a day, 8 am (RSVP forms: the people who have not finished, and the leads' summary the morning a form is due)
  *   runBizReminders  once a day, 8 am (1-2-3-100: students who are not done, on the schedule in its settings, and sponsor pitch follow-ups that are due)
  *   archiveOldSeasons once a day, 3 am (packs the oldest attendance season that is more than a year over into the archive, to keep the Wix database under its 4,000-item limit; wiki "Data limits")
+
+ *   backupInventory once a day, 2 am (copies the inventory into the backup Google Sheet, so the team has a copy outside Wix)
  */
 
 function syncGithub() {
@@ -46,10 +48,14 @@ function archiveOldSeasons() {
   callJob_("archiveOldSeasons");
 }
 
+function backupInventory() {
+  callJob_("backupInventory");
+}
+
 /** Creates the time triggers, replacing any this script already has for them. Run it once after each push. */
 function setupTriggers() {
   const every = { syncGithub: 5, sendDeliveries: 5, runReminders: 15 };
-  const names = Object.keys(every).concat(["refreshEvents", "runRsvpReminders", "runBizReminders", "archiveOldSeasons"]);
+  const names = Object.keys(every).concat(["refreshEvents", "runRsvpReminders", "runBizReminders", "archiveOldSeasons", "backupInventory"]);
   ScriptApp.getProjectTriggers()
     .filter(function (t) { return names.indexOf(t.getHandlerFunction()) !== -1; })
     .forEach(function (t) { ScriptApp.deleteTrigger(t); });
@@ -60,6 +66,7 @@ function setupTriggers() {
   ScriptApp.newTrigger("runRsvpReminders").timeBased().everyDays(1).atHour(8).create();
   ScriptApp.newTrigger("runBizReminders").timeBased().everyDays(1).atHour(8).create();
   ScriptApp.newTrigger("archiveOldSeasons").timeBased().everyDays(1).atHour(3).create();
+  ScriptApp.newTrigger("backupInventory").timeBased().everyDays(1).atHour(2).create();
   console.log("Triggers: " + ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); }).join(", "));
 }
 
