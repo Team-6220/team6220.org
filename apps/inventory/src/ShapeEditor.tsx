@@ -1,7 +1,7 @@
 // Design > Edit shape: how a sheet's outline is entered. A Rectangle is two numbers. "Draw corners" and "Trace a photo" both work the
 // same way: click each corner in order (over a photo of the piece, if there is one), then type the length of each edge and the app
 // redraws the outline true to size. The photo is only used on this screen and is never saved.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { parseMeasure } from "@team6220/data/inventory";
 import { Btn, Note } from "@team6220/ui";
 import { detectRight, edgeLetter, fmtLength, moveToOrigin, rectangle, selfIntersects, solveShape, type Point, type StockShape } from "./geometry";
@@ -48,8 +48,19 @@ function Corners({ photo, unit, initial, onChange }: { photo: boolean; unit: str
   const [closed, setClosed] = useState(!!initial);
   const [lengths, setLengths] = useState<string[]>(initial?.edges.map(String) ?? []);
   const [square, setSquare] = useState<boolean[]>(initial ? detectRight(initial.points) : []);
-  const [image, setImage] = useState("");
-  useEffect(() => () => { if (image) URL.revokeObjectURL(image); }, [image]);
+  const [hasPhoto, setHasPhoto] = useState(false);
+  const backdrop = useRef<HTMLCanvasElement>(null);
+
+  /** Draws the chosen photo onto the canvas behind the corners (nothing is kept or sent anywhere). */
+  async function showPhoto(file: File) {
+    const bitmap = await createImageBitmap(file).catch(() => null);
+    const ctx = backdrop.current?.getContext("2d");
+    if (!bitmap || !ctx) return;
+    const scale = Math.min(CANVAS.w / bitmap.width, CANVAS.h / bitmap.height);
+    ctx.clearRect(0, 0, CANVAS.w, CANVAS.h);
+    ctx.drawImage(bitmap, (CANVAS.w - bitmap.width * scale) / 2, (CANVAS.h - bitmap.height * scale) / 2, bitmap.width * scale, bitmap.height * scale);
+    setHasPhoto(true);
+  }
 
   const clicked = corners.length >= 3;
   const nums = lengths.map((l) => parseMeasure(l) ?? 0);
@@ -84,18 +95,20 @@ function Corners({ photo, unit, initial, onChange }: { photo: boolean; unit: str
     <div className="k-stack">
       {photo && !closed && (
         <label className="k-field">Photo of the piece
-          <input type="file" accept="image/*" capture="environment" aria-label="Photo of the piece" onChange={(e) => { const f = e.target.files?.[0]; if (f) setImage(URL.createObjectURL(f)); }} />
+          <input type="file" accept="image/*" capture="environment" aria-label="Photo of the piece" onChange={(e) => { const f = e.target.files?.[0]; if (f) void showPhoto(f); }} />
           <span className="k-hint">Lay it flat next to nothing else, shot straight from above. The photo is only used for tracing and is not saved.</span>
         </label>
       )}
       {!closed ? (
         <>
           <p className="k-hint">Click each corner in order, going round the piece. Then press Done corners.</p>
+          <div className="inv-canvas-wrap">
+            <canvas ref={backdrop} width={CANVAS.w} height={CANVAS.h} className="inv-canvas-photo" hidden={!hasPhoto} aria-hidden="true" />
           <svg className="inv-canvas" viewBox={`0 0 ${CANVAS.w} ${CANVAS.h}`} onClick={click} role="img" aria-label="Click to place corners">
-            {image.startsWith("blob:") && <image href={image} x="0" y="0" width={CANVAS.w} height={CANVAS.h} preserveAspectRatio="xMidYMid meet" />}
             {corners.length > 1 && <polyline points={corners.map((p) => p.join(",")).join(" ")} className="inv-canvas-line" />}
             {corners.map(([x, y], i) => <g key={i}><circle cx={x} cy={y} r="5" className="inv-canvas-dot" /><text x={x + 8} y={y - 8} fontSize="12" className="inv-shape-text">{i + 1}</text></g>)}
           </svg>
+          </div>
           <div className="k-row">
             <Btn small disabled={!corners.length} onClick={() => setCorners(corners.slice(0, -1))}>Undo last corner</Btn>
             <Btn small disabled={!corners.length} onClick={restart}>Start over</Btn>
