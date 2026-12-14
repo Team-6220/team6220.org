@@ -5,6 +5,7 @@ import { useState } from "react";
 import { AUDIT_SECTIONS, TABLES, type AuditConflict, type AuditSection, type AuditStatus, type Row } from "@team6220/data/inventory";
 import { InventoryError } from "@team6220/data/inventory";
 import { Btn, Note, PageHeader, Screen, SearchBox } from "@team6220/ui";
+import { logAudit } from "./history";
 import { Message, plural, type InventoryData } from "./shared";
 
 const STATUSES: { id: AuditStatus | "all"; label: string }[] = [
@@ -97,7 +98,9 @@ function ActiveAudit({ data, audit }: { data: InventoryData; audit: Row }) {
   async function finalize(resolutions: Record<string, "counted" | "current"> = {}) {
     setError("");
     try {
+      const counted = items.map((i) => ({ itemTable: String(i.itemTable), itemId: String(i.itemId), status: String(i.status), baselineQty: i.baselineQty, countedQty: i.countedQty }));
       await data.write(() => data.svc.finalizeAudit(audit.id, resolutions));
+      void logAudit(counted);
       setConflicts(null);
       data.say("Audit finalized. Quantities are updated.");
       await data.reload();

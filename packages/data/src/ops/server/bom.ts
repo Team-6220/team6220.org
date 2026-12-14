@@ -465,7 +465,7 @@ export async function receiveLines(ctx: Ctx, body: Doc) {
     if (c.addToInventory) {
       const part = stock.get(c.inventoryItemId) ?? parts.get(c.inventoryItemId)!;
       stock.set(c.inventoryItemId, { ...part, quantity: (Number(part.quantity) || 0) + c.quantity, version: (Number(part.version) || 0) + 1, updatedAt: ctx.env.now() });
-      ctx.log({ kind: "inventoryItem", id: c.inventoryItemId }, "added stock", `${c.quantity} from BOM line ${c.line.name}`);
+      ctx.log({ kind: "inventoryItem", id: c.inventoryItemId }, "added stock", `BOM: received +${c.quantity} (${c.line.name})`);
     }
   }
   const lines = await ctx.data.saveMany(COLLECTION_LINES, [...latest.values()]);

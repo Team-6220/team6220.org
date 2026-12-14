@@ -6,7 +6,7 @@ import { ops } from "@team6220/data";
 const QUIET_MS = 10_000;
 const pending = new Map<string, { from: number; to: number; timer: number }>();
 
-const write = (id: string, change: string, summary: string) => ops.logHistory({ kind: "part", id }, change, summary).catch(() => undefined);
+const write = (id: string, change: string, summary: string) => ops.logHistory({ kind: "inventoryItem", id }, change, summary).catch(() => undefined);
 
 /** Writes the run of quantity clicks for one part now. */
 function flush(id: string) {
@@ -31,4 +31,15 @@ if (typeof window !== "undefined") {
   const all = () => [...pending.keys()].forEach(flush);
   window.addEventListener("pagehide", all);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") all(); });
+}
+
+/** After an audit is finalized: one line on each counted part ("Audit: confirmed 4", "Audit: counted 3, was 5", "Audit: missing"). */
+export async function logAudit(items: { itemTable: string; itemId: string; status: string; baselineQty: unknown; countedQty: unknown }[]) {
+  for (const i of items) {
+    if (i.itemTable !== "parts" || i.status === "unchecked") continue;
+    const line = i.status === "confirmed" ? `Audit: confirmed ${Number(i.baselineQty)}`
+      : i.status === "different" ? `Audit: counted ${Number(i.countedQty)}, was ${Number(i.baselineQty)}`
+      : "Audit: missing, marked needs check";
+    await write(i.itemId, "audit", line);
+  }
 }

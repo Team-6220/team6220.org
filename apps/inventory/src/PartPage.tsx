@@ -39,7 +39,7 @@ function PartDetails({ data, partId }: { data: InventoryData; partId: string }) 
   // History, the tasks that need this part, and the BOM lines or placeholders asking for it.
   useEffect(() => {
     let live = true;
-    ops.listHistory({ kind: "part", id: partId }).then((rows) => live && setHistory(rows), () => live && setHistory([]));
+    ops.listHistory({ kind: "inventoryItem", id: partId }).then((rows) => live && setHistory(rows), () => live && setHistory([]));
     ops.store().list<Task>("icarus_tasks").then((tasks) => live && setUsedBy(tasks.filter((t) => (t.needs ?? []).some((n) => n.itemId === partId))), () => undefined);
     const key = String(part.name).trim().toLowerCase();
     bom.listBoms().then(async (boms) => {
