@@ -5,10 +5,13 @@ import type { Row } from "@team6220/data/inventory";
 import { Btn, DataTable, FilterMenu, PageHeader, Screen, SearchBox, type Column } from "@team6220/ui";
 import { AddToBom } from "./controls";
 import { Card, FieldL, FormGrid, FormHeader } from "./FormShell";
-import { Pencil } from "./icons";
+import { FastenerIcon, Frame, Pencil } from "./icons";
 import { ListField, listEntries, saveError } from "./forms";
 import { buildIndex } from "./search";
 import { Message, plural, type InventoryData } from "./shared";
+
+/** "Nylock Nut" → "Nylock nut", as the design writes it after a size. */
+const sentenceCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s);
 
 export const fastenerHref = (id: string, edit = false) => `/apps/inventory/fasteners?id=${encodeURIComponent(id)}${edit ? "&edit=1" : ""}`;
 
@@ -18,7 +21,7 @@ export function fastenerName(data: InventoryData, f: Row): string {
   const pitch = String(data.name("lists", f.pitchId)).replace(/\s*TPI$/i, "");
   const thread = [size, pitch].filter(Boolean).join("-");
   const length = String(f.length || "").trim();
-  return length ? `${thread} × ${length} ${data.name("lists", f.lengthUnitId) || "in"}`.trim() : `${thread} ${data.name("lists", f.typeId).toLowerCase()}`.trim();
+  return length ? `${thread} × ${length} ${data.name("lists", f.lengthUnitId) || "in"}`.trim() : `${thread} ${sentenceCase(data.name("lists", f.typeId))}`.trim();
 }
 
 export function Fasteners({ data }: { data: InventoryData }) {
@@ -41,11 +44,16 @@ function FastenerList({ data }: { data: InventoryData }) {
   const lengths = [...new Set(rows0.map(lengthLabel).filter((l) => l !== "—"))].sort((a, b) => parseFloat(a) - parseFloat(b)).map((l) => ({ id: l, label: l }));
 
   const columns: Column<Row>[] = [
-    { key: "name", label: "Fastener", width: "minmax(0, 1.6fr)", menu: ["text"], value: (r) => fastenerName(data, r), render: (r) => <a className="inv-link" href={data.readOnly ? fastenerHref(r.id) : fastenerHref(r.id, true)} onClick={(e) => { if (data.readOnly) e.preventDefault(); }}>{fastenerName(data, r)}</a> },
-    { key: "type", label: "Type", width: "minmax(0, 1.4fr)", menu: ["text", "group"], value: (r) => data.name("lists", r.typeId), render: (r) => data.name("lists", r.typeId) },
-    { key: "diameter", label: "Diameter", width: "minmax(0, 0.8fr)", menu: ["num", "group"], value: (r) => parseFloat(String(data.name("lists", r.threadSizeId)).replace("#", "")) || 0, render: (r) => data.name("lists", r.threadSizeId) },
-    { key: "length", label: "Length", width: "minmax(0, 0.8fr)", menu: ["num", "group"], value: (r) => Number(r.lengthValue) || 0, render: lengthLabel },
-    { key: "pitch", label: "Pitch", width: "minmax(0, 0.8fr)", menu: ["num", "group"], value: (r) => parseFloat(data.name("lists", r.pitchId)) || 0, render: pitchLabel },
+    { key: "name", label: "Fastener", width: "minmax(0, 2fr)", menu: ["text"], value: (r) => fastenerName(data, r), render: (r) => (
+      <span className="inv-partcell">
+        <Frame><FastenerIcon type={data.name("lists", r.typeId)} /></Frame>
+        <a className="inv-plain" href={data.readOnly ? fastenerHref(r.id) : fastenerHref(r.id, true)} onClick={(e) => { if (data.readOnly) e.preventDefault(); }}>{fastenerName(data, r)}</a>
+      </span>
+    ) },
+    { key: "type", label: "Type", width: "minmax(0, 1fr)", menu: ["text", "group"], value: (r) => data.name("lists", r.typeId), render: (r) => data.name("lists", r.typeId) },
+    { key: "diameter", label: "Diameter", width: "minmax(0, 1fr)", menu: ["num", "group"], value: (r) => parseFloat(String(data.name("lists", r.threadSizeId)).replace("#", "")) || 0, render: (r) => data.name("lists", r.threadSizeId) },
+    { key: "length", label: "Length", width: "minmax(0, 1fr)", menu: ["num", "group"], value: (r) => Number(r.lengthValue) || 0, render: lengthLabel },
+    { key: "pitch", label: "Pitch", width: "minmax(0, 1fr)", menu: ["num", "group"], value: (r) => parseFloat(data.name("lists", r.pitchId)) || 0, render: pitchLabel },
     { key: "material", label: "Material", width: "minmax(0, 1fr)", menu: ["text", "group"], value: (r) => data.name("lists", r.materialId), render: (r) => data.name("lists", r.materialId) },
   ];
 

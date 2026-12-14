@@ -371,6 +371,8 @@ test.describe("inventory ?demo= modes (mock build)", () => {
     await page.goto(`${MOCK_ORIGIN}apps/inventory?demo=lead`);
     await settle(page);
     await page.getByRole("link", { name: "Open CANcoder" }).click();
+    await expect(page.getByRole("dialog", { name: "CANcoder preview" })).toBeVisible();
+    await page.getByRole("link", { name: "More details" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "CANcoder" })).toBeVisible();
     await expect(page.getByText("Magnetic absolute encoder for swerve modules.")).toBeVisible();
     await expect(page.getByText("ctr-electronics.com")).toBeVisible();

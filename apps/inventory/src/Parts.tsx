@@ -7,6 +7,7 @@ import { AddToBom, Qty } from "./controls";
 import { Frame, NoPhoto, Pencil } from "./icons";
 import { Photo } from "./photos";
 import { activeCount, Collections, emptyFilter, fromSnapshot, TagFilter, type PartsFilter } from "./PartsFilters";
+import { PartPreview } from "./PartPreview";
 import { buildIndex } from "./search";
 import { isLow, Message, partHref, plural, wantedFor, type InventoryData } from "./shared";
 
@@ -18,6 +19,13 @@ export function Parts({ data }: { data: InventoryData }) {
   const [f, setF] = useState<PartsFilter>(emptyFilter);
   const [collectionId, setCollectionId] = useState("");
   const [shown, setShown] = useState(PAGE);
+  const [previewId, setPreviewId] = useState("");
+  /** A plain click opens the preview; Ctrl/Cmd-click still opens the part's page in a new tab. */
+  const preview = (e: React.MouseEvent, id: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    setPreviewId(id);
+  };
   const set = (changes: Partial<PartsFilter>) => { setF((old) => ({ ...old, ...changes })); setShown(PAGE); };
 
   const index = useMemo(
@@ -78,9 +86,9 @@ export function Parts({ data }: { data: InventoryData }) {
       ],
       render: (p) => (
         <span className="inv-partcell">
-          <a href={partHref(p.id)} aria-label={`Open ${p.name}`} className="inv-partpic"><Frame>{p.imageId ? <Photo imageId={String(p.imageId)} width={96} alt="" className="inv-framepic" /> : <NoPhoto />}</Frame></a>
+          <a href={partHref(p.id)} aria-label={`Open ${p.name}`} className="inv-partpic" onClick={(e) => preview(e, p.id)}><Frame>{p.imageId ? <Photo imageId={String(p.imageId)} width={96} alt="" className="inv-framepic" /> : <NoPhoto />}</Frame></a>
           <span className="inv-part">
-            <a href={partHref(p.id)}>{String(p.name)}</a>
+            <a href={partHref(p.id)} onClick={(e) => preview(e, p.id)}>{String(p.name)}</a>
             <span className="inv-part-flags">
               {isLow(p) && <span className="inv-flag is-low">Low</span>}
               {p.needsCheck && <span className="inv-flag is-check">Needs check</span>}
@@ -183,6 +191,7 @@ export function Parts({ data }: { data: InventoryData }) {
         )}
       />
       {results.length > shown && <div><Btn onClick={() => setShown((n) => n + 100)}>Show more ({Math.min(100, results.length - shown)} more)</Btn></div>}
+      {previewId && <PartPreview data={data} list={results} id={previewId} onShow={setPreviewId} onClose={() => setPreviewId("")} />}
     </Screen>
   );
 }

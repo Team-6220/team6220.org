@@ -43,3 +43,17 @@ export function Spool({ color }: { color: string }) {
     </svg>
   );
 }
+
+/** A fastener drawn by its type, as in the design: a nut, a button-head or socket-head screw, a washer. */
+export function FastenerIcon({ type }: { type: string }) {
+  if (/washer/i.test(type)) {
+    return <svg width="36" height="36" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="14" fill="#3a3a46" stroke="#c5c6cd" strokeWidth="2" /><circle cx="24" cy="24" r="6" fill="#0b0b0e" stroke="#c5c6cd" strokeWidth="1.5" /></svg>;
+  }
+  if (/nut/i.test(type)) {
+    return <svg width="36" height="36" viewBox="0 0 48 48" aria-hidden="true"><polygon points="24,8 38,16 38,32 24,40 10,32 10,16" fill="#3a3a46" stroke="#c5c6cd" strokeWidth="2" /><circle cx="24" cy="24" r="6" fill="#0b0b0e" stroke="#9aa0ff" strokeWidth="2" /><path d="M14 19l10-6 10 6" fill="none" stroke="#9aa0ff" strokeWidth="1.5" /></svg>;
+  }
+  if (/button/i.test(type)) {
+    return <svg width="36" height="36" viewBox="0 0 48 48" aria-hidden="true"><path d="M9 28a10 10 0 0 1 14-9v18a10 10 0 0 1-14-9z" fill="#3a3a46" stroke="#c5c6cd" strokeWidth="2" /><rect x="23" y="20" width="16" height="8" fill="#8a8a96" stroke="#c5c6cd" strokeWidth="1.5" /><path d="M27 20v8M31 20v8M35 20v8" stroke="#22222a" strokeWidth="1.5" /></svg>;
+  }
+  return <svg width="36" height="36" viewBox="0 0 48 48" aria-hidden="true"><rect x="9" y="14" width="12" height="20" rx="2" fill="#3a3a46" stroke="#c5c6cd" strokeWidth="2" /><rect x="21" y="19" width="18" height="10" fill="#8a8a96" stroke="#c5c6cd" strokeWidth="1.5" /><path d="M25 19v10M29 19v10M33 19v10" stroke="#22222a" strokeWidth="1.5" /><path d="M12 24h6" stroke="#ffa300" strokeWidth="2" /></svg>;
+}
