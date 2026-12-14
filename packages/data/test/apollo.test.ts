@@ -62,8 +62,28 @@ describe("Apollo through the ops API", () => {
     expect(s.rows("ops_history").at(-1)).toMatchObject({ actorName: "Apollo", action: "added stock", recordId: "PT-1" });
   });
 
+  it("reads the roster and attendance, with student IDs, for the school's monthly report", async () => {
+    s.rows("ops_roster").push(
+      { _id: "r1", studentId: "4829173650", firstName: "Ada", lastName: "Lovelace", grade: "11th", subteam: "Programming", memberId: "m-ada", active: true },
+      { _id: "r2", studentId: "1057382946", firstName: "Nikola", lastName: "Tesla", grade: "10th", subteam: "Electrical", memberId: "", active: true },
+      { _id: "r3", studentId: "5550001111", firstName: "Old", lastName: "Graduate", grade: "12th", subteam: "", memberId: "", active: false },
+    );
+    s.rows("cal_events").push({ _id: "e1", type: "meeting", title: "", startDate: "2026-11-21", endDate: "2026-11-21", startTime: "10:00", endTime: "14:00", location: "", notes: "", mandatory: true, subteams: [], public: true, cancelled: false });
+    s.rows("att_signins").push({ _id: "a1", season: "2026", date: "2026-11-21", studentId: "4829173650", signedInAt: "2026-11-21T18:05:00.000Z", signedOutAt: "", source: "kiosk" });
+    s.setNow(new Date("2026-12-13T20:00:00Z"));
+
+    const { roster } = await apollo("listRoster");
+    expect(roster.map((r: { studentId: string }) => r.studentId)).toEqual(["4829173650", "1057382946"]);
+    expect(roster[0]).toMatchObject({ firstName: "Ada", lastName: "Lovelace", grade: "11th", linked: true });
+    expect((await apollo("listRoster", { all: true })).roster).toHaveLength(3);
+
+    expect((await apollo("attCopyMonth", { month: "2026-11" })).rows).toEqual([{ date: "2026-11-21", firstName: "Ada", lastName: "Lovelace", studentId: "4829173650" }]);
+    expect(s.rows("ops_history").at(-1)).toMatchObject({ actorName: "Apollo", action: "copied" });
+    for (const action of ["attDay", "attPast", "attStats"]) expect(await apollo(action), action).toMatchObject({ ok: true });
+  });
+
   it("is refused everything not opened to it", async () => {
-    for (const action of ["signLines", "approveSection", "setTotal", "setOrdered", "saveProject", "setSubteams", "removeLine", "saveIcarusRecord"]) {
+    for (const action of ["signLines", "approveSection", "setTotal", "setOrdered", "saveProject", "setSubteams", "removeLine", "saveIcarusRecord", "attImport", "attOpenKiosk", "importRoster", "attMine"]) {
       expect(await apollo(action), action).toMatchObject({ ok: false, error: "forbidden" });
     }
   });

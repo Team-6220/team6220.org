@@ -158,6 +158,19 @@ export async function importRoster(ctx: Ctx, body: Doc) {
   return { added: clean.length - updated, updated };
 }
 
+/**
+ * {} or { all: true } -> { roster: [{ studentId, firstName, lastName, grade, subteam, linked, active }] }, sorted by last name.
+ * Active students only unless `all`. Web Admins, Leads and Mentors, and Apollo (for the school's attendance reports).
+ */
+export async function listRoster(ctx: Ctx, body: Doc) {
+  const rows = await ctx.data.query(COLLECTION_ROSTER, {}, 1000);
+  const roster = rows
+    .filter((r) => body.all === true || r.active !== false)
+    .map((r) => ({ studentId: String(r.studentId ?? ""), firstName: String(r.firstName ?? ""), lastName: String(r.lastName ?? ""), grade: String(r.grade ?? ""), subteam: String(r.subteam ?? ""), linked: Boolean(r.memberId), active: r.active !== false }))
+    .sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));
+  return { roster };
+}
+
 /** Web Admins hear that someone is waiting for approval. */
 async function tellWebAdmins(ctx: Ctx, name: string, role: string) {
   try {

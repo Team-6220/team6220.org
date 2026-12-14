@@ -54,6 +54,7 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   setMyPhoto: { who: "signedIn", run: account.setMyPhoto },
   deleteMyAccount: { who: "signedIn", run: account.deleteMyAccount },
   importRoster: { who: "peopleAdmin", run: account.importRoster },
+  listRoster: { who: "peopleAdmin", agent: true, run: account.listRoster },
   // Your inbox, notification settings and Discord link (inbox.ts)
   myInbox: { who: "signedIn", run: inbox.myInbox },
   markRead: { who: "signedIn", run: inbox.markRead },
@@ -136,11 +137,12 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   mySupervisorRow: { who: "signedIn", run: supervision.mySupervisorRow },
   askToSupervise: { who: "signedIn", run: supervision.askToSupervise },
   // Attendance (attendance.ts). The kiosk actions use the kiosk's own token, not a login.
-  attDay: { who: "attendance", run: attendance.attDay },
+  // Apollo may read the day, past meetings, stats and the month copy (the monthly report for the school), not change anything.
+  attDay: { who: "attendance", agent: true, run: attendance.attDay },
   attMine: { who: "attendance", run: attendance.attMine },
-  attPast: { who: "attendance", run: attendance.attPast },
-  attStats: { who: "attendance", run: attendance.attStats },
-  attCopyMonth: { who: "attendanceAdmin", run: attendance.attCopyMonth },
+  attPast: { who: "attendance", agent: true, run: attendance.attPast },
+  attStats: { who: "attendance", agent: true, run: attendance.attStats },
+  attCopyMonth: { who: "attendanceAdmin", agent: true, run: attendance.attCopyMonth },
   attImport: { who: "attendanceAdmin", run: attendance.attImport },
   attOpenKiosk: { who: "attendanceAdmin", run: attendance.attOpenKiosk },
   attCloseKiosk: { who: "anyone", run: attendance.attCloseKiosk },
