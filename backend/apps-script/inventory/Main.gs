@@ -7,6 +7,7 @@
  */
 
 function doGet() {
+  if (movedTo_()) return movedPage_(movedTo_());
   const t = HtmlService.createTemplateFromFile('Index');
   t.bootJson = bootJson_();
   return t.evaluate()
@@ -30,4 +31,26 @@ function bootJson_() {
   return JSON.stringify(payload)
     .replace(/</g, '\\u003c').replace(/>/g, '\\u003e')
     .replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+}
+
+// ─────────────────────────── moved to team6220.org (Dec 2026) ───────────────────────────
+// team6220.org: the inventory moved to https://www.team6220.org/apps/inventory. Setting the Script Property MOVED_TO to
+// that address freezes this app: the page only links to the new one, and every change is refused (withLock_ in Db.gs),
+// so nobody edits this Sheet after its data was copied to the website. Delete the property to undo.
+
+/** The new address, or '' while this app is still in use. */
+function movedTo_() {
+  return PropertiesService.getScriptProperties().getProperty('MOVED_TO') || '';
+}
+
+/** The page shown instead of the app once it has moved. */
+function movedPage_(to) {
+  const safe = String(to).replace(/[^\w:\/.\-?=&#%]/g, '');
+  const html = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#000;color:#fff;font:16px system-ui,sans-serif;text-align:center">' +
+    '<div style="max-width:440px;padding:24px"><h1 style="font-size:22px">The inventory has moved</h1>' +
+    '<p style="color:#c5c6cd">It now lives on the team website. Everything that was here is there, and this copy no longer saves changes.</p>' +
+    '<p><a href="' + safe + '" target="_top" style="display:inline-block;padding:12px 18px;border-radius:4px;background:#ffa300;color:#000;font-weight:700;text-decoration:none">Open the inventory</a></p>' +
+    '<p style="color:#8a8a96;font-size:13px">' + safe + '</p></div></body>';
+  return HtmlService.createHtmlOutput(html).setTitle(APP.NAME + ' (moved)').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }

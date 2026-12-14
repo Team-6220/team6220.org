@@ -289,6 +289,8 @@ function deleteRows_(sh, rowNums) {
  * concurrent requests queue up instead of overwriting each other.
  */
 function withLock_(fn) {
+  // team6220.org: once the app has moved (Main.gs movedTo_), nothing here changes any more.
+  if (movedTo_()) throw new AppError('MOVED', 'The inventory has moved to ' + movedTo_() + '. Changes here are no longer saved.');
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(APP.LOCK_WAIT_MS)) {
     throw new AppError('BUSY', 'The inventory is busy right now. Please try again in a moment.');

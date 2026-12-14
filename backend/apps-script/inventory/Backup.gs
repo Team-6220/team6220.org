@@ -35,6 +35,7 @@ function runBackupNow() {
  * harmless even if a web-app visitor manages to call it.
  */
 function nightlyMaintenance(force) {
+  if (movedTo_()) return 'Moved to ' + movedTo_() + '; nothing to do here.'; // team6220.org: frozen after the move
   const props = PropertiesService.getScriptProperties();
   const last = Number(props.getProperty('lastBackupAt') || 0);
   if (Date.now() - last < APP.BACKUP_MIN_INTERVAL_MS) return 'Skipped: a backup ran less than an hour ago.';
