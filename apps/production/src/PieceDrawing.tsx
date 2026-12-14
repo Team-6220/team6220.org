@@ -48,3 +48,4 @@ export function PieceDrawing({ points, parts, title }: PieceDrawingProps) {
     </figure>
   );
 }
+

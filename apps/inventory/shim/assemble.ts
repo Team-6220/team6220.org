@@ -13,7 +13,6 @@ export const UI_INCLUDES = [
   "JsSections",
   "JsGeometry",
   "JsRaw",
-  "JsPlanner",
   "JsAudits",
   "JsPacking",
   "JsSettings",

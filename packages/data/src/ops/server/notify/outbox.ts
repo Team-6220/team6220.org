@@ -25,7 +25,7 @@ export interface Outgoing {
   toSelf?: boolean;
   title: string;
   text?: string;
-  /** A path in the apps, like /apps/icarus?task=abc. */
+  /** A path in the apps, like /apps/icarus/task?t=abc. */
   url: string;
   record?: { kind: string; id: string };
   /** The same key is never sent twice (reminders run every few minutes). */

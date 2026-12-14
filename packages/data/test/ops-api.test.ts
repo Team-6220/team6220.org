@@ -43,7 +43,7 @@ describe("ops-api", () => {
     expect(answer).toMatchObject({
       ok: true,
       me: { id: "m-member", subteams: ["Programming"], roles: { viewer: true, team: true, lead: false, approver: false } },
-      subteams: ["Design", "Programming"],
+      subteams: ["Design", "Programming", "Manufacturing", "Operations"],
     });
     expect(s.rows("ops_people")).toMatchObject([{ memberId: "m-member", subteams: ["Programming"], active: true }]);
   });
@@ -67,6 +67,10 @@ describe("ops-api", () => {
     s.rows("icarus_tasks").push({ _id: "t1", title: "Wire it" });
     // A team member reads everything the apps list; an unknown collection is refused.
     expect(await s.post({ action: "listRecords", token: TOKENS.member, collection: "bom_lines" })).toMatchObject({ ok: true, items: [{ _id: "l1" }] });
+    for (const collection of ["bom_vendors", "bom_preferences", "bom_placeholders"]) {
+      expect(await s.post({ action: "listRecords", token: TOKENS.member, collection }), collection).toMatchObject({ ok: true, items: [] });
+      expect(await s.post({ action: "listRecords", token: TOKENS.guest, collection }), collection).toMatchObject({ ok: false, error: "forbidden" });
+    }
     expect(await s.post({ action: "listRecords", token: TOKENS.member, collection: "ops_counters" })).toMatchObject({ ok: false, error: "bad-request" });
     // A guest reads Icarus and people, only the task part of the history, and nothing of the BOM.
     expect(await s.post({ action: "listRecords", token: TOKENS.guest, collection: "icarus_tasks" })).toMatchObject({ ok: true, items: [{ _id: "t1" }] });
@@ -135,7 +139,9 @@ describe("ops-api", () => {
     expect(answer).toMatchObject({ ok: true, people: 6, added: 5, removed: 0 });
     const people = s.rows("ops_people");
     expect(people).toHaveLength(6);
-    expect(people.find((p) => p.memberId === "m-member")).toMatchObject({ username: "pat-m-member", subteams: ["Programming"], active: true });
+    expect(people.find((p) => p.memberId === "m-member")).toMatchObject({ subteams: ["Programming"], active: true });
+    // FirstLast and 4 digits (made up when the member has no student ID on the roster).
+    expect(people.find((p) => p.memberId === "m-member")!.username).toMatch(/^[a-z]+\d{4}$/);
     expect(people.find((p) => p.memberId === "m-pending")).toBeUndefined();
   });
 
@@ -149,5 +155,17 @@ describe("ops-api", () => {
   it("doesn't know Apollo at all until its key's hash is stored as a secret", async () => {
     s.secrets.delete("APOLLO_KEY_SHA256");
     expect(await s.post({ action: "nextNumber", apiKey: APOLLO_KEY, kind: "task" })).toMatchObject({ ok: false, error: "signed-out" });
+  });
+});
+
+describe("@usernames", () => {
+  it("are the name plus the last 4 digits of the student ID, with 4 made-up digits (kept) when there is no ID", async () => {
+    const { makeUsername } = await import("../src/ops/server/shared");
+    expect(makeUsername("Sam Lee", "20481234")).toBe("samlee1234");
+    expect(makeUsername("Ada O'Neil-Smith", "987654")).toBe("adaoneilsmith7654");
+    const made = makeUsername("Mr. Jones", "");
+    expect(made).toMatch(/^mrjones\d{4}$/);
+    expect(makeUsername("Mr. Jones", "", made)).toBe(made); // the made-up digits stay
+    expect(makeUsername("Mr. Jones", "55556666", made)).toBe("mrjones6666"); // a real ID replaces them
   });
 });

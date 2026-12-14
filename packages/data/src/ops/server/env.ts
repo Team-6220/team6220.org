@@ -45,6 +45,8 @@ export interface OpsData {
   save(collection: string, doc: Doc): Promise<Doc>;
   saveMany(collection: string, docs: Doc[]): Promise<Doc[]>;
   remove(collection: string, id: string): Promise<void>;
+  /** Removes many items in one call (up to 1000 at a time inside the real implementation). Used to archive a finished season. */
+  removeMany(collection: string, ids: string[]): Promise<void>;
   /** Adds `delta` to a number field in one step, so two requests can't take the same value. Null when the item doesn't exist. */
   increment(collection: string, id: string, field: string, delta: number): Promise<Doc | null>;
 }
@@ -90,6 +92,8 @@ export interface OpsEnv {
   fetch: typeof fetch;
   /** Remembers answers for a while (The Blue Alliance's, a day). Kept in memory by the running server, so it may be empty at any time. */
   cache: { get(key: string): string | undefined; put(key: string, value: string, seconds: number): void; remove(key: string): void };
+  /** How full the site's Wix database is: items in use and the plan's limit (4,000 on this site's plan). Costs one call. */
+  dataUsage(): Promise<{ items: number; limit: number }>;
   now(): Date;
   /** How many more calls this request may make. Infinity when nothing counts them (see budget.ts). */
   callsLeft(): number;

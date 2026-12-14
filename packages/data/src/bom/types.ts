@@ -29,6 +29,9 @@ export interface Order extends Item {
   /** A name that replaces the automatic one, for example "Mouser Order". */
   customName: string;
   createdAt: string;
+  /** When the people who ordered it said it is ready for Mentors and Boosters to approve. "" = still being edited. Orders from before this existed have no value and count as finalized. */
+  finalizedAt?: string;
+  finalizedBy?: Stamp | null;
 }
 
 /** The lines for one vendor inside an order. */
@@ -67,6 +70,39 @@ export interface Line extends Item {
   receivedBy: Stamp | null;
   /** The Inventory part this line refills, or "" when it is not tracked in Inventory (or not decided yet). */
   inventoryItemId: string;
+  /** Position inside its vendor box. Lines from before this existed have none and keep the order they were added in. */
+  sortOrder?: number;
+}
+
+/** A supplier the team buys from. The picture is optional: a small image kept in the record as a data address. */
+export interface Vendor extends Item {
+  name: string;
+  icon: string;
+  sortOrder: number;
+}
+
+/** Where an item usually goes: an item type ("Fasteners") or one specific item, and the vendor that is the default for it. */
+export interface Preference extends Item {
+  kind: "type" | "item";
+  key: string;
+  vendor: string;
+}
+
+/** Something asked for ("Add to BOM", Apollo, typed in) that a person still has to check and send to a vendor. */
+export interface Placeholder extends Item {
+  bomId: string;
+  name: string;
+  link: string;
+  quantity: number;
+  /** Dollars for one; 0 when nobody knows yet. */
+  unitCost: number;
+  note: string;
+  /** An item type from Vendor preferences, or "" */
+  itemType: string;
+  source: "parts" | "apollo" | "manual";
+  /** What to show under it, for example "Added from Parts · low stock". */
+  sourceNote: string;
+  requestedBy: Stamp;
 }
 
 /** What the form for a line collects. */

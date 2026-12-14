@@ -270,6 +270,11 @@ export async function syncPeople(): Promise<{ people: number; added: number; rem
   return callOps("syncPeople");
 }
 
+/** How full the Wix database is, for Leads, Mentors and Web Admins. Wix refuses every save once the limit is reached (the wiki page "Data limits"). */
+export async function dataUsage(): Promise<{ items: number; limit: number; percent: number; level: "ok" | "warn" | "high" | "full" }> {
+  return callOps("dataUsage");
+}
+
 /** Sets a member's GitHub username, so GitHub sync can match issue assignees to them. Your own, or anyone's for a Lead, Mentor or Web Admin. */
 export async function setGithubLogin(login: string, memberId?: string): Promise<Person> {
   return (await callOps<{ person: Person }>("setGithubLogin", { login, memberId })).person;

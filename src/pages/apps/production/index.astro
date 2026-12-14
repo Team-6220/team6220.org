@@ -6,7 +6,7 @@ import "@team6220/production/production.css";
 ---
 
 <AppLayout title="Production | Los Al Robotics" description="Parts being designed and made by Los Al Robotics (FRC Team 6220).">
-  <Production client:only="react">
+  <Production client:only="react" screen="tracker">
     <main class="t-page" slot="fallback"><p class="t-muted">Loading…</p></main>
   </Production>
   <noscript><p class="t-page">Production needs JavaScript turned on.</p></noscript>

@@ -141,6 +141,8 @@ export async function internalLinks(page: Page): Promise<{ href: string; url: st
       if (/^(mailto:|tel:|javascript:|data:|blob:)/i.test(href)) continue;
       const url = new URL(href, location.href);
       if (url.origin !== here) continue;
+      // Server routes (/api/...) only exist on the Wix build, so the static test server can't answer them.
+      if (url.pathname.startsWith("/api/")) continue;
       seen.set(href, url.href);
     }
     return Array.from(seen, ([href, url]) => ({ href, url }));

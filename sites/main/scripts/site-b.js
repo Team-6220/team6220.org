@@ -395,6 +395,17 @@
   showAlbum(true);
   }
 
+  /* ---- Sponsorship packet: the newest one comes from the team's Drive, which can take a few seconds, so say so ---- */
+  document.querySelectorAll('a[data-packet]').forEach(function(a){a.addEventListener('click',function(e){
+    if(a.getAttribute('aria-busy')==='true'){e.preventDefault();return}
+    if(!window.fetch||!window.URL||!URL.createObjectURL)return;
+    e.preventDefault();
+    var label=a.textContent;a.setAttribute('aria-busy','true');a.textContent='Getting the packet… (a few seconds)';
+    fetch(a.href).then(function(r){if(!r.ok)throw new Error('x');return r.blob()}).then(function(b){
+      var u=URL.createObjectURL(b),l=document.createElement('a');l.href=u;l.download='Los Al Robotics Sponsorship Packet.pdf';document.body.appendChild(l);l.click();l.remove();setTimeout(function(){URL.revokeObjectURL(u)},4000);
+    }).catch(function(){location.href=a.href}).then(function(){a.removeAttribute('aria-busy');a.textContent=label});
+  })});
+
   /* ---- Copy buttons ---- */
   document.querySelectorAll('.copy-btn[data-copy]').forEach(function(cb){cb.addEventListener('click',function(){
     var code=cb.parentNode.querySelector('code');

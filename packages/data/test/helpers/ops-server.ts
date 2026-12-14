@@ -23,6 +23,8 @@ const BADGE_TITLES: Record<string, string> = {
   "b-guest": "Guest",
   "b-design": "Subteam: Design",
   "b-programming": "Subteam: Programming",
+  "b-manufacturing": "Subteam: Manufacturing",
+  "b-operations": "Subteam: Operations",
   "b-webadmin": "Web Admin",
   "b-attendance": "Attendance Admin",
 };
@@ -73,8 +75,17 @@ export function makeOps(members: Record<string, Member>) {
     ["DISCORD_BOT_TOKEN", "bot-token"],
     ["DISCORD_CLIENT_ID", "client-1"],
     ["DISCORD_CLIENT_SECRET", "client-secret"],
+    ["BIZ_FILES_URL", "https://script.example/exec"],
+    ["BIZ_FILES_SECRET", "files-secret-0123456789"],
+    ["TEAM_FILES_URL", "https://files-script.example/exec"],
+    ["TEAM_FILES_SECRET", "production-secret-0123456789"],
   ]);
   const cache = new Map<string, string>();
+  /** The fake Apps Script: files put in Drive, and the emails sent. */
+  const driveFiles: Record<string, unknown>[] = [];
+  const productionFiles: Record<string, unknown>[] = [];
+  let helperVersion = 4;
+  const mail = { sent: [] as { to: string; subject: string; text: string; html: string; replyTo: string; images: Record<string, string>; cc?: string; attachmentIds?: string[] }[] };
   const tbaEvents: TbaEvent[] = [
     { key: "2027casd", name: "San Diego Regional", event_code: "casd", city: "Del Mar", state_prov: "CA", start_date: "2027-03-04", end_date: "2027-03-07", year: 2027 },
     { key: "2027cala", name: "Los Angeles Regional", event_code: "cala", city: "Los Angeles", state_prov: "CA", start_date: "2027-03-25", end_date: "2027-03-28", year: 2027 },
@@ -103,6 +114,8 @@ export function makeOps(members: Record<string, Member>) {
   const rows = (name: string) => collections.get(name) ?? collections.set(name, []).get(name)!;
   let nextId = 1;
   let clock: Date | undefined;
+  /** What Wix says about how full the database is. Tests change it to see the warnings. */
+  const usage = { items: 500, limit: 4000 };
   /** Wix calls made by the latest request, by name. */
   const calls: string[] = [];
   /** Images sent to Wix Media. */
@@ -163,6 +176,10 @@ export function makeOps(members: Record<string, Member>) {
         issues.push(issue);
         return json(201, issue);
       }
+      if (m[2] && method === "GET") {
+        const found = issues.find((i) => i.number === Number(m[2]));
+        return found ? json(200, found) : json(404, {});
+      }
       const params = new URLSearchParams(query);
       const since = params.get("since") ?? "";
       const page = Number(params.get("page")) || 1;
@@ -203,6 +220,35 @@ export function makeOps(members: Record<string, Member>) {
       }
       return json(404, { Errors: [{ event_key: "not found" }] });
     }
+    // ----- OpenStreetMap address search (made-up places: "near" is about 4 miles from the school, "far" about 25) -----
+    if (url.startsWith("https://nominatim.openstreetmap.org/search")) {
+      const q = decodeURIComponent(url.split("q=")[1] ?? "");
+      if (q.includes("nowhere")) return json(200, []);
+      return json(200, q.includes("far") ? [{ lat: "34.1", lon: "-118.3" }] : [{ lat: "33.8", lon: "-118.0" }]);
+    }
+    // ----- the team's Apps Script for Production files (made-up) -----
+    if (url === "https://files-script.example/exec") {
+      const call = JSON.parse(String(init.body ?? "{}"));
+      if (call.secret !== "production-secret-0123456789") return json(200, { ok: false });
+      if (call.action === "put") { productionFiles.push(call); return json(200, { ok: true, id: `pfile-${productionFiles.length}` }); }
+      if (call.action === "get") return json(200, { ok: true, mime: "model/stl", data: "AAAA" });
+    }
+    // ----- the team's Apps Script for Business files and sponsor emails (made-up) -----
+    if (url === "https://script.example/exec") {
+      const call = JSON.parse(String(init.body ?? "{}"));
+      if (call.secret !== "files-secret-0123456789") return json(200, { ok: false });
+      if (call.action === "check") return json(200, { ok: true, version: helperVersion, packet: call.fileId ? "Sponsorship packet: Packet.pdf (1 KB) is in the team's folder and can be attached" : undefined, folder: "Drive folder: Test", mail: "Email: can send 100 more today", web: "Website pictures: working" });
+      if (call.action === "put") { driveFiles.push(call); return json(200, { ok: true, id: `drive-${driveFiles.length}` }); }
+      if (call.action === "get") return json(200, { ok: true, mime: "application/pdf", data: "AAAA" });
+      if (call.action === "mail") {
+        const failed: string[] = [];
+        for (const message of call.messages ?? []) {
+          if (String(message.to).includes("bounce")) failed.push(message.to);
+          else mail.sent.push({ to: message.to, subject: message.subject, text: message.text, html: message.html, replyTo: call.replyTo, images: call.images, cc: call.cc, attachmentIds: call.attachmentIds });
+        }
+        return json(200, { ok: true, failed });
+      }
+    }
     throw new Error(`unexpected fetch ${method} ${url}`);
   }) as typeof fetch;
 
@@ -240,6 +286,14 @@ export function makeOps(members: Record<string, Member>) {
         const list = rows(collection);
         const at = list.findIndex((r) => r._id === id);
         if (at !== -1) list.splice(at, 1);
+      },
+      async removeMany(collection, ids) {
+        calls.push("removeMany");
+        const list = rows(collection);
+        for (const id of ids) {
+          const at = list.findIndex((r) => r._id === id);
+          if (at !== -1) list.splice(at, 1);
+        }
       },
       async increment(collection, id, field, delta) {
         calls.push("increment");
@@ -312,6 +366,10 @@ export function makeOps(members: Record<string, Member>) {
       put: (key, value) => void cache.set(key, value),
       remove: (key) => void cache.delete(key),
     },
+    async dataUsage() {
+      calls.push("dataUsage");
+      return usage;
+    },
     now: () => clock ?? new Date(),
     callsLeft: () => Infinity,
   };
@@ -376,6 +434,10 @@ export function makeOps(members: Record<string, Member>) {
     tbaCalls,
     github,
     discord,
+    driveFiles,
+    /** Pretends the Drive helper script is an older version. */
+    helperVersion: (version: number) => void (helperVersion = version),
+    mail,
     /** Sends a GET like a browser does (the "Link with Discord" routes). The answer is the Response. */
     get: async (path: string, token: string | undefined, handler: (request: Request, deps: { verify: () => Promise<Viewer>; env: OpsEnv }) => Promise<Response>) => {
       calls.length = 0;
@@ -386,5 +448,8 @@ export function makeOps(members: Record<string, Member>) {
     uploads,
     /** Makes "now" a fixed time. */
     setNow: (date: Date) => void (clock = date),
+    setUsage: (items: number) => void (usage.items = items),
+    /** The fake Wix environment, for tests that make a call misbehave. */
+    env,
   };
 }

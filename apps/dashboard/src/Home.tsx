@@ -1,7 +1,7 @@
 // Home: what needs you, your inbox, your pins, and today at a glance. Each part reads the app it comes from; if one can't be
 // loaded it is left out rather than breaking Home.
 import { useEffect, useState } from "react";
-import { attendance, BADGES, bom, calendar, icarus, rsvp, ops, production, type CalendarData, type Me, type Task, type Part } from "@team6220/data";
+import { attendance, BADGES, bom, business, calendar, icarus, rsvp, ops, production, type CalendarData, type Me, type Task, type Part } from "@team6220/data";
 import { Cards, DataTable, Note, PageHeader, Pill, Screen, Section, type CardItem, type Tone } from "@team6220/ui";
 import type { DashView } from "./Dashboard";
 import { Inbox } from "./Inbox";
@@ -13,6 +13,9 @@ type Card = Pick<CardItem, "key" | "title" | "pill" | "href" | "lines">;
 /** What a supervisor has done this school year, and how far that is from the goal. */
 interface Supervision { shifts: number; hours: number }
 const NONE: Today = { tasks: null, openTasks: 0, parts: null, meetings: [], supervision: null };
+
+/** How to archive old seasons and what else to do about the Wix item limit. */
+const DATA_LIMITS_HELP = "https://github.com/Team-6220/team6220.org/wiki/Data-limits";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -44,7 +47,7 @@ async function load(): Promise<{ needs: Need[]; today: Today }> {
   if (viewer.kind !== "member") return { needs: [], today: NONE };
   const me = viewer.me;
   // Each app is asked on its own, so one that fails doesn't hide the others.
-  const [tasks, lines, parts, cal, forms] = await Promise.all([
+  const [tasks, lines, parts, cal, forms, mine, waiting, usage] = await Promise.all([
     icarus.needsMe(me, icarus.today()).catch(() => null),
     bom.needsMe(me).catch(() => null),
     production.needsMe(me).catch(() => null),
@@ -52,16 +55,36 @@ async function load(): Promise<{ needs: Need[]; today: Today }> {
       .then(([d, signedIn]) => fromCalendar(d, me, calendar.today(), signedIn), () => null),
     // RSVP forms ask the Team Members: mentors and boosters see the results but aren't asked.
     me.badges.includes(BADGES.teamMember) ? rsvp.openForms().then((f) => f.filter((x) => x.mine !== "done").length, () => 0) : 0,
+    // 1-2-3-100: your next step; and, for Operations and the leads, what is waiting to be approved.
+    me.badges.includes(BADGES.teamMember) ? business.my().catch(() => null) : null,
+    me.roles.bizApprover ? business.approvals().then((a) => a.rows.filter((r) => r.status === "waiting").length, () => 0) : 0,
+    // Wix allows a fixed number of items on this site; the people who can archive finished seasons are warned before it fills.
+    me.roles.peopleAdmin ? ops.dataUsage().catch(() => null) : null,
   ]);
   const needs: Need[] = [];
   if (me.roles.team && me.subteams.length === 0) needs.push({ id: "subteams", what: "Pick your subteams so the right meetings and tasks show up for you", app: "Account", status: "Pick", tone: "warn", href: "/apps/account" });
-  if (lines?.toSign) needs.push({ id: "sign", what: `${plural(lines.toSign, "BOM line is", "BOM lines are")} waiting for your signature`, app: "BOM", status: "Sign", tone: "warn", href: "/apps/bom" });
+  if (lines?.toSign) needs.push({ id: "sign", what: `${plural(lines.toSign, "BOM line is", "BOM lines are")} waiting for your signature`, app: "BOM", status: "Sign", tone: "warn", href: "/apps/bom/sign" });
   (tasks?.tasks ?? []).filter((t) => t.dueDate && t.dueDate < icarus.today()).forEach((t) =>
     needs.push({ id: "task-" + t._id, what: `${t.number} ${t.title} was due ${shortDate(t.dueDate!)}`, app: "Icarus", status: "Overdue", tone: "bad", href: "/apps/icarus" }));
-  if (me.roles.team && lines?.toReceive) needs.push({ id: "receive", what: `${plural(lines.toReceive, "ordered item hasn't", "ordered items haven't")} been received yet`, app: "BOM", status: "Receive", tone: "warn", href: "/apps/bom" });
+  if (me.roles.team && lines?.toReceive) needs.push({ id: "receive", what: `${plural(lines.toReceive, "ordered item hasn't", "ordered items haven't")} been received yet`, app: "BOM", status: "Receive", tone: "warn", href: "/apps/bom/arriving" });
   if (me.roles.team && parts?.pendingSetup) needs.push({ id: "setup", what: `${plural(parts.pendingSetup, "Shapeoko part is", "Shapeoko parts are")} waiting for setup`, app: "Production", status: "Set up", tone: "warn", href: "/apps/production" });
+  if (usage && usage.level !== "ok") {
+    const full = usage.level === "full";
+    needs.push({
+      id: "data-limit",
+      what: full ? `The team's database is full (${usage.items} of ${usage.limit} items), so nothing new can be saved` : `The team's database is ${usage.percent}% full (${usage.items} of ${usage.limit} items). Archive finished seasons before it fills`,
+      app: "Web admin", status: full ? "Full" : "Archive", tone: full || usage.level === "high" ? "bad" : "warn", href: DATA_LIMITS_HELP,
+    });
+  }
   needs.push(...(cal?.needs ?? []));
   if (forms) needs.push({ id: "rsvp", what: `${plural(forms, "RSVP form needs", "RSVP forms need")} your answer`, app: "RSVP", status: "Answer", tone: "warn", href: "/apps/rsvp" });
+  if (mine && !mine.settings.exempt.some((e) => e.memberId === me.id) && (mine.rows.length === 0 || !mine.rows.every((r) => r.status === "Done" || r.status === "Approved"))) {
+    const next = mine.rows.find((r) => r.status === "Sent back" || r.status === "Due now" || r.status === "Your turn");
+    const picked = !!mine.records.choice?.option;
+    if (!picked) needs.push({ id: "123-pick", what: `Pick your 1-2-3-100${mine.settings.deadline ? ` (due ${shortDate(mine.settings.deadline)})` : ""}`, app: "Business", status: "Pick", tone: "warn", href: "/apps/business" });
+    else if (next) needs.push({ id: "123-next", what: `1-2-3-100: ${next.step.replace(/^Pick one: /, "")}`, app: "Business", status: next.status === "Sent back" ? "Sent back" : "Your turn", tone: next.status === "Sent back" ? "bad" : "warn", href: "/apps/business" });
+  }
+  if (waiting) needs.push({ id: "123-approve", what: `${plural(waiting, "1-2-3-100 item needs", "1-2-3-100 items need")} your approval`, app: "Business", status: "Review", tone: "warn", href: "/apps/business/approvals" });
   return { needs, today: { tasks: tasks?.tasks ?? null, openTasks: tasks?.open ?? 0, parts: parts?.unclaimed ?? null, meetings: cal?.meetings ?? [], supervision: cal?.supervision ?? null } };
 }
 

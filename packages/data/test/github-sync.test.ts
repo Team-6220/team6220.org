@@ -90,6 +90,20 @@ describe("GitHub two-way sync", () => {
     expect(await s.post({ action: "createGithubIssue", token: lead, taskId: created._id })).toMatchObject({ ok: false, error: "conflict" });
   });
 
+  it("links a task to an issue that already exists, once, and not a pull request", async () => {
+    const task = (await s.post({ action: "saveTask", token: lead, task: { title: "Swerve offsets, again", ownerIds: [] } })).task;
+    const noProject = await s.post({ action: "linkGithubIssue", token: lead, taskId: task._id, number: 7 });
+    expect(noProject).toMatchObject({ ok: false, error: "bad-request" });
+    await s.post({ action: "saveTask", token: lead, task: { _id: task._id, projectId: s.rows("ops_projects")[0]._id } });
+    expect(await s.post({ action: "linkGithubIssue", token: lead, taskId: task._id, number: 8 })).toMatchObject({ ok: false, error: "bad-request" }); // a pull request
+    const linked = await s.post({ action: "linkGithubIssue", token: lead, taskId: task._id, number: 7 });
+    expect(linked).toMatchObject({ ok: true, task: { title: "Swerve offsets, again", githubIssue: { repo: REPO, number: 7 } } });
+    await sync();
+    expect(issue(7).title).toBe("Fix swerve offsets"); // linking changed nothing on GitHub
+    const other = (await s.post({ action: "saveTask", token: lead, task: { title: "Another", projectId: s.rows("ops_projects")[0]._id } })).task;
+    expect(await s.post({ action: "linkGithubIssue", token: lead, taskId: other._id, number: 7 })).toMatchObject({ ok: false, error: "conflict" });
+  });
+
   it("only syncs the team's own organization, stops when paused, and checks GitHub usernames", async () => {
     await s.post({ action: "saveProject", token: lead, project: { name: "Someone else's", githubRepo: "other-org/thing" } });
     await sync();

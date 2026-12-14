@@ -95,6 +95,7 @@ export function parseSheetRows(rows: string[][]): ImportedOrder {
   const sections: ImportedSection[] = [];
   let section: ImportedSection | undefined;
   let rowInSection = 0;
+  const totalNotes = new Map<ImportedSection, string>();
   for (const row of rows.slice(1)) {
     const name = at(row, col.name);
     const isLine = !!name && (!!at(row, col.unitCost) || !!at(row, col.quantity));
@@ -107,7 +108,12 @@ export function parseSheetRows(rows: string[][]): ImportedOrder {
     if (!section) continue;
     rowInSection++;
     // Columns J and K beside a vendor's first and third rows hold its total and its order date and approval.
-    if (rowInSection === 1) section.finalTotal = parseMoney(at(row, col.total));
+    if (rowInSection === 1) {
+      const total = at(row, col.total);
+      section.finalTotal = parseMoney(total);
+      // Words where the store total goes ("Combined w/ Order 2") are kept, as a note on the vendor's first item.
+      if (total && section.finalTotal === null) totalNotes.set(section, total);
+    }
     if (rowInSection === 3) {
       section.orderDate = at(row, col.subtotal);
       section.approvalName = at(row, col.total);
@@ -130,6 +136,9 @@ export function parseSheetRows(rows: string[][]): ImportedOrder {
       ordered: at(row, col.ordered).toUpperCase() === "TRUE",
       received: at(row, col.received).toUpperCase() === "TRUE",
     });
+  }
+  for (const [box, note] of totalNotes) {
+    if (box.lines[0]) box.lines[0].comments = [box.lines[0].comments, `Store total: ${note}`].filter(Boolean).join(" · ");
   }
   if (!sections.some((s) => s.lines.length)) warnings.push("No items were found in this file.");
   return { sections: sections.filter((s) => s.lines.length), warnings };

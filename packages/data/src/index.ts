@@ -12,19 +12,21 @@ export * as site from "./site";
 export { inventory } from "./inventory/index.ts";
 // Shared by the operations apps (Icarus, Production, BOM): who is looking, projects, people, history, subteams.
 export * as ops from "./ops";
-export { OpsError, type OpsErrorCode, type OpsViewer, type Me, type Roles, type Person, type Project, type HistoryEntry, type RecordLink, type RecordKind } from "./ops/types";
+export { OpsError, type OpsErrorCode, type OpsViewer, type Me, type Roles, type Person, type Project, type ProjectStatus, type HistoryEntry, type RecordLink, type RecordKind } from "./ops/types";
 // BOM app data (apps/bom).
 export * as bom from "./bom";
-export type { Bom, Order as BomOrder, Section as BomSection, Line as BomLine, LineInput as BomLineInput, LineState as BomLineState, OrderDetail as BomOrderDetail, Stamp } from "./bom/types";
+export type { Bom, Order as BomOrder, Section as BomSection, Line as BomLine, LineInput as BomLineInput, LineState as BomLineState, OrderDetail as BomOrderDetail, Placeholder as BomPlaceholder, Preference as BomPreference, Vendor as BomVendor, Stamp } from "./bom/types";
 // Icarus app data (apps/icarus): tasks, the Gantt chart, milestones, events, seasons, templates.
 export * as icarus from "./icarus";
 export type { Task, TaskStatus, TaskComment, MaterialNeed, Milestone, TeamEvent, Season, Template } from "./icarus/types";
-export type { Gantt, GanttDay, GanttGroup, GanttLine, GanttRow } from "./icarus/gantt";
+export type { Gantt, GanttDay, GanttEvent, GanttGroup, GanttItem, GanttProject } from "./icarus/gantt";
+export type { LogKind, LogRow } from "./icarus/log";
+export type { FileTask, IcarusFile } from "./icarus/exchange";
 export type { IcarusData } from "./icarus";
 export type { Draft } from "./ops/types";
 // Production app data (apps/production): part requests, the tracker, the print queue.
 export * as production from "./production";
-export type { Part, PartRequest, PartStatus, Method as PartMethod, Priority as PartPriority, WorkEntry, PrintDetails } from "./production/types";
+export type { Part, PartRequest, PartStatus, PartEvent, EventKind as PartEventKind, FileLink, PrintStage, Method as PartMethod, Priority as PartPriority, WorkEntry, PrintDetails } from "./production/types";
 // A small window into Inventory for the other apps: what parts we have, add stock, create a part.
 export * as stock from "./inventory/stock";
 export type { StockItem } from "./inventory/stock";
@@ -40,7 +42,9 @@ export type { CalEvent, CalEventType, CalendarData, PartDay, Shift, StepStatus, 
 export type { ShiftTimes } from "./calendar";
 export type { EventLinks, IcsItem } from "./calendar";
 // RSVP: forms for competitions and events, answers, who's coming, reminders.
+export * as business from "./business";
 export * as rsvp from "./rsvp";
+export type { BizStats, Grant, GrantPublic, Sponsor, SponsorPublic } from "./business/types";
 export type { DayAnswer, EventInfo, ManageRow, OpenForm, PrivateRow, Question, QuestionType, ResultRow, Results, RsvpAnswer, RsvpForm, RsvpSettings } from "./rsvp/types";
 // Your inbox, notification settings and Discord link.
 export * as notifications from "./notifications";

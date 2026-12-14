@@ -32,11 +32,11 @@ seedMock((db) => {
   }
   db.save("att_settings", { ...DEFAULT_SETTINGS });
   const now = today();
-  const meetings = db.rows<CalEvent>("cal_events").filter((e) => e.type === "meeting" && !e.cancelled && e.startDate <= now);
+  const meetings = db.rows<CalEvent>("cal_events").filter((e) => e.type === "meeting" && !e.cancelled && e.startDate < now); // today's sign-ins start empty, so the kiosk can be tried on a meeting day
   meetings.forEach((m, n) => {
     ROSTER.forEach(([studentId], i) => {
       // A steady pattern: most people come, each misses a few different days.
-      if ((n * 7 + i * 3) % 9 === 0 && m.startDate !== now) return;
+      if ((n * 7 + i * 3) % 9 === 0) return;
       const start = m.startTime || "15:20";
       const minute = (i * 4 + n) % 20;
       const early = Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) + minute;

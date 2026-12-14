@@ -29,8 +29,8 @@ async function loadRows(): Promise<Row[]> {
     rows.push({ text: `${plural(tasks.open, "task is", "tasks are")} assigned to you${overdue}`, href: "/apps/icarus" });
   }
   if (me.roles.team && me.subteams.length === 0) rows.push({ text: "Pick your subteams", href: "/apps/icarus" });
-  if (lines?.toSign) rows.push({ text: `${plural(lines.toSign, "BOM line is", "BOM lines are")} waiting for your signature`, href: "/apps/bom" });
-  if (me.roles.team && lines?.toReceive) rows.push({ text: `${plural(lines.toReceive, "ordered item hasn't", "ordered items haven't")} been received yet`, href: "/apps/bom" });
+  if (lines?.toSign) rows.push({ text: `${plural(lines.toSign, "BOM line is", "BOM lines are")} waiting for your signature`, href: "/apps/bom/sign" });
+  if (me.roles.team && lines?.toReceive) rows.push({ text: `${plural(lines.toReceive, "ordered item hasn't", "ordered items haven't")} been received yet`, href: "/apps/bom/arriving" });
   if (parts?.claimed) rows.push({ text: `You have claimed ${plural(parts.claimed, "part", "parts")} in Production`, href: "/apps/production" });
   if (me.roles.team && parts?.pendingSetup) rows.push({ text: `${plural(parts.pendingSetup, "Shapeoko part is", "Shapeoko parts are")} waiting for setup`, href: "/apps/production" });
   return rows;

@@ -74,7 +74,8 @@
           {
             "name": "My shifts",
             "icon": "user",
-            "view": "myshifts"
+            "view": "myshifts",
+            "for": "supervisor"
           },
           {
             "name": "Open shifts",
@@ -84,12 +85,14 @@
           {
             "name": "Supervisors",
             "icon": "people",
-            "view": "supervisors"
+            "view": "supervisors",
+            "for": "scheduler"
           },
           {
             "name": "Become a supervisor",
             "icon": "shield",
-            "view": "become"
+            "view": "become",
+            "unless": "team"
           }
         ]
       },
@@ -99,22 +102,26 @@
           {
             "name": "New event",
             "icon": "plus",
-            "view": "new"
+            "view": "new",
+            "for": "scheduler"
           },
           {
             "name": "Meeting schedule",
             "icon": "clock",
-            "view": "schedule"
+            "view": "schedule",
+            "for": "scheduler"
           },
           {
             "name": "Assign meetings",
             "icon": "people",
-            "view": "assign"
+            "view": "assign",
+            "for": "lead"
           },
           {
             "name": "View as a member",
             "icon": "eye",
-            "view": "member"
+            "view": "member",
+            "for": "lead"
           }
         ]
       }
@@ -141,7 +148,7 @@
           {
             "name": "Gantt chart",
             "icon": "gantt",
-            "view": "gantt"
+            "view": ""
           },
           {
             "name": "Kanban board",
@@ -180,7 +187,8 @@
           }
         ]
       }
-    ]
+    ],
+    "ready": true
   },
   {
     "id": "attendance",
@@ -371,23 +379,7 @@
     "sections": [
       {
         "label": "Orders",
-        "items": [
-          {
-            "name": "Order 1",
-            "icon": "list",
-            "view": "order"
-          },
-          {
-            "name": "Summer Bot 1",
-            "icon": "list",
-            "view": "order"
-          },
-          {
-            "name": "Mouser order",
-            "icon": "list",
-            "view": "order"
-          }
-        ]
+        "items": []
       },
       {
         "label": "For me",
@@ -424,14 +416,16 @@
           }
         ]
       }
-    ]
+    ],
+    "ready": true
   },
   {
     "id": "business",
     "name": "Business",
     "description": "1-2-3-100 fundraising, sponsor and grant trackers.",
     "href": "/apps/business",
-    "status": "planned",
+    "status": "live",
+    "ready": true,
     "access": "team",
     "category": "Operations",
     "icon": "biz",
@@ -452,12 +446,12 @@
           {
             "name": "Grants",
             "icon": "coin",
-            "view": "grant"
+            "view": "grants"
           },
           {
             "name": "Sponsor pitches",
             "icon": "mail",
-            "view": "sponsor"
+            "view": "pitches"
           },
           {
             "name": "Merch",
@@ -472,12 +466,12 @@
           {
             "name": "Sponsor tracker",
             "icon": "list",
-            "view": "sponsors_t"
+            "view": "sponsor-tracker"
           },
           {
             "name": "Grant tracker",
             "icon": "list",
-            "view": "grants_t"
+            "view": "grant-tracker"
           },
           {
             "name": "Stats",
@@ -550,6 +544,7 @@
   },
   {
     "id": "production",
+    "ready": true,
     "name": "Production",
     "description": "Request parts, see what to make next, and run the print queue.",
     "href": "/apps/production",
@@ -584,7 +579,7 @@
           {
             "name": "Tracker",
             "icon": "list",
-            "view": "tracker"
+            "view": ""
           },
           {
             "name": "Shapeoko pending",

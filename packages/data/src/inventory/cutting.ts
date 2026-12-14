@@ -80,6 +80,31 @@ export async function load(): Promise<{ materials: Material[]; pieces: StockPiec
   return { materials, pieces, reserved };
 }
 
+/** One length of tube, shaft or angle in Inventory's raw materials (no width), for the Cut optimizer's 1D tab. */
+export interface LinearPiece {
+  id: string;
+  material: string;
+  description: string;
+  /** Inches. */
+  length: number;
+  quantity: number;
+}
+
+/** Raw materials that are a length and nothing else. */
+export async function linearPieces(): Promise<LinearPiece[]> {
+  const { tables } = await (await inventory()).loadAll();
+  const listValue = (id: unknown) => String(tables.lists.find((l) => l.id === id)?.value ?? "");
+  return tables.rawMaterials
+    .filter((r) => !r.archivedAt && Number(r.quantity) > 0 && Number(r.lengthValue) > 0 && !(Number(r.widthValue) > 0))
+    .map((r) => ({
+      id: String(r.id),
+      material: listValue(r.materialTypeId),
+      description: String(r.description ?? ""),
+      length: Math.round(Number(r.lengthValue) * toInches(listValue(r.dimUnitId) || "in") * 1e4) / 1e4,
+      quantity: Number(r.quantity) || 1,
+    }));
+}
+
 /** A piece's outline in its own unit: the traced shape, or a rectangle from its length and width. */
 function outline(r: Row): Polygon | null {
   const shape = r.shape as { points?: Polygon } | undefined;

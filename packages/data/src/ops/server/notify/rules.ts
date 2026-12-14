@@ -4,7 +4,7 @@ import type { Doc } from "../env";
 import type { Outgoing } from "./outbox";
 
 const taskName = (t: Doc) => `t${t.number} ${t.title}`;
-const taskUrl = (t: Doc) => `/apps/icarus?task=${encodeURIComponent(String(t._id))}`;
+const taskUrl = (t: Doc) => `/apps/icarus/task?t=${encodeURIComponent(String(t._id))}`;
 const ids = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 
 /** A task was created or edited: the people added to it, and (when it's done) the people on tasks that waited for it. */
@@ -38,15 +38,20 @@ export function commentAdded(comment: Doc, task: Doc, people: Doc[]): Outgoing[]
   ];
 }
 
-const PART_NEWS: Record<string, string> = { "in-progress": "is being made", cut: "was cut", done: "is finished" };
+const PART_NEWS: Record<string, string> = { "in-progress": "is being made", printing: "is printing", done: "is finished" };
 
-/** A part request moved along: tell the designer. */
+/** A part request moved along: tell the designer; when Design asks to cancel, tell whoever claimed it. */
 export function partSaved(before: Doc | null, after: Doc): Outgoing[] {
+  if (!before || before.status === after.status) return [];
+  const record = { kind: "part", id: String(after._id) };
+  if (after.status === "cancel-requested") {
+    const claimers = [...new Set(((after.work as Doc[] | undefined) ?? []).map((w) => String(w.memberId)))];
+    return [{ kind: "part.cancel", to: claimers, title: `${after.cancelRequestedBy || "Design"} asked to cancel ${after.partName}`, text: "Open it and verify the cancel.", url: "/apps/production", record }];
+  }
   const news = PART_NEWS[String(after.status)];
-  if (!before || before.status === after.status || !news) return [];
-  // The maker's note on the last finished piece says where it is.
-  const note = after.status === "in-progress" ? "" : String((after.work as Doc[] | undefined)?.filter((w) => w.result === "finished").at(-1)?.note ?? "");
-  return [{ kind: "part.progress", to: [String(after.designerId ?? "")], title: `Your part ${after.partName} ${news}`, text: note, url: "/apps/production", record: { kind: "part", id: String(after._id) } }];
+  if (!news) return [];
+  const where = after.status === "done" ? String(after.location ?? "") : "";
+  return [{ kind: "part.progress", to: [String(after.designerId ?? "")], title: `Your part ${after.partName} ${news}`, text: where ? `On ${where}` : "", url: "/apps/production", record }];
 }
 
 /** BOM lines were fully signed, ordered or received: one notification for each person who asked for some of them. */
@@ -124,6 +129,26 @@ export function rsvpReminder(form: Doc, event: Doc, to: string[], includeLink = 
 /** The morning a form is due: the leads hear how many have finished. */
 export function rsvpSummary(form: Doc, event: Doc, to: string[], finished: number, asked: number, dedupeKey?: string): Outgoing {
   return { kind: "rsvp.summary", to, title: `${event.title} RSVP is due today: ${finished} of ${asked} have answered`, text: `${asked - finished} still need to.`, url: `/apps/rsvp/results?id=${encodeURIComponent(String(form._id))}`, record: { kind: "rsvp", id: String(form._id) }, ...(dedupeKey ? { dedupeKey } : {}) };
+}
+
+/** A student sent a plan or a result: Operations and the leads are asked to look at it. */
+export function bizWaiting(student: string, what: string, to: string[]): Outgoing {
+  return { kind: "biz.waiting", to, title: `${student} sent ${what} for approval`, text: "Open Approvals to read it.", url: "/apps/business/approvals" };
+}
+
+/** Operations approved something, or sent it back with a note: the student hears. */
+export function bizDecided(what: string, approved: boolean, note: string, to: string): Outgoing {
+  return { kind: "biz.decided", to: [to], title: approved ? `Approved: ${what}` : `Sent back: ${what}`, text: approved ? "You can go on to the next step." : note, url: "/apps/business" };
+}
+
+/** A follow-up to a sponsor pitch is due (the student sends it themselves, only if there was no reply). */
+export function bizFollowUp(student: string, company: string, n: number, dedupeKey: string): Outgoing {
+  return { kind: "biz.followup", to: [student], title: `Follow-up ${n} to ${company} is due`, text: "Send it if they haven't replied. Skip it if they have.", url: "/apps/business/pitches", dedupeKey };
+}
+
+/** The 1-2-3-100 reminder: to students who aren't done. */
+export function bizReminder(to: string[], deadline: string, dedupeKey?: string): Outgoing {
+  return { kind: "biz.reminder", to, title: "Finish your 1-2-3-100", text: deadline ? `It's due ${deadline}.` : "Open it to see your next step.", url: "/apps/business", ...(dedupeKey ? { dedupeKey } : {}) };
 }
 
 /** Someone asked to become a supervisor. */

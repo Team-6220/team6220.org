@@ -11,8 +11,10 @@ import { SiteError } from "../../site/types";
 import type { VerifyViewer } from "../../site/verify";
 import { actorFor, requireRole, type Who } from "./auth";
 import * as account from "./account";
+import * as archive from "./archive";
 import * as attendance from "./attendance";
 import * as bom from "./bom";
+import * as business from "./business";
 import * as calendar from "./calendar";
 import { withCallBudget } from "./budget";
 import { eventItems, icsText } from "../../calendar/ics";
@@ -21,12 +23,16 @@ import type { CalEvent } from "../../calendar/types";
 import { Ctx, sha256Hex, VISITOR, type Actor } from "./context";
 import { ApiError, apiError, type Doc, type OpsEnv } from "./env";
 import * as events from "./events";
+import * as fundraising from "./fundraising";
+import * as resources from "./resources";
+import * as benefits from "./benefits";
 import * as github from "./github";
 import * as icarus from "./icarus";
 import * as rsvp from "./rsvp";
 import * as inbox from "./inbox";
 import * as notify from "./notify";
-import { runReminders, runRsvpReminders } from "./notify/reminders";
+import { runBizReminders, runReminders, runRsvpReminders } from "./notify/reminders";
+import * as production from "./production";
 import * as records from "./records";
 import * as shared from "./shared";
 import * as supervision from "./supervision";
@@ -68,17 +74,53 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   setMySubteams: { who: "team", run: shared.setMySubteams },
   setSubteams: { who: "peopleAdmin", run: shared.setSubteams },
   syncPeople: { who: "peopleAdmin", run: shared.syncPeople },
+  // Archiving finished seasons and watching the Wix item limit (archive.ts).
+  archiveAttendance: { who: "peopleAdmin", run: archive.archiveAttendance },
+  archiveBom: { who: "peopleAdmin", run: archive.archiveBom },
+  archiveIcarus: { who: "peopleAdmin", run: archive.archiveIcarus },
+  restoreArchive: { who: "peopleAdmin", run: archive.restoreArchive },
+  listArchives: { who: "peopleAdmin", run: archive.listArchives },
+  dataUsage: { who: "peopleAdmin", run: archive.dataUsage },
   // BOM (bom.ts)
   saveBom: { who: "lead", run: bom.saveBom },
   createOrder: { who: "lead", run: bom.createOrder },
   addSection: { who: "team", run: bom.addSection },
+  renameSection: { who: "team", run: bom.renameSection },
+  removeSection: { who: "team", run: bom.removeSection },
+  finalizeOrder: { who: "team", run: bom.finalizeOrder },
+  reopenOrder: { who: "team", run: bom.reopenOrder },
+  moveLines: { who: "team", run: bom.moveLines },
+  reorderLine: { who: "team", run: bom.reorderLine },
+  // Production (production.ts): Design and Manufacturing are checked inside, from badges
+  requestParts: { who: "team", agent: true, run: production.requestParts },
+  partStep: { who: "team", run: production.partStep },
+  savePart: { who: "team", agent: true, run: production.savePart },
+  listParts: { who: "team", agent: true, run: production.listParts },
+  uploadPartFile: { who: "team", run: production.uploadPartFile },
+  getPartFile: { who: "team", run: production.getPartFile },
+  savePrint: { who: "team", run: production.savePrint },
+  addPartComment: { who: "team", agent: true, run: production.addPartComment },
+  reorderPrints: { who: "team", run: production.reorderPrints },
+  rememberCutPlan: { who: "team", run: production.rememberCutPlan },
+  clearCutPlan: { who: "team", run: production.clearCutPlan },
+  addPlaceholder: { who: "team", agent: true, run: bom.addPlaceholder },
+  savePlaceholder: { who: "team", run: bom.savePlaceholder },
+  removePlaceholder: { who: "team", run: bom.removePlaceholder },
+  approvePlaceholder: { who: "team", run: bom.approvePlaceholder },
+  saveVendor: { who: "lead", run: bom.saveVendor },
+  removeVendor: { who: "lead", run: bom.removeVendor },
+  savePreference: { who: "lead", run: bom.savePreference },
+  removePreference: { who: "lead", run: bom.removePreference },
+  bomArriving: { who: "team", agent: true, run: bom.arriving },
+  bomWaiting: { who: "approver", agent: true, run: bom.waiting },
   saveLine: { who: "team", agent: true, run: bom.saveLine },
   addLines: { who: "team", agent: true, run: bom.addLines },
   removeLine: { who: "team", run: bom.removeLine },
   reopenLine: { who: "lead", run: bom.reopenLine },
   signLines: { who: "approver", run: bom.signLines },
   approveSection: { who: "approver", run: bom.approveSection },
-  markOrdered: { who: "approver", run: bom.markOrdered },
+  setTotal: { who: "approver", run: bom.setTotal },
+  setOrdered: { who: "approver", run: bom.setOrdered },
   receiveLines: { who: "team", agent: true, run: bom.receiveLines },
   linkLineToInventory: { who: "team", agent: true, run: bom.linkLineToInventory },
   importOrder: { who: "lead", run: bom.importOrder },
@@ -108,6 +150,65 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   attKioskRegister: { who: "anyone", run: attendance.attKioskRegister },
   attKioskToday: { who: "anyone", run: attendance.attKioskToday },
   attKioskQuick: { who: "anyone", run: attendance.attKioskQuick },
+  // Business: Sponsor tracker, Grant tracker, Stats (business.ts)
+  bizSponsors: { who: "team", run: business.bizSponsors },
+  bizAddSponsor: { who: "team", run: business.bizAddSponsor },
+  bizSaveSponsor: { who: "business", run: business.bizSaveSponsor },
+  bizImportSponsors: { who: "business", run: business.bizImportSponsors },
+  bizGrants: { who: "team", run: business.bizGrants },
+  bizAddGrant: { who: "team", run: business.bizAddGrant },
+  bizSaveGrant: { who: "business", run: business.bizSaveGrant },
+  bizImportGrants: { who: "business", run: business.bizImportGrants },
+  bizImportSponsorsCsv: { who: "business", run: business.bizImportSponsorsCsv },
+  bizImportGrantsCsv: { who: "business", run: business.bizImportGrantsCsv },
+  bizDeleteSponsor: { who: "business", run: business.bizDeleteSponsor },
+  bizDeleteGrant: { who: "business", run: business.bizDeleteGrant },
+  bizGrantToSponsor: { who: "business", run: business.bizGrantToSponsor },
+  bizStats: { who: "team", run: business.bizStats },
+  // 1-2-3-100 (fundraising.ts)
+  bizMy: { who: "team", run: fundraising.bizMy },
+  bizPick: { who: "team", run: fundraising.bizPick },
+  bizItemSave: { who: "team", run: fundraising.bizItemSave },
+  bizItemSend: { who: "team", run: fundraising.bizItemSend },
+  bizAttach: { who: "team", run: fundraising.bizAttach },
+  bizFile: { who: "team", run: fundraising.bizFile },
+  bizPitchSent: { who: "team", run: fundraising.bizPitchSent },
+  bizPitchReply: { who: "team", run: fundraising.bizPitchReply },
+  bizPitchSend: { who: "team", run: fundraising.bizPitchSend },
+  bizFollowUpSent: { who: "team", run: fundraising.bizFollowUpSent },
+  bizMerchAdd: { who: "team", run: fundraising.bizMerchAdd },
+  bizMerchRemove: { who: "team", run: fundraising.bizMerchRemove },
+  bizMerchDone: { who: "team", run: fundraising.bizMerchDone },
+  bizApprovals: { who: "business", run: fundraising.bizApprovals },
+  bizReview: { who: "business", run: fundraising.bizReview },
+  bizDecide: { who: "bizApprover", run: fundraising.bizDecide },
+  bizStatus: { who: "business", run: fundraising.bizStatus },
+  bizRemind: { who: "bizApprover", run: fundraising.bizRemind },
+  bizRoster: { who: "business", run: fundraising.bizRoster },
+  bizGetSettings: { who: "team", run: fundraising.bizGetSettings },
+  bizSaveSettings: { who: "lead", run: fundraising.bizSaveSettings },
+  bizDistance: { who: "team", run: fundraising.bizDistance },
+  bizTemplates: { who: "team", run: resources.bizTemplates },
+  bizTemplateSave: { who: "bizApprover", run: resources.bizTemplateSave },
+  bizEmails: { who: "business", run: resources.bizEmails },
+  bizBenefits: { who: "business", run: benefits.bizBenefits },
+  bizBenefitSet: { who: "business", run: benefits.bizBenefitSet },
+  bizLogoSet: { who: "business", run: benefits.bizLogoSet },
+  bizPostMark: { who: "business", run: benefits.bizPostMark },
+  bizSocial: { who: "business", run: benefits.bizSocial },
+  bizSocialSave: { who: "bizApprover", run: benefits.bizSocialSave },
+  bizSocialBackground: { who: "bizApprover", run: benefits.bizSocialBackground },
+  bizSocialImage: { who: "business", run: benefits.bizSocialImage },
+  bizPacket: { who: "team", run: benefits.bizPacket },
+  bizPacketUpload: { who: "packetUploader", run: benefits.bizPacketUpload },
+  bizPacketFile: { who: "team", run: benefits.bizPacketFile },
+  bizSendEmail: { who: "bizApprover", run: resources.bizSendEmail },
+  bizHelperCheck: { who: "bizApprover", run: resources.bizHelperCheck },
+  bizTestEmails: { who: "bizApprover", run: resources.bizTestEmails },
+  bizBank: { who: "team", run: resources.bizBank },
+  bizBankAdd: { who: "team", run: resources.bizBankAdd },
+  bizBankSave: { who: "lead", run: resources.bizBankSave },
+  bizBankRemove: { who: "lead", run: resources.bizBankRemove },
   // RSVP (rsvp.ts)
   rsvpOpen: { who: "team", run: rsvp.rsvpOpen },
   rsvpAnswer: { who: "team", run: rsvp.rsvpAnswer },
@@ -122,11 +223,15 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
   removeIcarusRecord: { who: "lead", run: icarus.removeIcarusRecord },
   listTasks: { who: "viewer", agent: true, run: icarus.listTasks },
   saveTask: { who: "team", agent: true, run: icarus.saveTask },
+  uploadTaskFile: { who: "team", run: icarus.uploadTaskFile },
+  getTaskFile: { who: "viewer", run: icarus.getTaskFile },
   addTaskComment: { who: "team", agent: true, run: icarus.addTaskComment },
   needsAttention: { who: "viewer", agent: true, run: icarus.needsAttention },
   lookupEvent: { who: "team", agent: true, run: events.lookupEvent },
   // GitHub (github.ts)
   createGithubIssue: { who: "team", run: github.createGithubIssue },
+  linkGithubIssue: { who: "team", run: github.linkGithubIssue },
+  listGithubIssues: { who: "team", run: github.listGithubIssues },
   syncGithubNow: { who: "team", run: github.syncGithubNow },
   setGithubLogin: { who: "team", run: github.setGithubLogin },
   listTeamEvents: { who: "team", agent: true, run: events.listTeamEvents },
@@ -135,13 +240,16 @@ const ACTIONS: Record<string, { who: Who; agent?: boolean; run: Action }> = {
 /** Jobs the timer may run. */
 const JOBS: Record<string, Action> = {
   syncGithub: (ctx) => github.syncGithub(ctx),
+  archiveOldSeasons: (ctx) => archive.archiveOldSeasons(ctx),
   refreshEvents: (ctx) => events.refreshEvents(ctx),
   sendDeliveries: (ctx) => notify.sendDeliveries(ctx),
   runReminders: (ctx) => runReminders(ctx),
   runRsvpReminders: (ctx) => runRsvpReminders(ctx),
+  runBizReminders: (ctx) => runBizReminders(ctx),
 };
 
-const MAX_BODY_BYTES = 2_000_000;
+/** Big enough for a 25 MB file sent as text (about a third bigger), which is the largest upload there is. */
+const MAX_BODY_BYTES = 36_000_000;
 
 export interface OpsDeps {
   /** Who is asking, from the Wix session (site/verify.ts). */
@@ -163,16 +271,24 @@ function opsFailure(err: unknown, who: string): Response {
   if (err instanceof ApiError || err instanceof SiteError) {
     return reply(failureStatus(err.code), { ok: false, error: err.code, message: err.message });
   }
+  // Wix refuses every save once the site holds its limit of data items (WDE0195). Say so, because it looks like a bug otherwise.
+  const wixCode = (err as { details?: { applicationError?: { code?: string } } } | null)?.details?.applicationError?.code;
+  if (wixCode === "WDE0195" || (err instanceof Error && err.message.includes("WDE0195"))) {
+    console.error(`${who}: the site's data item limit is full`);
+    return reply(507, { ok: false, error: "database-full", message: "The team's database is full (Wix allows 4,000 items on this site), so nothing new can be saved. Tell a web admin." });
+  }
   console.error(`${who}: unexpected error`, err instanceof Error ? err.name : "unknown");
   return reply(500, { ok: false, error: "server-error", message: "Something went wrong on the operations server." });
 }
 
 export async function handleOpsRequest(request: Request, deps: OpsDeps): Promise<Response> {
+  let who = "ops api";
   try {
     if (request.method !== "POST") throw apiError("bad-request", "Use POST.");
     const body = await readJsonObject(request, MAX_BODY_BYTES);
     const action = typeof body.action === "string" && Object.hasOwn(ACTIONS, body.action) ? ACTIONS[body.action] : undefined;
     if (!action) throw apiError("bad-request", "Unknown action.");
+    who = `ops api (${body.action})`; // so the log says which action failed
     // Sign-in lives in a cookie, so refuse other websites' requests. Apollo sends a key, not a cookie.
     if (typeof body.apiKey !== "string" || !body.apiKey) guardSameSite(request);
     const env = withCallBudget(deps.env);
@@ -181,7 +297,41 @@ export async function handleOpsRequest(request: Request, deps: OpsDeps): Promise
     if (!actor.agent) requireRole(actor, action.who);
     return await run(new Ctx(env, actor), action.run, body);
   } catch (err) {
-    return opsFailure(err, "ops api");
+    return opsFailure(err, who);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The sponsorship packet
+// ---------------------------------------------------------------------------------------------------------
+
+/** GET /api/sponsorship-packet.pdf: the newest packet uploaded on the Business app's Sponsorship packet screen, for the
+ *  main site's Sponsors page. Public (the packet is meant to be shared). Until one is uploaded, or if the Drive helper
+ *  can't be reached, it sends people to the packet kept in the website's own files. */
+/** The newest packet's bytes, kept for a while so the next person doesn't wait for Drive. */
+const packetCache = new Map<string, { bytes: Uint8Array; until: number }>();
+
+export async function handleSponsorshipPacket(request: Request, deps: { env: OpsEnv }): Promise<Response> {
+  const fallback = () => new Response(null, { status: 302, headers: { location: new URL("/sponsorship-packet.pdf", request.url).href, "cache-control": "no-store" } });
+  try {
+    if (request.method !== "GET") throw apiError("bad-request", "Use GET.");
+    const env = withCallBudget(deps.env);
+    const rows = (await env.data.query("biz_packets", {}, 100)) as unknown as { file: { id: string; name: string }; uploadedAt: string }[];
+    const newest = [...rows].reverse().sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))[0];
+    if (!newest) return fallback();
+    let bytes = packetCache.get(newest.file.id);
+    if (!bytes || bytes.until < Date.now()) {
+      const got = await fundraising.drive(new Ctx(env, VISITOR), { action: "get", id: newest.file.id });
+      const data = Uint8Array.from(atob(String(got.data ?? "")), (c) => c.charCodeAt(0));
+      if (!data.length) return fallback();
+      bytes = { bytes: data, until: Date.now() + 60 * 60 * 1000 };
+      packetCache.clear();
+      packetCache.set(newest.file.id, bytes);
+    }
+    return new Response(bytes.bytes.slice().buffer as ArrayBuffer, { status: 200, headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="Los Al Robotics Sponsorship Packet.pdf"`, "cache-control": "public, max-age=3600" } });
+  } catch (err) {
+    console.error("sponsorship packet: using the saved file", err instanceof Error ? err.name : "unknown");
+    return fallback();
   }
 }
 

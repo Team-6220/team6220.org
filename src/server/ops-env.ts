@@ -1,7 +1,7 @@
 // Connects the operations server (packages/data/src/ops/server) to Wix: collections, badges, members and secrets, all
 // with elevated permissions, because the server writes collections that members can only read (Wix docs: "Elevate API
 // call permissions"). The logic is in packages/data and is unit-tested against a fake; this file is only the plumbing.
-import { auth } from "@wix/essentials";
+import { auth, httpClient } from "@wix/essentials";
 import { items } from "@wix/data";
 import { files } from "@wix/media";
 import { badgeAssignments, badgesV2, members } from "@wix/members";
@@ -14,6 +14,7 @@ const bulkInsert = auth.elevate(items.bulkInsert);
 const save = auth.elevate(items.save);
 const bulkSave = auth.elevate(items.bulkSave);
 const remove = auth.elevate(items.remove);
+const bulkRemove = auth.elevate(items.bulkRemove) as (collection: string, ids: string[]) => Promise<{ errors?: { message?: string; code?: string }[] }>;
 const patch = auth.elevate(items.patch) as unknown as (collection: string, id: string, changes: { action: string; fieldPath: string; value: unknown }[]) => Promise<Doc>;
 const queryAssignments = auth.elevate(badgeAssignments.queryBadgeAssignments);
 const createAssignments = auth.elevate(badgeAssignments.bulkCreateBadgeAssignments);
@@ -43,11 +44,21 @@ const answerCache = new Map<string, { value: string; until: number }>();
 export const opsEnv: OpsEnv = {
   data: {
     async query(collection, filter = {}, limit = 1000, sort, skip = 0) {
-      let q = query(collection);
-      for (const [field, value] of Object.entries(filter)) q = q.eq(field, value);
-      if (sort) q = sort.descending ? q.descending(sort.field) : q.ascending(sort.field);
-      if (skip) q = q.skip(skip);
-      return (await q.limit(limit).find()).items as Doc[];
+      // Wix gives at most 1000 items per query, so a bigger limit is read a page at a time.
+      const out: Doc[] = [];
+      let offset = skip;
+      while (out.length < limit) {
+        const take = Math.min(DATA_CHUNK, limit - out.length);
+        let q = query(collection);
+        for (const [field, value] of Object.entries(filter)) q = q.eq(field, value);
+        if (sort) q = sort.descending ? q.descending(sort.field) : q.ascending(sort.field);
+        if (offset) q = q.skip(offset);
+        const page = (await q.limit(take).find()).items as Doc[];
+        out.push(...page);
+        if (page.length < take) break;
+        offset += page.length;
+      }
+      return out;
     },
     async queryIds(collection, ids) {
       const found = await Promise.all(chunks(ids, 100).map(async (part) => (await query(collection).hasSome("_id", part).limit(100).find()).items as Doc[]));
@@ -71,6 +82,9 @@ export const opsEnv: OpsEnv = {
     },
     async remove(collection, id) {
       await remove(collection, id);
+    },
+    async removeMany(collection, ids) {
+      for (const part of chunks(ids, DATA_CHUNK)) throwBulkErrors(await bulkRemove(collection, part), `removing from ${collection}`);
     },
     async increment(collection, id, field, delta) {
       try {
@@ -147,6 +161,13 @@ export const opsEnv: OpsEnv = {
     },
     put: (key, value, seconds) => void answerCache.set(key, { value, until: Date.now() + seconds * 1000 }),
     remove: (key) => void answerCache.delete(key),
+  },
+  // Wix's own count of items in use against the plan's limit (https://dev.wix.com/docs/api-reference/business-solutions/cms/operations/site-data-usage/get-site-data-usage).
+  async dataUsage() {
+    const res = await httpClient.fetchWithAuth("https://www.wixapis.com/wix-data/v1/site-data-usage/v1/site-data-usage?fields=totalUsedLive&fields=itemCountLimit");
+    if (!res.ok) throw new Error(`Wix site data usage answered ${res.status}.`);
+    const usage = ((await res.json()) as { siteDataUsage?: { itemCountLimit?: string; totalUsedLive?: { items?: string } } }).siteDataUsage;
+    return { items: Number(usage?.totalUsedLive?.items ?? 0), limit: Number(usage?.itemCountLimit ?? 0) };
   },
   now: () => new Date(),
   callsLeft: () => Infinity,

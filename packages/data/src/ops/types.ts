@@ -46,6 +46,14 @@ export interface Roles {
   peopleAdmin: boolean;
   /** May run the Business app's trackers and approvals: Operations (the subteam), Leads, Mentors and Boosters. */
   business: boolean;
+  /** May approve 1-2-3-100 plans and results: everyone in the Operations subteam, and every lead. Mentors and boosters see everything but do not approve. */
+  bizApprover: boolean;
+  /** May upload the sponsorship packet: Operations, Leads and Web Admins. */
+  packetUploader: boolean;
+  /** May request, edit and cancel parts in Production: the Design subteam and Leads. */
+  design: boolean;
+  /** May claim, pause and finish parts in Production, and set up Shapeoko parts: the Manufacturing subteam and Leads. */
+  manufacturing: boolean;
   /** May change the Calendar: events, breaks, Meeting schedule, one day's meeting (Leads, Mentors and Boosters). */
   scheduler: boolean;
   /** May see Attendance: the team, and Attendance Admins who are not on it. */
@@ -81,6 +89,8 @@ export interface Person extends Item {
   githubLogin?: string;
   subteams: string[];
   active: boolean;
+  /** Shown in the roster. A team member is by default; a lead can turn it off for an alt or test account, which then has everything a member has but isn't asked to fill out what each member does once (1-2-3-100, RSVP). */
+  showInRoster?: boolean;
   /** A parent who supervises (or is doing the paperwork to): see the Calendar's Supervisors screen. */
   supervisor?: SupervisorInfo;
 }
@@ -97,6 +107,8 @@ export interface Project extends Item {
   githubRepo: string;
   startDate: string;
   endDate: string;
+  /** The project's colour on the Gantt chart and the Board ("#2dd4bf"), or "" for the default. */
+  color?: string;
 }
 
 /** One line of the change log (collection ops_history). */

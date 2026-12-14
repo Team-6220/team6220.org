@@ -287,7 +287,7 @@ function DayContent({ day, column, topClass, itemsRow, week, events, view, showS
       <div className={`cal-top${topClass}`} style={{ gridColumn: column, gridRow: 1 }} {...handlers}><span className="cal-num">{Number(day.slice(8))}</span>{meetingFirst}</div>
       <div className="cal-items" style={{ gridColumn: column, gridRow: itemsRow }} {...handlers}>
         {meetingFirst ? rest : items}
-        {tasks.map((t) => <a key={t._id} className="cal-task" href={`/apps/icarus?task=${t._id}`}>t{t.number}</a>)}
+        {tasks.map((t) => <a key={t._id} className="cal-task" href={`/apps/icarus/task?t=${t._id}`}>t{t.number}</a>)}
       </div>
     </>
   );

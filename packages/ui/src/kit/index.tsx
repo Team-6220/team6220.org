@@ -117,6 +117,36 @@ export function StatusChip({ value, options, onChange, label = "Status", disable
   );
 }
 
+// ---------------------------------------------------------------- search and filters
+/** The big search box above a list. */
+export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <label className="k-search">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M21 21l-5-5" /></svg>
+      <input type="search" aria-label={placeholder} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+/** A chip that opens a list of things to tick ("Subteam ▾"). Nothing ticked means everything shows. */
+export function FilterMenu({ label, options, selected, onChange }: { label: string; options: { id: string; label: string }[]; selected: string[]; onChange: (ids: string[]) => void }) {
+  return (
+    <details className="k-filter" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) e.currentTarget.open = false; }}>
+      <summary className="k-chip" aria-pressed={selected.length > 0}>{label}{selected.length ? ` · ${selected.length}` : ""} ▾</summary>
+      <div className="k-filter-list">
+        {options.length === 0 && <span className="k-hint">Nothing to pick yet.</span>}
+        {options.map((o) => (
+          <label key={o.id} className="k-filter-item">
+            <input type="checkbox" checked={selected.includes(o.id)} onChange={() => onChange(selected.includes(o.id) ? selected.filter((x) => x !== o.id) : [...selected, o.id])} />
+            {o.label}
+          </label>
+        ))}
+        {selected.length > 0 && <button type="button" className="k-link" onClick={() => onChange([])}>Clear</button>}
+      </div>
+    </details>
+  );
+}
+
 // ---------------------------------------------------------------- chips, tabs, toggles
 export function Chips<T extends string>({ items, value, onChange, multi }: { items: { id: T; label: string }[]; value: T | T[]; onChange: (v: T) => void; multi?: boolean }) {
   const on = (id: T) => (multi ? (value as T[]).includes(id) : value === id);
@@ -157,6 +187,8 @@ export interface CardItem {
   onOpen?: () => void;
   dim?: boolean;
   grip?: boolean;
+  /** A colour for the card's edge, for things that have one (a project). */
+  accent?: string;
 }
 export function Cards({ items, cols = 3 }: { items: CardItem[]; cols?: number }) {
   return (
@@ -165,14 +197,15 @@ export function Cards({ items, cols = 3 }: { items: CardItem[]; cols?: number })
     </div>
   );
 }
-export function Card({ title, icon, pill, lines = [], actions, href, onOpen, dim, grip }: Omit<CardItem, "key">) {
+export function Card({ title, icon, pill, lines = [], actions, href, onOpen, dim, grip, accent }: Omit<CardItem, "key">) {
   const open = href || onOpen;
   const go = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest("button,a,input,select,textarea,summary")) return;
     if (onOpen) onOpen(); else if (href) location.assign(href);
   };
   return (
-    <article className={`k-box k-card${open ? " k-card--open" : ""}${dim ? " k-card--dim" : ""}`} onClick={open ? go : undefined}>
+    <article className={`k-box k-card${open ? " k-card--open" : ""}${dim ? " k-card--dim" : ""}`} onClick={open ? go : undefined}
+      style={accent ? { borderColor: accent, borderLeftWidth: 4, background: `color-mix(in srgb, ${accent} 8%, var(--color-surface))` } : undefined}>
       <div className="k-card-top">
         {grip && <span className="k-grip" aria-hidden="true" title="Drag to move">⋮⋮</span>}
         <h3 className="k-card-title">
@@ -197,6 +230,8 @@ export interface Column<R> {
   /** Header menu: sort by text / number / date, and "group" (only for choose-from-a-set columns). */
   menu?: ColumnMenu[];
   render?: (row: R) => ReactNode;
+  /** A thin line to the left of the column, to group columns (the status columns in a tracker). */
+  divider?: boolean;
   /** The value sorting and grouping use (defaults to row[key]). */
   value?: (row: R) => string | number;
   wrap?: boolean;
@@ -211,9 +246,15 @@ export interface DataTableProps<R> {
   /** Rows can be put in order by dragging (and with arrows): for tables with no sorting, like a queue. */
   onReorder?: (rows: R[]) => void;
   actions?: (row: R) => ReactNode;
+  /** Width of the actions column. Give it when the buttons differ from row to row, so every row and the header line up. */
+  actionsWidth?: string;
+  /** A heading for the actions column ("Mark done"). */
+  actionsLabel?: string;
   /** The column whose pill shows on the phone card. */
   statusKey?: string;
   empty?: ReactNode;
+  /** Something under a row, across all its columns (for example "Received. Add to the Sponsor tracker?"). Return null for none. */
+  rowExtra?: (row: R) => ReactNode;
   /** Extra attributes on each row, e.g. { "data-mine": "1" } for a "Just mine" toggle. */
   rowAttrs?: (row: R) => Record<string, string>;
 }
@@ -224,7 +265,7 @@ function cellValue<R>(c: Column<R>, r: R): string | number {
   return typeof v === "number" ? v : v == null ? "" : String(v);
 }
 
-export function DataTable<R>({ columns, rows, rowKey, sort: initialSort, onRowClick, onReorder, actions, statusKey, empty, rowAttrs }: DataTableProps<R>) {
+export function DataTable<R>({ columns, rows, rowKey, sort: initialSort, onRowClick, onReorder, actions, actionsWidth, actionsLabel, statusKey, empty, rowAttrs, rowExtra }: DataTableProps<R>) {
   const [sort, setSort] = useState(initialSort ?? null);
   const [groupBy, setGroupBy] = useState<string | null>(null);
   const drag = useRef<string | null>(null);
@@ -254,7 +295,7 @@ export function DataTable<R>({ columns, rows, rowKey, sort: initialSort, onRowCl
   }, [sorted, groupBy, columns]);
 
   const hasActions = !!actions;
-  const grid = [onReorder ? "34px 40px" : "", ...columns.map((c) => c.width ?? "minmax(0, 1fr)"), hasActions ? "auto" : ""].filter(Boolean).join(" ");
+  const grid = [onReorder ? "34px 40px" : "", ...columns.map((c) => c.width ?? "minmax(0, 1fr)"), hasActions ? actionsWidth ?? "auto" : ""].filter(Boolean).join(" ");
 
   const move = (key: string, to: number) => {
     if (!onReorder) return;
@@ -269,8 +310,8 @@ export function DataTable<R>({ columns, rows, rowKey, sort: initialSort, onRowCl
   const header = (
     <div className="k-thead" style={{ gridTemplateColumns: grid }}>
       {onReorder && <><span /><span title="Priority: 1 is first">Order</span></>}
-      {columns.map((c) => <HeaderCell key={c.key} col={c} sort={onReorder ? null : sort} setSort={setSort} groupBy={groupBy} setGroupBy={setGroupBy} />)}
-      {hasActions && <span />}
+      {columns.map((c, n) => <span key={c.key} className={c.divider ? "k-th--divider" : undefined}><HeaderCell right={n >= columns.length - 2} col={c} sort={onReorder ? null : sort} setSort={setSort} groupBy={groupBy} setGroupBy={setGroupBy} /></span>)}
+      {hasActions && <span>{actionsLabel}</span>}
     </div>
   );
 
@@ -289,8 +330,9 @@ export function DataTable<R>({ columns, rows, rowKey, sort: initialSort, onRowCl
         onClick={onRowClick ? (e) => { if (!(e.target as HTMLElement).closest("button,a,input,select,textarea,summary")) onRowClick(r); } : undefined}
         {...dragProps}>
         {onReorder && <><span className="k-handle" title="Drag to change the order" aria-hidden="true">⋮⋮</span><b style={{ color: "var(--color-gold)", textAlign: "center" }}>{i + 1}</b></>}
-        {columns.map((c) => <span key={c.key} className={`k-td${c.wrap ? " k-td--wrap" : ""}`}>{c.render ? c.render(r) : String(cellValue(c, r))}</span>)}
+        {columns.map((c) => <span key={c.key} className={`k-td${c.wrap ? " k-td--wrap" : ""}${c.divider ? " k-td--divider" : ""}`}>{c.render ? c.render(r) : String(cellValue(c, r))}</span>)}
         {hasActions && <span className="k-row" style={{ flexWrap: "nowrap" }}>{actions!(r)}{onReorder && <MoveButtons onUp={() => move(k, i - 1)} onDown={() => move(k, i + 1)} />}</span>}
+        {rowExtra?.(r) && <div className="k-tr-extra">{rowExtra(r)}</div>}
       </div>
     );
   };
@@ -308,6 +350,7 @@ export function DataTable<R>({ columns, rows, rowKey, sort: initialSort, onRowCl
         {rest.filter((c) => c !== statusCol).map((c) => String(cellValue(c, r))).filter(Boolean).join(" · ")}
       </span>
       {(hasActions || onReorder) && <div className="k-row">{actions?.(r)}{onReorder && <MoveButtons onUp={() => move(rowKey(r), i - 1)} onDown={() => move(rowKey(r), i + 1)} />}</div>}
+      {rowExtra?.(r)}
     </div>
   );
   const sortable = columns.filter((c) => c.menu?.some((m) => m !== "group"));
@@ -362,7 +405,7 @@ function MoveButtons({ onUp, onDown }: { onUp: () => void; onDown: () => void })
   );
 }
 
-function HeaderCell<R>({ col, sort, setSort, groupBy, setGroupBy }: { col: Column<R>; sort: { key: string; dir: "asc" | "desc" } | null; setSort: (s: { key: string; dir: "asc" | "desc" } | null) => void; groupBy: string | null; setGroupBy: (g: string | null) => void }) {
+function HeaderCell<R>({ col, right, sort, setSort, groupBy, setGroupBy }: { col: Column<R>; /** The menu of a column near the right edge opens toward the left, so it stays inside the page. */ right?: boolean; sort: { key: string; dir: "asc" | "desc" } | null; setSort: (s: { key: string; dir: "asc" | "desc" } | null) => void; groupBy: string | null; setGroupBy: (g: string | null) => void }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const kinds = col.menu ?? [];
   if (!kinds.length) return <span>{col.label}</span>;
@@ -375,7 +418,7 @@ function HeaderCell<R>({ col, sort, setSort, groupBy, setGroupBy }: { col: Colum
   return (
     <details className="k-hmenu" ref={ref}>
       <summary className={on ? "is-sorted" : ""}>{col.label} <span className="k-hmenu-arrow">{on ? (sort!.dir === "asc" ? "▲" : "▼") : "▾"}</span></summary>
-      <div className="k-menu" role="menu">
+      <div className={`k-menu${right ? " k-menu--right" : ""}`} role="menu">
         {names.map(([label, dir]) => (
           <button key={label} type="button" role="menuitem" className={on && sort!.dir === dir ? "is-on" : ""} onClick={() => pick(dir)}>{label}{on && sort!.dir === dir ? " ✓" : ""}</button>
         ))}
