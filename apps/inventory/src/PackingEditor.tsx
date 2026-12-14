@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { Row } from "@team6220/data/inventory";
 import { Btn, Note } from "@team6220/ui";
 import { InventoryError } from "@team6220/data/inventory";
+import { PackingReorganize } from "./PackingReorganize";
 import type { InventoryData } from "./shared";
 
 interface Node { row: Row; children: Node[] }
@@ -50,6 +51,7 @@ export function parseList(text: string): Line[] {
 }
 
 export function PackingEditor({ data, tree }: { data: InventoryData; tree: Node[] }) {
+  const [mode, setMode] = useState<"reorganize" | "text">("reorganize");
   const [text, setText] = useState(() => treeToText(tree));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -123,6 +125,11 @@ export function PackingEditor({ data, tree }: { data: InventoryData; tree: Node[
   const preview = parseList(text);
   return (
     <div className="k-stack">
+      <div className="k-row" role="radiogroup" aria-label="How to edit the list">
+        <button type="button" role="radio" className="k-chip" aria-checked={mode === "reorganize"} aria-pressed={mode === "reorganize"} onClick={() => setMode("reorganize")}>Reorganize</button>
+        <button type="button" role="radio" className="k-chip" aria-checked={mode === "text"} aria-pressed={mode === "text"} onClick={() => { setText(treeToText(tree)); setMode("text"); }}>Edit as text</button>
+      </div>
+      {mode === "reorganize" ? <PackingReorganize data={data} tree={tree} /> : (
       <div className="inv-pack-edit">
         <div className="k-stack">
           <textarea aria-label="Packing list" className="inv-pack-text" rows={18} value={text} onChange={(e) => { setText(e.target.value); setSaved(false); }} onKeyDown={keys} spellCheck={false} />
@@ -136,6 +143,7 @@ export function PackingEditor({ data, tree }: { data: InventoryData; tree: Node[
           <ul className="inv-pack-preview">{preview.map((l, i) => <li key={i} style={{ marginLeft: l.depth * 18 }} className={l.depth === 0 ? "is-top" : ""}>{l.name}</li>)}</ul>
         </div>
       </div>
+      )}
 
       <section className="k-stack">
         <h3 className="k-label">Notes for next time</h3>

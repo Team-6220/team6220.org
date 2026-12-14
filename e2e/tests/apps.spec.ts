@@ -418,6 +418,8 @@ test.describe("inventory ?demo= modes (mock build)", () => {
     await page.getByRole("checkbox", { name: "Calipers" }).check();
     await expect(page.getByText("1 of 10 packed")).toBeVisible();
     await page.getByRole("tab", { name: "Edit list" }).click();
+    await expect(page.getByRole("button", { name: "Move Tools down" })).toBeVisible();
+    await page.getByRole("radio", { name: "Edit as text" }).click();
     await expect(page.getByRole("textbox", { name: "Packing list" })).toHaveValue(/Tools\n- Hex keys/);
     expect(collected.errors).toEqual([]);
   });

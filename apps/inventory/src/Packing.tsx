@@ -75,9 +75,11 @@ function filterTree(nodes: Node[], q: string): Node[] {
   return nodes.map(keep).filter((n): n is Node => !!n);
 }
 
-/** The picture of the part or tool whose name this entry has exactly. */
+/** The picture of the part or tool this entry is linked to, or else the one whose name it has exactly. */
 function useLinkedImage(data: InventoryData) {
-  return (name: string): string => {
+  return (name: string, row?: Row): string => {
+    const linked = row?.linkId ? data.get(row.linkTable === "tools" ? "tools" : "parts", row.linkId) : undefined;
+    if (linked?.imageId) return String(linked.imageId);
     const n = name.trim().toLowerCase();
     const hit = [...data.active("parts"), ...data.active("tools")].find((r) => String(r.name).trim().toLowerCase() === n && r.imageId);
     return hit ? String(hit.imageId) : "";
@@ -99,7 +101,7 @@ function Count({ rows, field }: { rows: Row[]; field: "packed" | "verified" }) {
 
 /** One line of the list, with the picture of the part or tool of the same name. */
 function Line({ data, row, field, onTick, deep }: { data: InventoryData; row: Row; field: "packed" | "verified"; onTick: TickFn; deep?: { last: boolean } }) {
-  const image = useLinkedImage(data)(String(row.name));
+  const image = useLinkedImage(data)(String(row.name), row);
   const off = data.readOnly && field === "verified";
   if (deep) {
     return (
@@ -121,7 +123,7 @@ function Line({ data, row, field, onTick, deep }: { data: InventoryData; row: Ro
 
 /** Something with items inside it (Hex keys → 3/32", 1/8"…): its own line, then the items indented with a line down the side. */
 function Sub({ data, node, field, onTick }: { data: InventoryData; node: Node; field: "packed" | "verified"; onTick: TickFn }) {
-  const image = useLinkedImage(data)(String(node.row.name));
+  const image = useLinkedImage(data)(String(node.row.name), node.row);
   const own = leaves(node);
   const done = own.filter((r) => r[field]).length;
   return (

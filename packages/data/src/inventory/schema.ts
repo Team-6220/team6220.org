@@ -212,9 +212,13 @@ export const TABLES: Record<TableKey, TableDef> = {
       { name: "id", type: "id", system: true },
       { name: "name", type: "string", max: 100, label: "Name" },
       { name: "gaugeId", type: "ref", ref: "lists", listKey: "wireGauge", required: true, label: "Gauge" },
+      // "CAN bus", "Power", or what someone typed under Other.
+      { name: "wireType", type: "string", max: 40, label: "Type" },
       { name: "approxLength", type: "number", required: true, min: 0, max: MAXQ, label: "Approximate length" },
       { name: "lengthUnitId", type: "ref", ref: "lists", listKey: "unit", label: "Length unit" },
+      // One colour, or two joined with "/" for a twisted pair ("Yellow/Green").
       { name: "typeColor", type: "string", max: 80, label: "Color" },
+      // From the old app; the form no longer asks for it.
       { name: "insulation", type: "string", max: 40, label: "Insulation" },
       { name: "locationId", type: "ref", ref: "locations", label: "Location" },
       { name: "description", type: "text", max: 2000 },

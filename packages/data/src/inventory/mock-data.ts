@@ -94,9 +94,9 @@ export function demoData(): { tables: Tables; packingMeta: PackingMeta } {
   add("fasteners", { typeId: list("fastenerType", "Button Head Cap Screw"), threadSizeId: list("threadSize", "#10"), pitchId: list("threadPitch", "32 TPI"), length: "3/4", lengthValue: 0.75, lengthUnitId: list("unit", "in"), materialId: list("fastenerMaterial", "Alloy Steel") });
   add("fasteners", { typeId: list("fastenerType", "Nylock Nut"), threadSizeId: list("threadSize", "#10"), pitchId: list("threadPitch", "32 TPI"), lengthUnitId: list("unit", "in"), materialId: list("fastenerMaterial", "Steel") });
 
-  add("wire", { gaugeId: list("wireGauge", "12 AWG"), approxLength: 40, lengthUnitId: list("unit", "ft"), typeColor: "Red", insulation: "Silicone", locationId: shelf.id });
-  add("wire", { gaugeId: list("wireGauge", "12 AWG"), approxLength: 35, lengthUnitId: list("unit", "ft"), typeColor: "Black", insulation: "Silicone", locationId: shelf.id });
-  add("wire", { name: "CAN wire", gaugeId: list("wireGauge", "22 AWG"), approxLength: 100, lengthUnitId: list("unit", "ft"), typeColor: "Yellow/green twisted", insulation: "PVC", locationId: drawerA.id });
+  add("wire", { gaugeId: list("wireGauge", "12 AWG"), approxLength: 40, lengthUnitId: list("unit", "ft"), wireType: "Power", typeColor: "Red", locationId: shelf.id });
+  add("wire", { gaugeId: list("wireGauge", "12 AWG"), approxLength: 35, lengthUnitId: list("unit", "ft"), wireType: "Power", typeColor: "Black", locationId: shelf.id });
+  add("wire", { name: "CAN wire", gaugeId: list("wireGauge", "22 AWG"), approxLength: 100, lengthUnitId: list("unit", "ft"), wireType: "CAN bus", typeColor: "Yellow/Green", locationId: drawerA.id });
 
   add("collections", { name: "All Bearings", section: "parts", filter: { tagIds: tag("Bearings"), tagMode: "any" } });
   add("collections", { name: "Swerve Components", section: "parts", filter: { tagIds: tag("Swerve"), tagMode: "any" } });

@@ -27,10 +27,7 @@ export function PartPreview({ data, list, id, onShow, onClose }: { data: Invento
     <div className="inv-lightbox" role="dialog" aria-modal="true" aria-label={`${part.name} preview`} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="inv-preview">
         <div className="inv-preview-top">
-          <button type="button" className="inv-btn" disabled={!previous} onClick={() => previous && onShow(previous.id)}>‹ Previous</button>
-          <span />
-          <button type="button" className="inv-btn" disabled={!next} onClick={() => next && onShow(next.id)}>Next ›</button>
-          <button type="button" className="inv-btn" onClick={onClose}>Close</button>
+          <button type="button" className="inv-close" onClick={onClose} aria-label="Close the preview">✕ Close</button>
         </div>
         <div className="inv-preview-pic">{part.imageId ? <Photo imageId={String(part.imageId)} width={1200} alt={`${part.name} photo`} /> : <NoPhoto size={120} />}</div>
         <div className="inv-preview-name">
@@ -40,6 +37,11 @@ export function PartPreview({ data, list, id, onShow, onClose }: { data: Invento
         <div className="k-row">
           {!data.readOnly && <a className="inv-btn is-primary" href={partHref(part.id, true)}>Edit part</a>}
           <a className="inv-btn" href={partHref(part.id)}>More details</a>
+        </div>
+        <div className="inv-preview-nav">
+          <button type="button" className="inv-btn" disabled={!previous} onClick={() => previous && onShow(previous.id)}>‹ Previous</button>
+          <span className="inv-sub">{at >= 0 ? `${at + 1} of ${list.length}` : ""}</span>
+          <button type="button" className="inv-btn" disabled={!next} onClick={() => next && onShow(next.id)}>Next ›</button>
         </div>
       </div>
     </div>

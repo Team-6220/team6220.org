@@ -105,8 +105,10 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
   /** Saves the plan: typed parts become Production requests, every placed part gets its reserved spots. */
   const reserve = (current: CutPlan) =>
     run(async () => {
+      // Only Design and Leads can make requests, so for anyone else the typed parts stay a printed plan and are not reserved.
+      if (!app.canDesign) current = { ...current, placed: current.placed.filter((p) => !p.part.key.startsWith("typed")) };
       const typedNames = typed.filter((row) => current.placed.some((p) => p.part.key.startsWith(`typed${typed.indexOf(row)}#`)));
-      const created = await production.requestParts(
+      const created = !typedNames.length ? [] : await production.requestParts(
         typedNames.map((row) => ({
           partName: row.name.trim(), projectId: "", taskId: "", subassembly: "", cadLink: "", files: [], material: materialName, thickness: formatInches(thickness),
           length: Number(row.length), width: Number(row.width), quantity: Math.floor(Number(row.quantity)), method, accuracy: "", priority: "normal" as const, dueDate: "", details: "Added in the cut planner.",
@@ -200,9 +202,9 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
           </p>
         )}
 
-        {app.canDesign && <><h3>Parts typed here</h3>
-        <p className="t-hint">These become Production requests when you reserve the spots.</p></>}
-        {app.canDesign && (
+        <h3>Parts typed here</h3>
+        <p className="t-hint">{app.canDesign ? "These become Production requests when you reserve the spots." : "Plan and print a cut list for parts that aren't requested yet. Only Design and Leads can turn them into requests, so reserving takes just the tracker's parts."}</p>
+        {(
           <div className="prod__typed" role="group" aria-label="Parts typed here">
             <span>Name</span><span>Length (in)</span><span>Width (in)</span><span>Qty</span><span />
             {typed.map((row, i) => (
@@ -217,7 +219,7 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
           </div>
         )}
         <div className="prod__buttons">
-          {app.canDesign && <Btn onClick={() => setTyped([...typed, { ...EMPTY_ROW }])}>Add a row</Btn>}
+          <Btn onClick={() => setTyped([...typed, { ...EMPTY_ROW }])}>Add a row</Btn>
           <Btn kind="primary" disabled={!toPlan.length || !thickness} onClick={() => setPlan(cutting.plan(data, { ...choice, parts: toPlan }))}>
             Plan {toPlan.length || ""} part{toPlan.length === 1 ? "" : "s"}
           
@@ -254,7 +256,7 @@ export function CutPlanner({ data: app }: { data: ProductionData }) {
           />
           <p className="t-hint">When you finish a part cut from this stock in the Tracker, Production updates Inventory to what is left (Confirm cut) and flags the leftovers to measure at the next audit.</p>
           <div className="prod__buttons prod__no-print">
-            <Btn kind="primary" disabled={!plan.placed.length || !app.canMake} onClick={() => void reserve(plan)}>Reserve these spots</Btn>
+            <Btn kind="primary" disabled={!app.canMake || !plan.placed.some((p) => app.canDesign || !p.part.key.startsWith("typed"))} onClick={() => void reserve(plan)}>Reserve these spots</Btn>
             <Btn onClick={() => window.print()}>Print the cut list</Btn>
           </div>
         </section>
