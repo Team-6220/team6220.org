@@ -339,6 +339,17 @@ export function createInventoryService(store: InventoryStore, opts: ServiceOptio
     return new ChangeSet().up(key, next).result(next);
   }
 
+  /** Sets (or, with "", removes) the photo of a part or tool: an older Drive file ID, or "drive:<id>" for one uploaded through the site. */
+  async function setImage(key: TableKey, id: string, imageId: string): Promise<WriteResult<Row>> {
+    if (key !== "parts" && key !== "tools") throw new InventoryError("BAD_REQUEST", "Only parts and tools have photos.");
+    assertId(id);
+    if (typeof imageId !== "string" || (imageId !== "" && !/^(drive:)?[\w-]{10,80}$/.test(imageId))) throw new InventoryError("VALIDATION", "That isn't a valid photo.");
+    const rec = await mustGet(key, id);
+    if ((rec.imageId || "") === imageId) return new ChangeSet().result(rec);
+    const next = await systemWrite(key, { ...rec, imageId });
+    return new ChangeSet().up(key, next).result(next);
+  }
+
   // ─────────────── archive / restore / delete ───────────────
 
   async function setArchived(key: TableKey, id: string, archive: boolean): Promise<WriteResult<Row>> {
@@ -1174,6 +1185,7 @@ export function createInventoryService(store: InventoryStore, opts: ServiceOptio
     update,
     adjustQuantity,
     setNeedsCheck,
+    setImage,
     archive,
     restore,
     deletePermanently,

@@ -4,7 +4,7 @@ import type { Ctx } from "./context";
 import { apiError } from "./env";
 
 /** The kinds of file the helper keeps. Each is a folder of its own inside the helper's FILES_FOLDER. */
-export type FileArea = "production" | "icarus";
+export type FileArea = "production" | "icarus" | "inventory";
 
 export const FILE_TYPES = /\.(stl|step|stp|dxf|pdf|c2d|nc|gcode|3mf|svg|png|jpg|jpeg|gif|webp|txt|md|csv|xlsx|docx|zip)$/i;
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;

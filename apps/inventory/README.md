@@ -72,7 +72,7 @@ So far no UI file has been changed.
 
 ```sh
 pnpm dev                              # http://localhost:4321/apps/inventory  (mock data)
-pnpm --filter @team6220/app-inventory test
+pnpm --filter @team6220/inventory test
 pnpm --filter @team6220/data test
 ```
 
