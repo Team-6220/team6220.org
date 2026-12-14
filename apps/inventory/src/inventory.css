@@ -298,3 +298,8 @@
 .inv-preview-pic img { width: 100%; height: 100%; object-fit: contain; }
 .inv-preview-name { text-align: center; }
 .inv-preview-where { color: var(--color-gold); font-size: 16px; margin-top: 4px; }
+
+/* Phone cards, as drawn in the design: the name, one line of details and the buttons (no picture, tags or − / +). */
+.k-tcard .inv-partpic, .k-tcard .inv-frame, .k-tcard .inv-part-flags { display: none; }
+.k-tcard .inv-iconbtn, .k-tcard .inv-bom { height: 38px; min-width: 38px; }
+.k-tcard .inv-bom { min-width: 50px; }

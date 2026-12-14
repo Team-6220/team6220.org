@@ -46,11 +46,11 @@ function WireList({ data }: { data: InventoryData }) {
         <span>{wireName(data, w)}</span>
       </span>
     ) },
-    { key: "gauge", label: "Gauge", width: "minmax(0, 0.9fr)", menu: ["num", "group"], value: gaugeNumber, render: (w) => data.name("lists", w.gaugeId) },
+    { key: "gauge", label: "Gauge", width: "minmax(0, 0.9fr)", menu: ["num", "group"], value: gaugeNumber, text: (w) => data.name("lists", w.gaugeId), render: (w) => data.name("lists", w.gaugeId) },
     { key: "color", label: "Color", width: "minmax(0, 1.1fr)", menu: ["text", "group"], value: (w) => String(w.typeColor || ""), render: (w) => String(w.typeColor || "") },
     { key: "insulation", label: "Insulation", width: "minmax(0, 1fr)", menu: ["text", "group"], value: (w) => String(w.insulation || ""), render: (w) => String(w.insulation || "") },
     { key: "location", label: "Location", width: "minmax(0, 1.3fr)", menu: ["text", "group"], value: (w) => data.where(w.locationId), render: (w) => data.where(w.locationId) },
-    { key: "length", label: "Length", width: "90px", menu: ["num"], value: (w) => Number(w.approxLength), render: (w) => lengthOf(data, w) },
+    { key: "length", label: "Length", width: "90px", menu: ["num"], value: (w) => Number(w.approxLength), text: (w) => lengthOf(data, w), render: (w) => lengthOf(data, w) },
   ];
 
   return (
@@ -70,7 +70,6 @@ function WireList({ data }: { data: InventoryData }) {
         rows={rows}
         rowKey={(w) => w.id}
         sort={q.trim() ? undefined : { key: "name", dir: "asc" }}
-        statusKey="length"
         empty={spools.length === 0 ? "No wire yet. Add the first spool." : "No wire matches."}
         actionsWidth={data.readOnly ? undefined : "auto"}
         actions={data.readOnly ? undefined : (w) => <><AddToBom data={data} items={[{ name: wireName(data, w), quantity: 1 }]} note="Wire" /><a className="inv-iconbtn" href={wireHref(w.id, true)} title="Edit" aria-label="Edit"><Pencil /></a></>}

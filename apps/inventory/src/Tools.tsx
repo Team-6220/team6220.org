@@ -66,7 +66,7 @@ function ToolList({ data }: { data: InventoryData }) {
         rows={rows}
         rowKey={(t) => t.id}
         sort={q.trim() ? undefined : { key: "name", dir: "asc" }}
-        statusKey="quantity"
+
         empty={tools.length === 0 ? "No tools yet. Add the first one." : "No tool matches."}
         actionsWidth={data.readOnly ? undefined : "auto"}
         actions={data.readOnly ? undefined : (t) => <a className="inv-iconbtn" href={toolHref(t.id, true)} title="Edit" aria-label="Edit"><Pencil /></a>}

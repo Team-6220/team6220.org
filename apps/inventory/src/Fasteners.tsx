@@ -51,9 +51,9 @@ function FastenerList({ data }: { data: InventoryData }) {
       </span>
     ) },
     { key: "type", label: "Type", width: "minmax(0, 1fr)", menu: ["text", "group"], value: (r) => data.name("lists", r.typeId), render: (r) => data.name("lists", r.typeId) },
-    { key: "diameter", label: "Diameter", width: "minmax(0, 1fr)", menu: ["num", "group"], value: (r) => parseFloat(String(data.name("lists", r.threadSizeId)).replace("#", "")) || 0, render: (r) => data.name("lists", r.threadSizeId) },
-    { key: "length", label: "Length", width: "minmax(0, 1fr)", menu: ["num", "group"], value: (r) => Number(r.lengthValue) || 0, render: lengthLabel },
-    { key: "pitch", label: "Pitch", width: "minmax(0, 1fr)", menu: ["num", "group"], value: (r) => parseFloat(data.name("lists", r.pitchId)) || 0, render: pitchLabel },
+    { key: "diameter", label: "Diameter", width: "minmax(0, 1fr)", menu: ["num", "group"], text: (r) => data.name("lists", r.threadSizeId), value: (r) => parseFloat(String(data.name("lists", r.threadSizeId)).replace("#", "")) || 0, render: (r) => data.name("lists", r.threadSizeId) },
+    { key: "length", label: "Length", width: "minmax(0, 1fr)", menu: ["num", "group"], text: (r) => (lengthLabel(r) === "—" ? "" : lengthLabel(r)), value: (r) => Number(r.lengthValue) || 0, render: lengthLabel },
+    { key: "pitch", label: "Pitch", width: "minmax(0, 1fr)", menu: ["num", "group"], text: (r) => (r.pitchId ? pitchLabel(r) : ""), value: (r) => parseFloat(data.name("lists", r.pitchId)) || 0, render: pitchLabel },
     { key: "material", label: "Material", width: "minmax(0, 1fr)", menu: ["text", "group"], value: (r) => data.name("lists", r.materialId), render: (r) => data.name("lists", r.materialId) },
   ];
 
@@ -75,7 +75,6 @@ function FastenerList({ data }: { data: InventoryData }) {
         rows={rows}
         rowKey={(r) => r.id}
         sort={q.trim() ? undefined : { key: "name", dir: "asc" }}
-        statusKey="type"
         empty={rows0.length === 0 ? "No fasteners yet. Add the first one." : "No fastener matches."}
         actionsWidth={data.readOnly ? undefined : "auto"}
         actions={data.readOnly ? undefined : (r) => <><AddToBom data={data} items={[{ name: fastenerName(data, r), quantity: 1 }]} note="Fasteners" /><a className="inv-iconbtn" href={fastenerHref(r.id, true)} title="Edit" aria-label="Edit"><Pencil /></a></>}

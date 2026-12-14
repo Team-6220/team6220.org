@@ -234,6 +234,8 @@ export interface Column<R> {
   divider?: boolean;
   /** The value sorting and grouping use (defaults to row[key]). */
   value?: (row: R) => string | number;
+  /** How the column reads on a phone card's details line, when that differs from `value` ("35 ft" rather than 35). */
+  text?: (row: R) => string;
   wrap?: boolean;
   /** More choices in this column's sort menu ("Best match", "Recently updated"). `clear` goes back to the order the rows were given in. */
   sorts?: { id: string; label: string; clear?: boolean; by?: (row: R) => string | number; dir?: "asc" | "desc" }[];
@@ -353,7 +355,7 @@ export function DataTable<R>({ columns, rows, rowKey, sort: initialSort, onRowCl
         {statusCol && (statusCol.render ? statusCol.render(r) : String(cellValue(statusCol, r)))}
       </div>
       <span className="k-tcard-meta">
-        {rest.filter((c) => c !== statusCol).map((c) => String(cellValue(c, r))).filter(Boolean).join(" · ")}
+        {rest.filter((c) => c !== statusCol).map((c) => (c.text ? c.text(r) : String(cellValue(c, r)))).filter(Boolean).join(" · ")}
       </span>
       {(hasActions || onReorder) && <div className="k-row">{actions?.(r)}{onReorder && <MoveButtons onUp={() => move(rowKey(r), i - 1)} onDown={() => move(rowKey(r), i + 1)} />}</div>}
       {rowExtra?.(r)}

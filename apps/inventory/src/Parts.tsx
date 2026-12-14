@@ -180,7 +180,7 @@ export function Parts({ data }: { data: InventoryData }) {
         rows={results.slice(0, shown)}
         rowKey={(p) => p.id}
         sort={f.q.trim() ? undefined : { key: "name", dir: "asc" }}
-        statusKey="quantity"
+
         empty={empty}
         actionsWidth={data.readOnly ? undefined : "auto"}
         actions={data.readOnly ? undefined : (p) => (
